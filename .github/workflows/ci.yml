@@ -86,20 +86,29 @@ jobs:
       - name: Wait for SonarQube
         run: |
           for attempt in $(seq 1 60); do
-            status=$(curl -s http://localhost:9000/api/system/status | grep -o '"status":"[^"]*"' | cut -d'"' -f4 || true)
-            if [ "$status" = "UP" ]; then
-              echo "SonarQube is UP (attempt $attempt)"
+            if curl -fsS http://localhost:9000/api/system/status | grep -q '"status":"UP"'; then
+              echo "SonarQube is up"
               exit 0
             fi
-            echo "Waiting for SonarQube... (attempt $attempt, status=$status)"
             sleep 5
           done
-          echo "SonarQube failed to start within timeout"
+          echo "SonarQube did not start in time" >&2
           exit 1
+
+      - name: Bootstrap an ephemeral SonarQube token
+        run: |
+          password="$(python3 -c 'import secrets; print("A"+secrets.token_hex(11)+"!")')"
+          curl -fsS -u admin:admin -X POST http://localhost:9000/api/users/change_password \
+            --data-urlencode "login=admin" \
+            --data-urlencode "previousPassword=admin" \
+            --data-urlencode "password=${password}" >/dev/null
+          token="$(curl -fsS -u "admin:${password}" -X POST http://localhost:9000/api/user_tokens/generate \
+            --data-urlencode "name=ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" | jq -r .token)"
+          echo "::add-mask::${token}"
+          echo "SONAR_TOKEN=${token}" >> "$GITHUB_ENV"
 
       - name: Run Sonar analysis
         run: |
           mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
             -Dsonar.host.url=http://localhost:9000 \
-            -Dsonar.login=admin \
-            -Dsonar.password=admin
+            -Dsonar.token="${SONAR_TOKEN}"
