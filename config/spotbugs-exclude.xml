@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter>
+    <!--
+      EI_EXPOSE_REP / EI_EXPOSE_REP2: records and Spring-managed beans hold
+      collections or collaborators that SpotBugs treats as externally mutable.
+      The DTOs are serialized immediately by Jackson and the beans are
+      container-managed singletons, so defensive copying would add noise
+      without protecting an invariant. This is the only accepted category.
+    -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+</FindBugsFilter>

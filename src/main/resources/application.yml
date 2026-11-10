@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: omnicampus
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/omnicampus}
+    username: ${SPRING_DATASOURCE_USERNAME:omnicampus}
+    password: ${SPRING_DATASOURCE_PASSWORD:omnicampus}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        type:
+          preferred_instant_jdbc_type: TIMESTAMP_WITH_TIMEZONE
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+server:
+  port: ${SERVER_PORT:8080}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    pt.ua.tqs.omnicampus: INFO
+
+app:
+  jwt:
+    secret: "omnicampus-super-secure-secret-key-that-is-at-least-256-bits-long!"
+    expiration-ms: 86400000 # 24 hours
+
