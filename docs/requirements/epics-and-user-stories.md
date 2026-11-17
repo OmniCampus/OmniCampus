@@ -22,27 +22,46 @@ Product backlog of OmniCampus, the campus e-bike service (Jira items SCRUM-5 and
 | Waiting list | The queue of users who asked for a rental plan when no plan bike was free, ordered by priority tier and then time of request. |
 | Fine | An amount owed for overtime, late return, repeated no-shows or damage. |
 
-## Business rules assumed
+## Business rules
 
-Default values proposed for discussion; the client manager can change them (US-44) unless stated otherwise.
+Every story implements or enforces at least one business rule; the rules are the source of the acceptance criteria. Values marked *configurable* are defaults that the client manager can change (US-44, BR-33).
 
-| Rule | Default |
-|---|---|
-| Allowed email domain | `uvs.example` |
-| Maximum short reservation | 120 minutes |
-| Reservation released if not started (no-show) | 15 minutes after the start time |
-| Active short reservations or rides per user | 1 |
-| Battery threshold for reservation | 20 % |
-| Telemetry considered stale after | 5 minutes |
-| Rental plans | MONTH 30 days, 15.00 EUR; SEMESTER until the end of the semester, 60.00 EUR; YEAR until the end of the academic year, 100.00 EUR |
-| Plan deposit | 50.00 EUR, refundable |
-| Offer validity (waiting list) | 48 hours |
-| Waiting list order | priority tier 1 to 4, then time of request; plan length does not matter |
-| Overtime fine | 0.50 EUR per started 15 minutes, capped at 10.00 EUR per ride |
-| Late-return fine | 2.00 EUR per day, limited to the deposit; deposit forfeited after 30 days |
-| No-show fine | 2.00 EUR from the third no-show within 30 days |
-| Maintenance SLA (contract, not editable by the client) | HIGH 8 hours, NORMAL 48 hours |
-| Fleet availability target (contract) | 90 % |
+| ID | Area | Rule | Configurable | Stories |
+|---|---|---|---|---|
+| BR-01 | Accounts | Only emails of the domains allowed by the client can register (default `uvs.example`). | yes | US-24 |
+| BR-02 | Accounts | Each feature is available only to the roles allowed to use it (end user, operator, technician, client manager, admin); end users see only their own data. | no | US-25, US-26, US-28, US-29 |
+| BR-03 | Accounts | A priority claim (reduced mobility, social support grant, distance > 3 km) counts only after the client manager verifies it; the claim itself is visible only to the user and the client manager. | no | US-15, US-27 |
+| BR-04 | Availability | A bike is offered for use only if it is AVAILABLE, its battery is at or above the threshold (default 20 %), its telemetry is less than 5 minutes old, it is not held by a rental plan, and its type is allowed for the user's group. | yes | US-01, US-02, US-03, US-04, US-05, US-09, US-10, US-33 |
+| BR-05 | Availability | A bike can only be docked at an active terminal with a free dock and below the terminal's allowed capacity. | yes | US-02, US-04, US-07, US-34 |
+| BR-06 | Short reservations | A short reservation lasts at most the maximum duration (default 120 minutes) and cannot start in the past. | yes | US-05 |
+| BR-07 | Short reservations | A user has at most one active short reservation or ride at a time. | no | US-05, US-06 |
+| BR-08 | Short reservations | A bike has at most one active reservation or ride at a time, even under concurrent requests. | no | US-05, US-06 |
+| BR-09 | Short reservations | A reservation not started within 15 minutes of its start time expires as a NO_SHOW and releases the bike; a reservation can be cancelled without penalty before its start time. | yes | US-08, US-19 |
+| BR-10 | Charging | Docked bikes charge; a dock whose bike's battery has not risen for 60 minutes while below 100 % is flagged as not charging. | no | US-03, US-09, US-33, US-40 |
+| BR-11 | Rental plans | Plans are MONTH (30 days, 15.00 EUR), SEMESTER (until the end of the current semester, 60.00 EUR) and YEAR (until the end of the academic year, 100.00 EUR). | yes | US-11 |
+| BR-12 | Rental plans | A user has at most one active plan or one waiting-list request at a time. | no | US-11, US-14 |
+| BR-13 | Rental plans | During an active plan the bike is held for its holder only, also while it is docked. | no | US-06, US-11 |
+| BR-14 | Rental plans | A plan becomes active only after the plan price and a refundable deposit (default 50.00 EUR) are paid. | yes | US-12, US-16 |
+| BR-15 | Rental plans | A plan can be renewed in its last 7 days only if no applicant with a higher priority is waiting for that bike type; ending a plan early refunds the deposit but not the price. | yes | US-13 |
+| BR-16 | Waiting list | Priority tiers: 1 reduced mobility or social support grant; 2 student living more than 3 km from campus; 3 other student; 4 staff. | yes | US-15, US-27 |
+| BR-17 | Waiting list | The list is ordered by tier, then by time of request; the length of the plan asked for does not matter; an offer is made only for the bike type requested. | no | US-15, US-46 |
+| BR-18 | Waiting list | An offer is valid for 48 hours; when it expires or is declined, the next applicant receives the offer. | yes | US-16, US-46 |
+| BR-19 | Fines | Overtime on a short ride is fined 0.50 EUR per started 15 minutes, capped at 10.00 EUR per ride. | yes | US-07, US-17 |
+| BR-20 | Fines | A late plan return is fined 2.00 EUR per day, limited to the deposit and taken from it; after 30 days the deposit is forfeited and the plan is flagged NOT_RETURNED. | yes | US-13, US-18 |
+| BR-21 | Fines | The third no-show within 30 days, and each one after it, is fined 2.00 EUR; the user is warned after the second. | yes | US-19 |
+| BR-22 | Fines | Damage found at inspection is fined from the client's price list, charged to the last user of the bike, and taken from the deposit first for plan bikes. | yes | US-20 |
+| BR-23 | Fines | A user with an unpaid fine cannot reserve, start a ride, subscribe to a plan or join the waiting list; a ride in progress is never interrupted. | no | US-05, US-06, US-14, US-22 |
+| BR-24 | Fines | A fine can be contested within 7 days; it does not block the user while under review; the client manager decides. | yes | US-23 |
+| BR-25 | Payments | A payment is never charged twice: every charge and refund carries an idempotency key, also on retries after a timeout. | no | US-12, US-21 |
+| BR-26 | Fleet | The bike lifecycle follows the state diagram: new bikes start in MAINTENANCE; activation requires no open ticket; bikes in use or reserved cannot be retired; retired bikes never return to service. | no | US-31, US-32, US-36, US-38 |
+| BR-27 | Fleet | Terminal names and bike frame numbers are unique; a terminal has at least one dock; a terminal holding bikes cannot be deactivated. | no | US-30, US-31 |
+| BR-28 | Fleet | Only AVAILABLE or MAINTENANCE bikes can be relocated; a bike in transit cannot be reserved. | no | US-34 |
+| BR-29 | Maintenance | Tickets have an SLA deadline by severity: HIGH 8 hours (brakes, lock, safety reports), NORMAL 48 hours; repeated faults with the same code do not open a second ticket while one is open. | no | US-35, US-36, US-42 |
+| BR-30 | Maintenance | A ticket with less than 25 % of its SLA time left is AT_RISK; a ticket past its deadline is BREACHED and stays so. | no | US-33, US-39 |
+| BR-31 | Maintenance | Tickets are assigned only to technicians, and only the assigned technician closes a ticket; closing it returns the bike to service if no other ticket is open. | no | US-37, US-38 |
+| BR-32 | Telemetry | Telemetry for unknown bikes, with invalid payloads or older than the last reading is discarded and counted, without stopping ingestion. | no | US-41 |
+| BR-33 | Client rules | Rule changes are validated, apply only to new reservations and plans, and are recorded with the old value, the new value, the author and the time. | no | US-44 |
+| BR-34 | Client rules | KPIs and metrics are computed from recorded events, never typed in; the contractual availability target is 90 %. | no | US-43, US-45 |
 
 ## Epics
 
@@ -77,7 +96,7 @@ End users see on a map the terminals of the campus, the bikes available at each 
 
 As an end user, I want to see how many bikes are available at each terminal, filtered by type, so that I know where to go to get one.
 
-**Points:** 3 | **Priority:** Must | **Iteration:** I2
+**Points:** 3 | **Priority:** Must | **Iteration:** I2 | **Business rules:** BR-04
 
 **Acceptance criteria**
 
@@ -102,7 +121,7 @@ Scenario: Bikes nobody can take are not counted
 
 As an end user, I want to see the terminals of the campus on a map, with their available bikes and free docks, so that I can choose the terminal that suits my trip at a glance.
 
-**Points:** 5 | **Priority:** Must | **Iteration:** I3
+**Points:** 5 | **Priority:** Must | **Iteration:** I3 | **Business rules:** BR-04, BR-05
 
 **Acceptance criteria**
 
@@ -134,7 +153,7 @@ Scenario: Inactive terminals are hidden
 
 As an end user, I want to open a terminal and see each bike there with its type and battery, so that I pick a bike with enough charge for my trip.
 
-**Points:** 3 | **Priority:** Should | **Iteration:** I4
+**Points:** 3 | **Priority:** Should | **Iteration:** I4 | **Business rules:** BR-04, BR-10
 
 **Acceptance criteria**
 
@@ -147,7 +166,7 @@ As an end user, I want to open a terminal and see each bike there with its type 
 
 As an end user, I want to find the nearest terminal with an available bike, or with a free dock, so that I do not walk to an empty or full terminal.
 
-**Points:** 3 | **Priority:** Should | **Iteration:** I4
+**Points:** 3 | **Priority:** Should | **Iteration:** I4 | **Business rules:** BR-04, BR-05
 
 **Acceptance criteria**
 
@@ -166,7 +185,7 @@ End users reserve bikes: short reservations between terminals, and rental plans 
 
 As an end user, I want to reserve a bike at a terminal for a period of time, so that I am sure a bike is waiting for me.
 
-**Points:** 5 | **Priority:** Must | **Iteration:** I2
+**Points:** 5 | **Priority:** Must | **Iteration:** I2 | **Business rules:** BR-04, BR-06, BR-07, BR-08, BR-23
 
 **Acceptance criteria**
 
@@ -203,7 +222,7 @@ Scenario: Period in the past
 
 As an end user, I want to start using a bike immediately, or to start the ride I reserved, so that I can unlock the bike and go.
 
-**Points:** 3 | **Priority:** Must | **Iteration:** I3
+**Points:** 3 | **Priority:** Must | **Iteration:** I3 | **Business rules:** BR-07, BR-08, BR-13, BR-23
 
 **Acceptance criteria**
 
@@ -231,7 +250,7 @@ Scenario: Bike reserved by someone else
 
 As an end user, I want to end my ride by docking the bike at a terminal, so that the bike is free for others and my time stops counting.
 
-**Points:** 5 | **Priority:** Must | **Iteration:** I3
+**Points:** 5 | **Priority:** Must | **Iteration:** I3 | **Business rules:** BR-05, BR-19
 
 **Acceptance criteria**
 
@@ -260,7 +279,7 @@ Scenario: Return after the allowed time
 
 As an end user, I want to cancel a reservation I no longer need, and unused reservations to be released automatically, so that bikes are not blocked for nothing.
 
-**Points:** 3 | **Priority:** Should | **Iteration:** I4
+**Points:** 3 | **Priority:** Should | **Iteration:** I4 | **Business rules:** BR-09
 
 **Acceptance criteria**
 
@@ -275,7 +294,7 @@ As an end user, I want to cancel a reservation I no longer need, and unused rese
 
 As an end user, I want bikes to charge while they are docked at a terminal, so that there is always a bike with enough battery at the terminal.
 
-**Points:** 3 | **Priority:** Must | **Iteration:** I3
+**Points:** 3 | **Priority:** Must | **Iteration:** I3 | **Business rules:** BR-10, BR-04
 
 **Acceptance criteria**
 
@@ -299,7 +318,7 @@ Scenario: Dock that does not charge
 
 As an end user, I want bikes with low battery not to be offered to me, so that I do not run out of assistance in the middle of a ride.
 
-**Points:** 2 | **Priority:** Must | **Iteration:** I3
+**Points:** 2 | **Priority:** Must | **Iteration:** I3 | **Business rules:** BR-04
 
 **Acceptance criteria**
 
@@ -334,7 +353,7 @@ Scenario: Stale telemetry
 
 As an end user, I want to subscribe to a rental plan that keeps a bike reserved for me for one month, a semester or a year, so that I have my own bike every day without buying one.
 
-**Points:** 5 | **Priority:** Must | **Iteration:** I3
+**Points:** 5 | **Priority:** Must | **Iteration:** I3 | **Business rules:** BR-11, BR-12, BR-13
 
 **Acceptance criteria**
 
@@ -372,7 +391,7 @@ Scenario: No plan bike is free
 
 As an end user, I want to pay the plan price and a refundable deposit when my plan starts, so that the bike is assigned to me.
 
-**Points:** 5 | **Priority:** Must | **Iteration:** I4
+**Points:** 5 | **Priority:** Must | **Iteration:** I4 | **Business rules:** BR-14, BR-25
 
 **Acceptance criteria**
 
@@ -404,7 +423,7 @@ Scenario: Deposit refunded at the end
 
 As an end user, I want to return my plan bike at a terminal when the plan ends, or renew the plan, so that I only pay for the time I need.
 
-**Points:** 3 | **Priority:** Should | **Iteration:** I5
+**Points:** 3 | **Priority:** Should | **Iteration:** I5 | **Business rules:** BR-15, BR-20
 
 **Acceptance criteria**
 
@@ -420,7 +439,7 @@ As an end user, I want to return my plan bike at a terminal when the plan ends, 
 
 As an end user, I want to join a waiting list when no bike is free for the plan I want, so that I get a bike as soon as one is free, in a fair order.
 
-**Points:** 3 | **Priority:** Must | **Iteration:** I3
+**Points:** 3 | **Priority:** Must | **Iteration:** I3 | **Business rules:** BR-12, BR-23
 
 **Acceptance criteria**
 
@@ -446,7 +465,7 @@ Scenario: User with unpaid fines
 
 As a client manager, I want plan bikes to be offered according to the university's priority rules, so that scarce bikes go first to those who need them most.
 
-**Points:** 5 | **Priority:** Must | **Iteration:** I3
+**Points:** 5 | **Priority:** Must | **Iteration:** I3 | **Business rules:** BR-03, BR-16, BR-17
 
 **Acceptance criteria**
 
@@ -492,7 +511,7 @@ Scenario: No bike of the requested type
 
 As an end user, I want to receive an offer when my turn comes and accept it within a deadline, so that a bike is not held for someone who lost interest.
 
-**Points:** 5 | **Priority:** Must | **Iteration:** I4
+**Points:** 5 | **Priority:** Must | **Iteration:** I4 | **Business rules:** BR-14, BR-18
 
 **Acceptance criteria**
 
@@ -524,7 +543,7 @@ Scenario: Decline the offer
 
 As an end user, I want to see my position in the waiting list and to leave it, so that I know what to expect and can free my place.
 
-**Points:** 2 | **Priority:** Could | **Iteration:** I5
+**Points:** 2 | **Priority:** Could | **Iteration:** I5 | **Business rules:** BR-17, BR-18
 
 **Acceptance criteria**
 
@@ -540,7 +559,7 @@ Fines for late returns, overtime, repeated no-shows and damage, paid through a p
 
 As a client manager, I want rides that end after the reserved or allowed time to be fined, so that users return shared bikes on time.
 
-**Points:** 5 | **Priority:** Must | **Iteration:** I4
+**Points:** 5 | **Priority:** Must | **Iteration:** I4 | **Business rules:** BR-19
 
 **Acceptance criteria**
 
@@ -568,7 +587,7 @@ Scenario: No fine without overtime
 
 As a client manager, I want plan bikes returned after the end of the plan to be fined, taken from the deposit, so that bikes come back in time for the next person in the waiting list.
 
-**Points:** 5 | **Priority:** Must | **Iteration:** I4
+**Points:** 5 | **Priority:** Must | **Iteration:** I4 | **Business rules:** BR-20
 
 **Acceptance criteria**
 
@@ -598,7 +617,7 @@ Scenario: Bike not returned
 
 As a client manager, I want users who repeatedly reserve bikes and do not use them to be fined, so that reservations stay honest at busy times.
 
-**Points:** 2 | **Priority:** Should | **Iteration:** I4
+**Points:** 2 | **Priority:** Should | **Iteration:** I4 | **Business rules:** BR-21, BR-09
 
 **Acceptance criteria**
 
@@ -611,7 +630,7 @@ As a client manager, I want users who repeatedly reserve bikes and do not use th
 
 As a service operator, I want to fine a user when a bike comes back damaged by misuse, so that repairs caused by misuse are not paid by everyone.
 
-**Points:** 3 | **Priority:** Should | **Iteration:** I5
+**Points:** 3 | **Priority:** Should | **Iteration:** I5 | **Business rules:** BR-22
 
 **Acceptance criteria**
 
@@ -624,7 +643,7 @@ As a service operator, I want to fine a user when a bike comes back damaged by m
 
 As an end user, I want to pay my fines through the payment gateway, so that I can use the service again.
 
-**Points:** 5 | **Priority:** Must | **Iteration:** I4
+**Points:** 5 | **Priority:** Must | **Iteration:** I4 | **Business rules:** BR-25
 
 **Acceptance criteria**
 
@@ -650,7 +669,7 @@ Scenario: Retry after a timeout
 
 As a client manager, I want users with unpaid fines not to start new reservations or plans, so that fines are actually paid.
 
-**Points:** 2 | **Priority:** Must | **Iteration:** I4
+**Points:** 2 | **Priority:** Must | **Iteration:** I4 | **Business rules:** BR-23
 
 **Acceptance criteria**
 
@@ -682,7 +701,7 @@ Scenario: Block lifted after payment
 
 As an end user, I want to contest a fine I think is wrong, so that mistakes can be corrected.
 
-**Points:** 3 | **Priority:** Could | **Iteration:** I5
+**Points:** 3 | **Priority:** Could | **Iteration:** I5 | **Business rules:** BR-24
 
 **Acceptance criteria**
 
@@ -698,7 +717,7 @@ Registration, authentication, role-based access, the priority profile used by th
 
 As a member of the university community, I want to create an account with my institutional email, so that I can use the campus bike service.
 
-**Points:** 3 | **Priority:** Must | **Iteration:** I2
+**Points:** 3 | **Priority:** Must | **Iteration:** I2 | **Business rules:** BR-01
 
 **Acceptance criteria**
 
@@ -724,7 +743,7 @@ Scenario: Email outside the allowed domains
 
 As a registered user, I want to log in with my email and password, so that only I can access my reservations, plans and fines.
 
-**Points:** 2 | **Priority:** Must | **Iteration:** I2
+**Points:** 2 | **Priority:** Must | **Iteration:** I2 | **Business rules:** BR-02
 
 **Acceptance criteria**
 
@@ -749,7 +768,7 @@ Scenario: Disabled account
 
 As a platform admin, I want each feature to be reachable only by the roles allowed to use it, so that users cannot see or change what is not theirs.
 
-**Points:** 3 | **Priority:** Must | **Iteration:** I2
+**Points:** 3 | **Priority:** Must | **Iteration:** I2 | **Business rules:** BR-02
 
 **Acceptance criteria**
 
@@ -782,7 +801,7 @@ Scenario: A user cannot read another user's data
 
 As an end user, I want to declare the criteria that give me priority in the waiting list, so that my situation is taken into account.
 
-**Points:** 3 | **Priority:** Should | **Iteration:** I3
+**Points:** 3 | **Priority:** Should | **Iteration:** I3 | **Business rules:** BR-03, BR-16
 
 **Acceptance criteria**
 
@@ -795,7 +814,7 @@ As an end user, I want to declare the criteria that give me priority in the wait
 
 As an end user, I want a dashboard with my reservations, rides, plan and fines, so that I can follow what I used and what I paid.
 
-**Points:** 3 | **Priority:** Must | **Iteration:** I4
+**Points:** 3 | **Priority:** Must | **Iteration:** I4 | **Business rules:** BR-02
 
 **Acceptance criteria**
 
@@ -809,7 +828,7 @@ As an end user, I want a dashboard with my reservations, rides, plan and fines, 
 
 As a platform admin, I want to list accounts, change their role and enable or disable them, so that staff get the right permissions and abusive accounts can be stopped.
 
-**Points:** 3 | **Priority:** Should | **Iteration:** I5
+**Points:** 3 | **Priority:** Should | **Iteration:** I5 | **Business rules:** BR-02
 
 **Acceptance criteria**
 
@@ -829,7 +848,7 @@ The operator registers terminals and bikes, drives the bike lifecycle and follow
 
 As a service operator, I want to register a terminal with its name, location and number of charging docks, so that bikes can be docked there and users can find it.
 
-**Points:** 3 | **Priority:** Must | **Iteration:** I2
+**Points:** 3 | **Priority:** Must | **Iteration:** I2 | **Business rules:** BR-27
 
 **Acceptance criteria**
 
@@ -857,7 +876,7 @@ Scenario: Terminal with bikes cannot be deactivated
 
 As a service operator, I want to register a bike with its type, usage (short reservations or plans) and terminal, so that it can be offered to users.
 
-**Points:** 3 | **Priority:** Must | **Iteration:** I2
+**Points:** 3 | **Priority:** Must | **Iteration:** I2 | **Business rules:** BR-26, BR-27
 
 **Acceptance criteria**
 
@@ -883,7 +902,7 @@ Scenario: Terminal is full
 
 As a service operator, I want to activate, deactivate and retire bikes, so that only bikes fit for use are offered to users.
 
-**Points:** 5 | **Priority:** Must | **Iteration:** I3
+**Points:** 5 | **Priority:** Must | **Iteration:** I3 | **Business rules:** BR-26
 
 **Acceptance criteria**
 
@@ -920,7 +939,7 @@ Scenario: Bike with an open ticket cannot be activated
 
 As a service operator, I want a dashboard with the state of the fleet per terminal, so that I see at a glance where action is needed.
 
-**Points:** 5 | **Priority:** Should | **Iteration:** I5
+**Points:** 5 | **Priority:** Should | **Iteration:** I5 | **Business rules:** BR-04, BR-10, BR-30
 
 **Acceptance criteria**
 
@@ -934,7 +953,7 @@ As a service operator, I want a dashboard with the state of the fleet per termin
 
 As a service operator, I want to move bikes from one terminal to another, so that bikes are where users need them.
 
-**Points:** 3 | **Priority:** Could | **Iteration:** I5
+**Points:** 3 | **Priority:** Could | **Iteration:** I5 | **Business rules:** BR-28, BR-05
 
 **Acceptance criteria**
 
@@ -953,7 +972,7 @@ Maintenance tickets with an SLA deadline, assigned to technicians and tracked un
 
 As an end user, I want to report a problem with the bike I am using or found at a terminal, so that it gets fixed and nobody else gets a faulty bike.
 
-**Points:** 3 | **Priority:** Should | **Iteration:** I5
+**Points:** 3 | **Priority:** Should | **Iteration:** I5 | **Business rules:** BR-29
 
 **Acceptance criteria**
 
@@ -966,7 +985,7 @@ As an end user, I want to report a problem with the bike I am using or found at 
 
 As a service operator, I want to open a maintenance ticket for a bike, with a deadline given by the SLA, so that repairs are tracked against what was agreed with the client.
 
-**Points:** 3 | **Priority:** Must | **Iteration:** I3
+**Points:** 3 | **Priority:** Must | **Iteration:** I3 | **Business rules:** BR-29, BR-26
 
 **Acceptance criteria**
 
@@ -996,7 +1015,7 @@ Scenario: Bike in use
 
 As a service operator, I want to assign an open ticket to a field technician, so that someone is responsible for the repair.
 
-**Points:** 2 | **Priority:** Must | **Iteration:** I3
+**Points:** 2 | **Priority:** Must | **Iteration:** I3 | **Business rules:** BR-31
 
 **Acceptance criteria**
 
@@ -1016,7 +1035,7 @@ Scenario: Assignee must be a technician
 
 As a field technician, I want to see my tickets, record what I did and close them, so that repaired bikes go back into service quickly.
 
-**Points:** 3 | **Priority:** Must | **Iteration:** I4
+**Points:** 3 | **Priority:** Must | **Iteration:** I4 | **Business rules:** BR-31, BR-26
 
 **Acceptance criteria**
 
@@ -1041,7 +1060,7 @@ Scenario: Ticket of another technician
 
 As a service operator, I want tickets close to or past their deadline to stand out, so that I act before the SLA is breached.
 
-**Points:** 3 | **Priority:** Should | **Iteration:** I5
+**Points:** 3 | **Priority:** Should | **Iteration:** I5 | **Business rules:** BR-30
 
 **Acceptance criteria**
 
@@ -1060,7 +1079,7 @@ A separate fleet simulator emits telemetry (battery, charging, position, lock, f
 
 As a service operator, I want a simulator that emits telemetry for every bike of the fleet, so that the platform can be developed and demonstrated without real hardware.
 
-**Points:** 5 | **Priority:** Must | **Iteration:** I2
+**Points:** 5 | **Priority:** Must | **Iteration:** I2 | **Business rules:** BR-10
 
 **Acceptance criteria**
 
@@ -1091,7 +1110,7 @@ Scenario: Own container
 
 As a service operator, I want the platform to keep each bike's battery, position and lock state up to date from telemetry, so that decisions are based on the real state of the fleet.
 
-**Points:** 5 | **Priority:** Must | **Iteration:** I2
+**Points:** 5 | **Priority:** Must | **Iteration:** I2 | **Business rules:** BR-32
 
 **Acceptance criteria**
 
@@ -1124,7 +1143,7 @@ Scenario: Adapter can be replaced
 
 As a service operator, I want fault events from telemetry to open maintenance tickets automatically, so that faulty bikes leave service without waiting for a complaint.
 
-**Points:** 3 | **Priority:** Should | **Iteration:** I4
+**Points:** 3 | **Priority:** Should | **Iteration:** I4 | **Business rules:** BR-29
 
 **Acceptance criteria**
 
@@ -1142,7 +1161,7 @@ The university's Mobility Office defines the rules of use, plan prices and fine 
 
 As a client manager, I want to follow the KPIs of the service, so that I can check the operator is meeting the contract.
 
-**Points:** 5 | **Priority:** Should | **Iteration:** I5
+**Points:** 5 | **Priority:** Should | **Iteration:** I5 | **Business rules:** BR-34
 
 **Acceptance criteria**
 
@@ -1157,7 +1176,7 @@ As a client manager, I want to follow the KPIs of the service, so that I can che
 
 As a client manager, I want to define the rules of use, plan prices and fine amounts, so that the service follows the university's mobility policy.
 
-**Points:** 5 | **Priority:** Must | **Iteration:** I4
+**Points:** 5 | **Priority:** Must | **Iteration:** I4 | **Business rules:** BR-33
 
 **Acceptance criteria**
 
@@ -1197,7 +1216,7 @@ Scenario: Changes are audited
 
 As a client manager, I want to see technology-facing metrics of the platform, so that I can trust the service is healthy.
 
-**Points:** 3 | **Priority:** Should | **Iteration:** I5
+**Points:** 3 | **Priority:** Should | **Iteration:** I5 | **Business rules:** BR-34
 
 **Acceptance criteria**
 

@@ -915,6 +915,71 @@ story("US-45", "EP-8", "Technology metrics", "client manager",
           "The figures match the SLOs of the Product Specification report.",
       ])
 
+# ---------------------------------------------------------------- Business rules
+# (id, area, rule, configurable by the client manager)
+BUSINESS_RULES = [
+    ("BR-01", "Accounts", "Only emails of the domains allowed by the client can register (default `uvs.example`).", True),
+    ("BR-02", "Accounts", "Each feature is available only to the roles allowed to use it (end user, operator, technician, client manager, admin); end users see only their own data.", False),
+    ("BR-03", "Accounts", "A priority claim (reduced mobility, social support grant, distance > 3 km) counts only after the client manager verifies it; the claim itself is visible only to the user and the client manager.", False),
+    ("BR-04", "Availability", "A bike is offered for use only if it is AVAILABLE, its battery is at or above the threshold (default 20 %), its telemetry is less than 5 minutes old, it is not held by a rental plan, and its type is allowed for the user's group.", True),
+    ("BR-05", "Availability", "A bike can only be docked at an active terminal with a free dock and below the terminal's allowed capacity.", True),
+    ("BR-06", "Short reservations", "A short reservation lasts at most the maximum duration (default 120 minutes) and cannot start in the past.", True),
+    ("BR-07", "Short reservations", "A user has at most one active short reservation or ride at a time.", False),
+    ("BR-08", "Short reservations", "A bike has at most one active reservation or ride at a time, even under concurrent requests.", False),
+    ("BR-09", "Short reservations", "A reservation not started within 15 minutes of its start time expires as a NO_SHOW and releases the bike; a reservation can be cancelled without penalty before its start time.", True),
+    ("BR-10", "Charging", "Docked bikes charge; a dock whose bike's battery has not risen for 60 minutes while below 100 % is flagged as not charging.", False),
+    ("BR-11", "Rental plans", "Plans are MONTH (30 days, 15.00 EUR), SEMESTER (until the end of the current semester, 60.00 EUR) and YEAR (until the end of the academic year, 100.00 EUR).", True),
+    ("BR-12", "Rental plans", "A user has at most one active plan or one waiting-list request at a time.", False),
+    ("BR-13", "Rental plans", "During an active plan the bike is held for its holder only, also while it is docked.", False),
+    ("BR-14", "Rental plans", "A plan becomes active only after the plan price and a refundable deposit (default 50.00 EUR) are paid.", True),
+    ("BR-15", "Rental plans", "A plan can be renewed in its last 7 days only if no applicant with a higher priority is waiting for that bike type; ending a plan early refunds the deposit but not the price.", True),
+    ("BR-16", "Waiting list", "Priority tiers: 1 reduced mobility or social support grant; 2 student living more than 3 km from campus; 3 other student; 4 staff.", True),
+    ("BR-17", "Waiting list", "The list is ordered by tier, then by time of request; the length of the plan asked for does not matter; an offer is made only for the bike type requested.", False),
+    ("BR-18", "Waiting list", "An offer is valid for 48 hours; when it expires or is declined, the next applicant receives the offer.", True),
+    ("BR-19", "Fines", "Overtime on a short ride is fined 0.50 EUR per started 15 minutes, capped at 10.00 EUR per ride.", True),
+    ("BR-20", "Fines", "A late plan return is fined 2.00 EUR per day, limited to the deposit and taken from it; after 30 days the deposit is forfeited and the plan is flagged NOT_RETURNED.", True),
+    ("BR-21", "Fines", "The third no-show within 30 days, and each one after it, is fined 2.00 EUR; the user is warned after the second.", True),
+    ("BR-22", "Fines", "Damage found at inspection is fined from the client's price list, charged to the last user of the bike, and taken from the deposit first for plan bikes.", True),
+    ("BR-23", "Fines", "A user with an unpaid fine cannot reserve, start a ride, subscribe to a plan or join the waiting list; a ride in progress is never interrupted.", False),
+    ("BR-24", "Fines", "A fine can be contested within 7 days; it does not block the user while under review; the client manager decides.", True),
+    ("BR-25", "Payments", "A payment is never charged twice: every charge and refund carries an idempotency key, also on retries after a timeout.", False),
+    ("BR-26", "Fleet", "The bike lifecycle follows the state diagram: new bikes start in MAINTENANCE; activation requires no open ticket; bikes in use or reserved cannot be retired; retired bikes never return to service.", False),
+    ("BR-27", "Fleet", "Terminal names and bike frame numbers are unique; a terminal has at least one dock; a terminal holding bikes cannot be deactivated.", False),
+    ("BR-28", "Fleet", "Only AVAILABLE or MAINTENANCE bikes can be relocated; a bike in transit cannot be reserved.", False),
+    ("BR-29", "Maintenance", "Tickets have an SLA deadline by severity: HIGH 8 hours (brakes, lock, safety reports), NORMAL 48 hours; repeated faults with the same code do not open a second ticket while one is open.", False),
+    ("BR-30", "Maintenance", "A ticket with less than 25 % of its SLA time left is AT_RISK; a ticket past its deadline is BREACHED and stays so.", False),
+    ("BR-31", "Maintenance", "Tickets are assigned only to technicians, and only the assigned technician closes a ticket; closing it returns the bike to service if no other ticket is open.", False),
+    ("BR-32", "Telemetry", "Telemetry for unknown bikes, with invalid payloads or older than the last reading is discarded and counted, without stopping ingestion.", False),
+    ("BR-33", "Client rules", "Rule changes are validated, apply only to new reservations and plans, and are recorded with the old value, the new value, the author and the time.", False),
+    ("BR-34", "Client rules", "KPIs and metrics are computed from recorded events, never typed in; the contractual availability target is 90 %.", False),
+]
+
+# Business rules implemented or enforced by each story.
+STORY_RULES = {
+    "US-01": ["BR-04"], "US-02": ["BR-04", "BR-05"], "US-03": ["BR-04", "BR-10"], "US-04": ["BR-04", "BR-05"],
+    "US-05": ["BR-04", "BR-06", "BR-07", "BR-08", "BR-23"], "US-06": ["BR-07", "BR-08", "BR-13", "BR-23"],
+    "US-07": ["BR-05", "BR-19"], "US-08": ["BR-09"], "US-09": ["BR-10", "BR-04"], "US-10": ["BR-04"],
+    "US-11": ["BR-11", "BR-12", "BR-13"], "US-12": ["BR-14", "BR-25"], "US-13": ["BR-15", "BR-20"],
+    "US-14": ["BR-12", "BR-23"], "US-15": ["BR-03", "BR-16", "BR-17"], "US-16": ["BR-14", "BR-18"],
+    "US-46": ["BR-17", "BR-18"],
+    "US-17": ["BR-19"], "US-18": ["BR-20"], "US-19": ["BR-21", "BR-09"], "US-20": ["BR-22"],
+    "US-21": ["BR-25"], "US-22": ["BR-23"], "US-23": ["BR-24"],
+    "US-24": ["BR-01"], "US-25": ["BR-02"], "US-26": ["BR-02"], "US-27": ["BR-03", "BR-16"],
+    "US-28": ["BR-02"], "US-29": ["BR-02"],
+    "US-30": ["BR-27"], "US-31": ["BR-26", "BR-27"], "US-32": ["BR-26"], "US-33": ["BR-04", "BR-10", "BR-30"],
+    "US-34": ["BR-28", "BR-05"],
+    "US-35": ["BR-29"], "US-36": ["BR-29", "BR-26"], "US-37": ["BR-31"], "US-38": ["BR-31", "BR-26"],
+    "US-39": ["BR-30"],
+    "US-40": ["BR-10"], "US-41": ["BR-32"], "US-42": ["BR-29"],
+    "US-43": ["BR-34"], "US-44": ["BR-33"], "US-45": ["BR-34"],
+}
+BR = {r[0]: r for r in BUSINESS_RULES}
+for s in S:
+    s["rules"] = STORY_RULES[s["id"]]
+    assert s["rules"] and all(r in BR for r in s["rules"]), s["id"]
+assert set(STORY_RULES) == {s["id"] for s in S}
+assert all(any(r[0] in v for v in STORY_RULES.values()) for r in BUSINESS_RULES), "rule with no story"
+
 EP = {e[0]: e for e in EPICS}
 
 # Keys given by Jira when jira-import.csv was imported on 2026-11-17 (epics first, then stories by id).
@@ -964,28 +1029,14 @@ for a, b in [
 ]:
     w(f"| {a} | {b} |")
 w("")
-w("## Business rules assumed\n")
-w("Default values proposed for discussion; the client manager can change them (US-44) unless stated otherwise.\n")
-w("| Rule | Default |")
-w("|---|---|")
-for a, b in [
-    ("Allowed email domain", "`uvs.example`"),
-    ("Maximum short reservation", "120 minutes"),
-    ("Reservation released if not started (no-show)", "15 minutes after the start time"),
-    ("Active short reservations or rides per user", "1"),
-    ("Battery threshold for reservation", "20 %"),
-    ("Telemetry considered stale after", "5 minutes"),
-    ("Rental plans", "MONTH 30 days, 15.00 EUR; SEMESTER until the end of the semester, 60.00 EUR; YEAR until the end of the academic year, 100.00 EUR"),
-    ("Plan deposit", "50.00 EUR, refundable"),
-    ("Offer validity (waiting list)", "48 hours"),
-    ("Waiting list order", "priority tier 1 to 4, then time of request; plan length does not matter"),
-    ("Overtime fine", "0.50 EUR per started 15 minutes, capped at 10.00 EUR per ride"),
-    ("Late-return fine", "2.00 EUR per day, limited to the deposit; deposit forfeited after 30 days"),
-    ("No-show fine", "2.00 EUR from the third no-show within 30 days"),
-    ("Maintenance SLA (contract, not editable by the client)", "HIGH 8 hours, NORMAL 48 hours"),
-    ("Fleet availability target (contract)", "90 %"),
-]:
-    w(f"| {a} | {b} |")
+w("## Business rules\n")
+w("Every story implements or enforces at least one business rule; the rules are the source of the acceptance "
+  "criteria. Values marked *configurable* are defaults that the client manager can change (US-44, BR-33).\n")
+w("| ID | Area | Rule | Configurable | Stories |")
+w("|---|---|---|---|---|")
+for r in BUSINESS_RULES:
+    stories = ", ".join(sid for sid in sorted(STORY_RULES) if r[0] in STORY_RULES[sid])
+    w(f"| {r[0]} | {r[1]} | {r[2]} | {'yes' if r[3] else 'no'} | {stories} |")
 w("")
 w("## Epics\n")
 w("| Epic | Jira | Name | Origin | Stories | Points |")
@@ -1009,7 +1060,8 @@ w("*Should* and *Could* stories are the first to move to a later iteration if th
 def render(s):
     w(f"### {s['id']} {s['title']} ({JIRA[s['id']]})\n")
     w(statement(s) + "\n")
-    w(f"**Points:** {s['points']} | **Priority:** {s['prio']} | **Iteration:** {s['it']}\n")
+    w(f"**Points:** {s['points']} | **Priority:** {s['prio']} | **Iteration:** {s['it']} | "
+      f"**Business rules:** {', '.join(s['rules'])}\n")
     w("**Acceptance criteria**\n")
     if gherkin(s):
         w("```gherkin")
@@ -1046,6 +1098,15 @@ for e in EPICS:
 
 # ---------------------------------------------------------------- Jira CSV
 JIRA_PRIO = {"Must": "High", "Should": "Medium", "Could": "Low"}
+
+
+def jira_description(s):
+    crit = s["criteria"].strip() if gherkin(s) else "\n".join(f"- {b}" for b in s["criteria"])
+    rules = "\n".join(f"- {r}: {BR[r][2]}" for r in s["rules"])
+    return (f"{statement(s)}\n\nBusiness rules\n\n{rules}\n\nAcceptance criteria\n\n{crit}"
+            f"\n\nBacklog reference: {s['id']}")
+
+
 with (OUT / "jira-import.csv").open("w", newline="", encoding="utf-8") as f:
     c = csv.writer(f, quoting=csv.QUOTE_ALL)
     c.writerow(["Issue Id", "Issue Type", "Summary", "Description", "Priority", "Story Points",
@@ -1059,11 +1120,22 @@ with (OUT / "jira-import.csv").open("w", newline="", encoding="utf-8") as f:
         n += 1
     for s in sorted(S, key=lambda s: s["id"]):
         crit = s["criteria"].strip() if gherkin(s) else "\n".join(f"- {b}" for b in s["criteria"])
-        desc = f"{statement(s)}\n\nAcceptance criteria\n\n{crit}\n\nBacklog reference: {s['id']}"
+        desc = jira_description(s)
         feature = f"feature-{s['feature']}" if s["feature"] else ""
         c.writerow([n, "Story", s["title"], desc, JIRA_PRIO[s["prio"]], s["points"], s["it"],
                     s["prio"].lower(), feature, ids[s["epic"]]])
         n += 1
+
+# Update of the stories already in Jira (imported on 2026-11-17): new description with the business rules,
+# and one label per rule. Import with "Issue Key" mapped, so Jira updates instead of creating.
+with (OUT / "jira-update-business-rules.csv").open("w", newline="", encoding="utf-8") as f:
+    c = csv.writer(f, quoting=csv.QUOTE_ALL)
+    width = max(len(s["rules"]) for s in S)
+    c.writerow(["Issue Key", "Summary", "Description"] + ["Labels"] * (width + 3))
+    for s in sorted(S, key=lambda s: s["id"]):
+        labels = [s["it"], s["prio"].lower(), f"feature-{s['feature']}" if s["feature"] else ""] + s["rules"]
+        labels += [""] * (width + 3 - len(labels))
+        c.writerow([JIRA[s["id"]], s["title"], jira_description(s)] + labels)
 
 if __name__ == "__main__":
     print(f"{len(S)} stories, {total(S)} points")

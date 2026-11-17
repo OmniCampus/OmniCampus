@@ -9,6 +9,10 @@
 "8","Epic","Client backoffice: rules and KPIs","The university's Mobility Office defines the rules of use, plan prices and fine amounts, and follows business KPIs and technology metrics.","Medium","","mvp-core","","",""
 "9","Story","Find available bikes per terminal","As an end user, I want to see how many bikes are available at each terminal, filtered by type, so that I know where to go to get one.
 
+Business rules
+
+- BR-04: A bike is offered for use only if it is AVAILABLE, its battery is at or above the threshold (default 20 %), its telemetry is less than 5 minutes old, it is not held by a rental plan, and its type is allowed for the user's group.
+
 Acceptance criteria
 
 Scenario: Availability per terminal
@@ -28,6 +32,11 @@ Then that bike is not counted as available
 
 Backlog reference: US-01","High","3","I2","must","","1"
 "10","Story","Terminals on a map","As an end user, I want to see the terminals of the campus on a map, with their available bikes and free docks, so that I can choose the terminal that suits my trip at a glance.
+
+Business rules
+
+- BR-04: A bike is offered for use only if it is AVAILABLE, its battery is at or above the threshold (default 20 %), its telemetry is less than 5 minutes old, it is not held by a rental plan, and its type is allowed for the user's group.
+- BR-05: A bike can only be docked at an active terminal with a free dock and below the terminal's allowed capacity.
 
 Acceptance criteria
 
@@ -56,6 +65,11 @@ Then ""Sports Complex"" is not shown
 Backlog reference: US-02","High","5","I3","must","","1"
 "11","Story","Terminal details","As an end user, I want to open a terminal and see each bike there with its type and battery, so that I pick a bike with enough charge for my trip.
 
+Business rules
+
+- BR-04: A bike is offered for use only if it is AVAILABLE, its battery is at or above the threshold (default 20 %), its telemetry is less than 5 minutes old, it is not held by a rental plan, and its type is allowed for the user's group.
+- BR-10: Docked bikes charge; a dock whose bike's battery has not risen for 60 minutes while below 100 % is flagged as not charging.
+
 Acceptance criteria
 
 - Selecting a terminal lists its bikes with type, battery level and whether each one is charging or available.
@@ -66,6 +80,11 @@ Acceptance criteria
 Backlog reference: US-03","Medium","3","I4","should","","1"
 "12","Story","Nearest terminal with a bike or a free dock","As an end user, I want to find the nearest terminal with an available bike, or with a free dock, so that I do not walk to an empty or full terminal.
 
+Business rules
+
+- BR-04: A bike is offered for use only if it is AVAILABLE, its battery is at or above the threshold (default 20 %), its telemetry is less than 5 minutes old, it is not held by a rental plan, and its type is allowed for the user's group.
+- BR-05: A bike can only be docked at an active terminal with a free dock and below the terminal's allowed capacity.
+
 Acceptance criteria
 
 - Given my location (or a chosen terminal), the terminals are ordered by distance.
@@ -75,6 +94,14 @@ Acceptance criteria
 
 Backlog reference: US-04","Medium","3","I4","should","","1"
 "13","Story","Reserve a bike for a period","As an end user, I want to reserve a bike at a terminal for a period of time, so that I am sure a bike is waiting for me.
+
+Business rules
+
+- BR-04: A bike is offered for use only if it is AVAILABLE, its battery is at or above the threshold (default 20 %), its telemetry is less than 5 minutes old, it is not held by a rental plan, and its type is allowed for the user's group.
+- BR-06: A short reservation lasts at most the maximum duration (default 120 minutes) and cannot start in the past.
+- BR-07: A user has at most one active short reservation or ride at a time.
+- BR-08: A bike has at most one active reservation or ride at a time, even under concurrent requests.
+- BR-23: A user with an unpaid fine cannot reserve, start a ride, subscribe to a plan or join the waiting list; a ride in progress is never interrupted.
 
 Acceptance criteria
 
@@ -108,6 +135,13 @@ Then the reservation is rejected
 Backlog reference: US-05","High","5","I2","must","feature-short","2"
 "14","Story","Start a ride","As an end user, I want to start using a bike immediately, or to start the ride I reserved, so that I can unlock the bike and go.
 
+Business rules
+
+- BR-07: A user has at most one active short reservation or ride at a time.
+- BR-08: A bike has at most one active reservation or ride at a time, even under concurrent requests.
+- BR-13: During an active plan the bike is held for its holder only, also while it is docked.
+- BR-23: A user with an unpaid fine cannot reserve, start a ride, subscribe to a plan or join the waiting list; a ride in progress is never interrupted.
+
 Acceptance criteria
 
 Scenario: Immediate use
@@ -130,6 +164,11 @@ Then the operation is rejected
 
 Backlog reference: US-06","High","3","I3","must","feature-short","2"
 "15","Story","End a ride at a terminal","As an end user, I want to end my ride by docking the bike at a terminal, so that the bike is free for others and my time stops counting.
+
+Business rules
+
+- BR-05: A bike can only be docked at an active terminal with a free dock and below the terminal's allowed capacity.
+- BR-19: Overtime on a short ride is fined 0.50 EUR per started 15 minutes, capped at 10.00 EUR per ride.
 
 Acceptance criteria
 
@@ -155,6 +194,10 @@ And an overtime fine is created (US-17)
 Backlog reference: US-07","High","5","I3","must","feature-short","2"
 "16","Story","Cancel a reservation and release no-shows","As an end user, I want to cancel a reservation I no longer need, and unused reservations to be released automatically, so that bikes are not blocked for nothing.
 
+Business rules
+
+- BR-09: A reservation not started within 15 minutes of its start time expires as a NO_SHOW and releases the bike; a reservation can be cancelled without penalty before its start time.
+
 Acceptance criteria
 
 - I can cancel a reservation before its start time; the bike becomes available again.
@@ -164,6 +207,11 @@ Acceptance criteria
 
 Backlog reference: US-08","Medium","3","I4","should","feature-short","2"
 "17","Story","Bikes charge while docked","As an end user, I want bikes to charge while they are docked at a terminal, so that there is always a bike with enough battery at the terminal.
+
+Business rules
+
+- BR-10: Docked bikes charge; a dock whose bike's battery has not risen for 60 minutes while below 100 % is flagged as not charging.
+- BR-04: A bike is offered for use only if it is AVAILABLE, its battery is at or above the threshold (default 20 %), its telemetry is less than 5 minutes old, it is not held by a rental plan, and its type is allowed for the user's group.
 
 Acceptance criteria
 
@@ -183,6 +231,10 @@ Then the dock is flagged to the operator as ""not charging""
 
 Backlog reference: US-09","High","3","I3","must","feature-charging","2"
 "18","Story","Low-battery bikes cannot be reserved","As an end user, I want bikes with low battery not to be offered to me, so that I do not run out of assistance in the middle of a ride.
+
+Business rules
+
+- BR-04: A bike is offered for use only if it is AVAILABLE, its battery is at or above the threshold (default 20 %), its telemetry is less than 5 minutes old, it is not held by a rental plan, and its type is allowed for the user's group.
 
 Acceptance criteria
 
@@ -211,6 +263,12 @@ Then the bike is not listed
 
 Backlog reference: US-10","High","2","I3","must","feature-charging","2"
 "19","Story","Subscribe to a rental plan","As an end user, I want to subscribe to a rental plan that keeps a bike reserved for me for one month, a semester or a year, so that I have my own bike every day without buying one.
+
+Business rules
+
+- BR-11: Plans are MONTH (30 days, 15.00 EUR), SEMESTER (until the end of the current semester, 60.00 EUR) and YEAR (until the end of the academic year, 100.00 EUR).
+- BR-12: A user has at most one active plan or one waiting-list request at a time.
+- BR-13: During an active plan the bike is held for its holder only, also while it is docked.
 
 Acceptance criteria
 
@@ -245,6 +303,11 @@ Then I am placed in the waiting list (US-14)
 Backlog reference: US-11","High","5","I3","must","feature-plans","2"
 "20","Story","Pay the plan and its deposit","As an end user, I want to pay the plan price and a refundable deposit when my plan starts, so that the bike is assigned to me.
 
+Business rules
+
+- BR-14: A plan becomes active only after the plan price and a refundable deposit (default 50.00 EUR) are paid.
+- BR-25: A payment is never charged twice: every charge and refund carries an idempotency key, also on retries after a timeout.
+
 Acceptance criteria
 
 Scenario: Payment authorised
@@ -272,6 +335,11 @@ Then the deposit of 50.00 EUR is refunded
 Backlog reference: US-12","High","5","I4","must","feature-plans","2"
 "21","Story","Return the bike at the end of the plan","As an end user, I want to return my plan bike at a terminal when the plan ends, or renew the plan, so that I only pay for the time I need.
 
+Business rules
+
+- BR-15: A plan can be renewed in its last 7 days only if no applicant with a higher priority is waiting for that bike type; ending a plan early refunds the deposit but not the price.
+- BR-20: A late plan return is fined 2.00 EUR per day, limited to the deposit and taken from it; after 30 days the deposit is forfeited and the plan is flagged NOT_RETURNED.
+
 Acceptance criteria
 
 - I return the bike by docking it at any terminal with a free dock and confirming the end of the plan.
@@ -282,6 +350,11 @@ Acceptance criteria
 
 Backlog reference: US-13","Medium","3","I5","should","feature-plans","2"
 "22","Story","Join the waiting list","As an end user, I want to join a waiting list when no bike is free for the plan I want, so that I get a bike as soon as one is free, in a fair order.
+
+Business rules
+
+- BR-12: A user has at most one active plan or one waiting-list request at a time.
+- BR-23: A user with an unpaid fine cannot reserve, start a ride, subscribe to a plan or join the waiting list; a ride in progress is never interrupted.
 
 Acceptance criteria
 
@@ -303,6 +376,12 @@ Then the request is rejected until the fine is paid
 
 Backlog reference: US-14","High","3","I3","must","feature-waitlist","2"
 "23","Story","Waiting list ordered by priority rules","As a client manager, I want plan bikes to be offered according to the university's priority rules, so that scarce bikes go first to those who need them most.
+
+Business rules
+
+- BR-03: A priority claim (reduced mobility, social support grant, distance > 3 km) counts only after the client manager verifies it; the claim itself is visible only to the user and the client manager.
+- BR-16: Priority tiers: 1 reduced mobility or social support grant; 2 student living more than 3 km from campus; 3 other student; 4 staff.
+- BR-17: The list is ordered by tier, then by time of request; the length of the plan asked for does not matter; an offer is made only for the bike type requested.
 
 Acceptance criteria
 
@@ -345,6 +424,11 @@ Then that applicant keeps their position and receives no offer
 Backlog reference: US-15","High","5","I3","must","feature-waitlist","2"
 "24","Story","Accept or decline an offer","As an end user, I want to receive an offer when my turn comes and accept it within a deadline, so that a bike is not held for someone who lost interest.
 
+Business rules
+
+- BR-14: A plan becomes active only after the plan price and a refundable deposit (default 50.00 EUR) are paid.
+- BR-18: An offer is valid for 48 hours; when it expires or is declined, the next applicant receives the offer.
+
 Acceptance criteria
 
 Scenario: Offer created
@@ -372,6 +456,10 @@ Then the next applicant receives the offer
 Backlog reference: US-16","High","5","I4","must","feature-waitlist","2"
 "25","Story","Overtime fine on short rides","As a client manager, I want rides that end after the reserved or allowed time to be fined, so that users return shared bikes on time.
 
+Business rules
+
+- BR-19: Overtime on a short ride is fined 0.50 EUR per started 15 minutes, capped at 10.00 EUR per ride.
+
 Acceptance criteria
 
 Scenario Outline: Fine per started block of 15 minutes
@@ -394,6 +482,10 @@ Then no fine is created
 
 Backlog reference: US-17","High","5","I4","must","","3"
 "26","Story","Late-return fine on rental plans","As a client manager, I want plan bikes returned after the end of the plan to be fined, taken from the deposit, so that bikes come back in time for the next person in the waiting list.
+
+Business rules
+
+- BR-20: A late plan return is fined 2.00 EUR per day, limited to the deposit and taken from it; after 30 days the deposit is forfeited and the plan is flagged NOT_RETURNED.
 
 Acceptance criteria
 
@@ -420,6 +512,11 @@ And the plan is flagged ""NOT_RETURNED"" for the operator
 Backlog reference: US-18","High","5","I4","must","","3"
 "27","Story","Fine for repeated no-shows","As a client manager, I want users who repeatedly reserve bikes and do not use them to be fined, so that reservations stay honest at busy times.
 
+Business rules
+
+- BR-21: The third no-show within 30 days, and each one after it, is fined 2.00 EUR; the user is warned after the second.
+- BR-09: A reservation not started within 15 minutes of its start time expires as a NO_SHOW and releases the bike; a reservation can be cancelled without penalty before its start time.
+
 Acceptance criteria
 
 - The third NO_SHOW (US-08) within 30 days creates a 2.00 EUR fine; each further one in the same window also does.
@@ -430,6 +527,10 @@ Acceptance criteria
 Backlog reference: US-19","Medium","2","I4","should","","3"
 "28","Story","Damage fine","As a service operator, I want to fine a user when a bike comes back damaged by misuse, so that repairs caused by misuse are not paid by everyone.
 
+Business rules
+
+- BR-22: Damage found at inspection is fined from the client's price list, charged to the last user of the bike, and taken from the deposit first for plan bikes.
+
 Acceptance criteria
 
 - When inspecting a returned bike, the operator can record damage, choosing an item from the client's price list.
@@ -439,6 +540,10 @@ Acceptance criteria
 
 Backlog reference: US-20","Medium","3","I5","should","","3"
 "29","Story","Pay a fine","As an end user, I want to pay my fines through the payment gateway, so that I can use the service again.
+
+Business rules
+
+- BR-25: A payment is never charged twice: every charge and refund carries an idempotency key, also on retries after a timeout.
 
 Acceptance criteria
 
@@ -460,6 +565,10 @@ Then I am charged only once
 
 Backlog reference: US-21","High","5","I4","must","","3"
 "30","Story","Unpaid fines block new reservations","As a client manager, I want users with unpaid fines not to start new reservations or plans, so that fines are actually paid.
+
+Business rules
+
+- BR-23: A user with an unpaid fine cannot reserve, start a ride, subscribe to a plan or join the waiting list; a ride in progress is never interrupted.
 
 Acceptance criteria
 
@@ -488,6 +597,10 @@ Then the reservation is accepted
 Backlog reference: US-22","High","2","I4","must","","3"
 "31","Story","Contest a fine","As an end user, I want to contest a fine I think is wrong, so that mistakes can be corrected.
 
+Business rules
+
+- BR-24: A fine can be contested within 7 days; it does not block the user while under review; the client manager decides.
+
 Acceptance criteria
 
 - I can contest a fine within 7 days, with a short reason.
@@ -496,6 +609,10 @@ Acceptance criteria
 
 Backlog reference: US-23","Low","3","I5","could","","3"
 "32","Story","Register with an institutional email","As a member of the university community, I want to create an account with my institutional email, so that I can use the campus bike service.
+
+Business rules
+
+- BR-01: Only emails of the domains allowed by the client can register (default `uvs.example`).
 
 Acceptance criteria
 
@@ -518,6 +635,10 @@ Then the registration is rejected with the message ""email domain not allowed""
 Backlog reference: US-24","High","3","I2","must","","4"
 "33","Story","Log in and log out","As a registered user, I want to log in with my email and password, so that only I can access my reservations, plans and fines.
 
+Business rules
+
+- BR-02: Each feature is available only to the roles allowed to use it (end user, operator, technician, client manager, admin); end users see only their own data.
+
 Acceptance criteria
 
 Scenario: Successful login
@@ -537,6 +658,10 @@ Then the login is rejected
 
 Backlog reference: US-25","High","2","I2","must","","4"
 "34","Story","Role-based access","As a platform admin, I want each feature to be reachable only by the roles allowed to use it, so that users cannot see or change what is not theirs.
+
+Business rules
+
+- BR-02: Each feature is available only to the roles allowed to use it (end user, operator, technician, client manager, admin); end users see only their own data.
 
 Acceptance criteria
 
@@ -566,6 +691,11 @@ Then the response status is 403
 Backlog reference: US-26","High","3","I2","must","","4"
 "35","Story","Priority profile","As an end user, I want to declare the criteria that give me priority in the waiting list, so that my situation is taken into account.
 
+Business rules
+
+- BR-03: A priority claim (reduced mobility, social support grant, distance > 3 km) counts only after the client manager verifies it; the claim itself is visible only to the user and the client manager.
+- BR-16: Priority tiers: 1 reduced mobility or social support grant; 2 student living more than 3 km from campus; 3 other student; 4 staff.
+
 Acceptance criteria
 
 - I can declare reduced mobility, a social support grant, or living more than 3 km from campus, and whether I am a student or staff.
@@ -575,6 +705,10 @@ Acceptance criteria
 
 Backlog reference: US-27","Medium","3","I3","should","","4"
 "36","Story","My activity dashboard","As an end user, I want a dashboard with my reservations, rides, plan and fines, so that I can follow what I used and what I paid.
+
+Business rules
+
+- BR-02: Each feature is available only to the roles allowed to use it (end user, operator, technician, client manager, admin); end users see only their own data.
 
 Acceptance criteria
 
@@ -587,6 +721,10 @@ Acceptance criteria
 Backlog reference: US-28","High","3","I4","must","","4"
 "37","Story","Manage accounts and roles","As a platform admin, I want to list accounts, change their role and enable or disable them, so that staff get the right permissions and abusive accounts can be stopped.
 
+Business rules
+
+- BR-02: Each feature is available only to the roles allowed to use it (end user, operator, technician, client manager, admin); end users see only their own data.
+
 Acceptance criteria
 
 - The admin can search accounts by name or email and see role and status.
@@ -597,6 +735,10 @@ Acceptance criteria
 
 Backlog reference: US-29","Medium","3","I5","should","","4"
 "38","Story","Register a terminal","As a service operator, I want to register a terminal with its name, location and number of charging docks, so that bikes can be docked there and users can find it.
+
+Business rules
+
+- BR-27: Terminal names and bike frame numbers are unique; a terminal has at least one dock; a terminal holding bikes cannot be deactivated.
 
 Acceptance criteria
 
@@ -621,6 +763,11 @@ Then the operation is rejected
 Backlog reference: US-30","High","3","I2","must","","5"
 "39","Story","Register a bike","As a service operator, I want to register a bike with its type, usage (short reservations or plans) and terminal, so that it can be offered to users.
 
+Business rules
+
+- BR-26: The bike lifecycle follows the state diagram: new bikes start in MAINTENANCE; activation requires no open ticket; bikes in use or reserved cannot be retired; retired bikes never return to service.
+- BR-27: Terminal names and bike frame numbers are unique; a terminal has at least one dock; a terminal holding bikes cannot be deactivated.
+
 Acceptance criteria
 
 Scenario: Register an e-bike
@@ -641,6 +788,10 @@ Then the registration is rejected with the message ""terminal is full""
 
 Backlog reference: US-31","High","3","I2","must","","5"
 "40","Story","Manage the bike lifecycle","As a service operator, I want to activate, deactivate and retire bikes, so that only bikes fit for use are offered to users.
+
+Business rules
+
+- BR-26: The bike lifecycle follows the state diagram: new bikes start in MAINTENANCE; activation requires no open ticket; bikes in use or reserved cannot be retired; retired bikes never return to service.
 
 Acceptance criteria
 
@@ -674,6 +825,12 @@ Then the operation is rejected
 Backlog reference: US-32","High","5","I3","must","","5"
 "41","Story","Fleet status dashboard","As a service operator, I want a dashboard with the state of the fleet per terminal, so that I see at a glance where action is needed.
 
+Business rules
+
+- BR-04: A bike is offered for use only if it is AVAILABLE, its battery is at or above the threshold (default 20 %), its telemetry is less than 5 minutes old, it is not held by a rental plan, and its type is allowed for the user's group.
+- BR-10: Docked bikes charge; a dock whose bike's battery has not risen for 60 minutes while below 100 % is flagged as not charging.
+- BR-30: A ticket with less than 25 % of its SLA time left is AT_RISK; a ticket past its deadline is BREACHED and stays so.
+
 Acceptance criteria
 
 - Number of bikes per lifecycle state, for the fleet and per terminal; short-reservation and plan bikes apart.
@@ -685,6 +842,11 @@ Acceptance criteria
 Backlog reference: US-33","Medium","5","I5","should","","5"
 "42","Story","Relocate bikes between terminals","As a service operator, I want to move bikes from one terminal to another, so that bikes are where users need them.
 
+Business rules
+
+- BR-28: Only AVAILABLE or MAINTENANCE bikes can be relocated; a bike in transit cannot be reserved.
+- BR-05: A bike can only be docked at an active terminal with a free dock and below the terminal's allowed capacity.
+
 Acceptance criteria
 
 - Only bikes AVAILABLE or in MAINTENANCE can be relocated.
@@ -695,6 +857,10 @@ Acceptance criteria
 Backlog reference: US-34","Low","3","I5","could","","5"
 "43","Story","Report a problem with a bike","As an end user, I want to report a problem with the bike I am using or found at a terminal, so that it gets fixed and nobody else gets a faulty bike.
 
+Business rules
+
+- BR-29: Tickets have an SLA deadline by severity: HIGH 8 hours (brakes, lock, safety reports), NORMAL 48 hours; repeated faults with the same code do not open a second ticket while one is open.
+
 Acceptance criteria
 
 - I choose a category (brakes, tyre, battery, lock, lights, other) and may add a description.
@@ -704,6 +870,11 @@ Acceptance criteria
 
 Backlog reference: US-35","Medium","3","I5","should","","6"
 "44","Story","Open a maintenance ticket with an SLA deadline","As a service operator, I want to open a maintenance ticket for a bike, with a deadline given by the SLA, so that repairs are tracked against what was agreed with the client.
+
+Business rules
+
+- BR-29: Tickets have an SLA deadline by severity: HIGH 8 hours (brakes, lock, safety reports), NORMAL 48 hours; repeated faults with the same code do not open a second ticket while one is open.
+- BR-26: The bike lifecycle follows the state diagram: new bikes start in MAINTENANCE; activation requires no open ticket; bikes in use or reserved cannot be retired; retired bikes never return to service.
 
 Acceptance criteria
 
@@ -730,6 +901,10 @@ Then the bike moves to ""MAINTENANCE"" as soon as the ride ends
 Backlog reference: US-36","High","3","I3","must","","6"
 "45","Story","Assign a ticket to a technician","As a service operator, I want to assign an open ticket to a field technician, so that someone is responsible for the repair.
 
+Business rules
+
+- BR-31: Tickets are assigned only to technicians, and only the assigned technician closes a ticket; closing it returns the bike to service if no other ticket is open.
+
 Acceptance criteria
 
 Scenario: Assign a ticket
@@ -744,6 +919,11 @@ Then the operation is rejected
 
 Backlog reference: US-37","High","2","I3","must","","6"
 "46","Story","Work on and close a ticket","As a field technician, I want to see my tickets, record what I did and close them, so that repaired bikes go back into service quickly.
+
+Business rules
+
+- BR-31: Tickets are assigned only to technicians, and only the assigned technician closes a ticket; closing it returns the bike to service if no other ticket is open.
+- BR-26: The bike lifecycle follows the state diagram: new bikes start in MAINTENANCE; activation requires no open ticket; bikes in use or reserved cannot be retired; retired bikes never return to service.
 
 Acceptance criteria
 
@@ -765,6 +945,10 @@ Then the operation is rejected
 Backlog reference: US-38","High","3","I4","must","","6"
 "47","Story","SLA at risk and breached","As a service operator, I want tickets close to or past their deadline to stand out, so that I act before the SLA is breached.
 
+Business rules
+
+- BR-30: A ticket with less than 25 % of its SLA time left is AT_RISK; a ticket past its deadline is BREACHED and stays so.
+
 Acceptance criteria
 
 - A ticket with less than 25% of its SLA time left is flagged AT_RISK.
@@ -774,6 +958,10 @@ Acceptance criteria
 
 Backlog reference: US-39","Medium","3","I5","should","","6"
 "48","Story","Fleet telemetry simulator","As a service operator, I want a simulator that emits telemetry for every bike of the fleet, so that the platform can be developed and demonstrated without real hardware.
+
+Business rules
+
+- BR-10: Docked bikes charge; a dock whose bike's battery has not risen for 60 minutes while below 100 % is flagged as not charging.
 
 Acceptance criteria
 
@@ -800,6 +988,10 @@ Then the platform keeps serving requests with the last known bike state
 
 Backlog reference: US-40","High","5","I2","must","","7"
 "49","Story","Ingest telemetry through a single adapter","As a service operator, I want the platform to keep each bike's battery, position and lock state up to date from telemetry, so that decisions are based on the real state of the fleet.
+
+Business rules
+
+- BR-32: Telemetry for unknown bikes, with invalid payloads or older than the last reading is discarded and counted, without stopping ingestion.
 
 Acceptance criteria
 
@@ -829,6 +1021,10 @@ Then the same business scenarios pass unchanged
 Backlog reference: US-41","High","5","I2","must","","7"
 "50","Story","Fault events open tickets","As a service operator, I want fault events from telemetry to open maintenance tickets automatically, so that faulty bikes leave service without waiting for a complaint.
 
+Business rules
+
+- BR-29: Tickets have an SLA deadline by severity: HIGH 8 hours (brakes, lock, safety reports), NORMAL 48 hours; repeated faults with the same code do not open a second ticket while one is open.
+
 Acceptance criteria
 
 - A fault event opens a ticket with the fault code; brakes and lock are HIGH, the others NORMAL.
@@ -837,6 +1033,10 @@ Acceptance criteria
 
 Backlog reference: US-42","Medium","3","I4","should","","7"
 "51","Story","Business KPIs","As a client manager, I want to follow the KPIs of the service, so that I can check the operator is meeting the contract.
+
+Business rules
+
+- BR-34: KPIs and metrics are computed from recorded events, never typed in; the contractual availability target is 90 %.
 
 Acceptance criteria
 
@@ -849,6 +1049,10 @@ Acceptance criteria
 
 Backlog reference: US-43","Medium","5","I5","should","","8"
 "52","Story","Define the rules of use","As a client manager, I want to define the rules of use, plan prices and fine amounts, so that the service follows the university's mobility policy.
+
+Business rules
+
+- BR-33: Rule changes are validated, apply only to new reservations and plans, and are recorded with the old value, the new value, the author and the time.
 
 Acceptance criteria
 
@@ -885,6 +1089,10 @@ Then the old value, the new value, my name and the time are recorded
 Backlog reference: US-44","High","5","I4","must","","8"
 "53","Story","Technology metrics","As a client manager, I want to see technology-facing metrics of the platform, so that I can trust the service is healthy.
 
+Business rules
+
+- BR-34: KPIs and metrics are computed from recorded events, never typed in; the contractual availability target is 90 %.
+
 Acceptance criteria
 
 - API latency (p50, p95) and error rate (share of 5xx) for the last hour and day.
@@ -894,6 +1102,11 @@ Acceptance criteria
 
 Backlog reference: US-45","Medium","3","I5","should","","8"
 "54","Story","Follow or leave the waiting list","As an end user, I want to see my position in the waiting list and to leave it, so that I know what to expect and can free my place.
+
+Business rules
+
+- BR-17: The list is ordered by tier, then by time of request; the length of the plan asked for does not matter; an offer is made only for the bike type requested.
+- BR-18: An offer is valid for 48 hours; when it expires or is declined, the next applicant receives the offer.
 
 Acceptance criteria
 
