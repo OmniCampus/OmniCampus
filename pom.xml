@@ -38,8 +38,11 @@
         <checkstyle-maven-plugin.version>3.6.0</checkstyle-maven-plugin.version>
         <spotbugs-maven-plugin.version>4.9.3.0</spotbugs-maven-plugin.version>
         <sonar-maven-plugin.version>5.8.0.7211</sonar-maven-plugin.version>
-        <!-- SonarScanner for Maven reads these from the POM, not from sonar-project.properties -->
-        <sonar.projectKey>omnicampus</sonar.projectKey>
+        <!-- The SonarScanner for Maven prefers these POM properties over sonar-project.properties,
+             so the SonarQube Cloud identifiers must stay in sync with that file. -->
+        <sonar.host.url>https://sonarcloud.io</sonar.host.url>
+        <sonar.organization>omnicampus</sonar.organization>
+        <sonar.projectKey>OmniCampus_OmniCampus</sonar.projectKey>
         <sonar.projectName>OmniCampus</sonar.projectName>
         <sonar.projectVersion>0.0.1-SNAPSHOT</sonar.projectVersion>
         <sonar.sourceEncoding>UTF-8</sonar.sourceEncoding>
@@ -47,6 +50,7 @@
         <sonar.junit.reportPaths>target/surefire-reports,target/failsafe-reports</sonar.junit.reportPaths>
         <sonar.exclusions>src/main/resources/static/**,frontend/**</sonar.exclusions>
         <sonar.qualitygate.wait>true</sonar.qualitygate.wait>
+        <sonar.qualitygate.timeout>300</sonar.qualitygate.timeout>
         <!-- Mockito runs as a Java agent on JDK 21+; JaCoCo appends to this same argLine -->
         <argLine>-javaagent:${org.mockito:mockito-core:jar}</argLine>
     </properties>
