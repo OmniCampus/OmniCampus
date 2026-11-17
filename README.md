@@ -32,6 +32,6 @@ All members are developers. Roles: Team Coordinator, Product Owner, QA Engineer,
 | Architecture proposal | [docs/architecture/architecture-proposal.md](docs/architecture/architecture-proposal.md) |
 | CI pipeline | [GitHub Actions](https://github.com/OmniCampus/OmniCampus/actions) |
 | API documentation (Swagger UI) | *available after the first deployment* |
-| Static analysis dashboard (SonarQube) | *to be added* |
+| Static analysis dashboard (SonarCloud) | https://sonarcloud.io/dashboard?id=OmniCampus_OmniCampus |
 | Observability dashboard | *to be added* |
 | Deployed application | *available after the first deployment (course VM)* |

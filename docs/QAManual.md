@@ -27,14 +27,14 @@ Status of each practice of the assignment guidelines (section 5). E = expected, 
 | T8 | Automated accessibility checks | V | Not adopted yet | |
 | T9 | GBFS feed contract test | V | Not adopted | No GBFS feed in the MVP |
 | T10 | Further non-functional tests | V | Not adopted yet | |
-| Q1 | Static analysis and coverage dashboard | E | Partial | SonarQube and JaCoCo run in CI, on an ephemeral server; a persistent dashboard is still needed |
-| Q2 | Blocking quality gate on new code | E | Planned | SCRUM-16 |
+| Q1 | Static analysis and coverage dashboard | E | Partial | SonarCloud analysis with the JaCoCo coverage report runs in CI; dashboard at `sonarcloud.io` once the `SONAR_TOKEN` secret is set |
+| Q2 | Blocking quality gate on new code | E | Partial | SCRUM-16: the SonarCloud Quality Gate on new code runs in CI and fails the build; requiring the check before merge needs protected branches |
 | Q3 | Dependency vulnerability scanning | E | Planned | |
 | Q4 | Peer code review | E | Planned | One approval from another member on every PR (4.1) |
 | Q5 | Contributor guidelines | E | Planned | Section 3.1 |
 | Q6 | Container image scanning or added security testing | V | Not adopted yet | |
 | D1 | Feature branches, protected main, merge by pull request | E | Partial | Feature branches per story in use; protection rules for `main` listed in 4.1, to be enabled |
-| D2 | CI with quality gate, badge and failure notification | E | Partial | GitHub Actions on every push and PR: build, unit, integration, BDD, Checkstyle, SpotBugs, JaCoCo, Sonar; gate not yet blocking, no badge yet |
+| D2 | CI with quality gate, badge and failure notification | E | Partial | GitHub Actions on every push to `main` and on every PR: build, unit, integration, BDD, Checkstyle, SpotBugs, JaCoCo, SonarCloud with a blocking quality gate; badge in the README; merges are not yet enforced by required checks |
 | D3 | Infrastructure as code | E | Partial | `docker-compose.yml` (app and db); simulator and broker to be added |
 | D4 | Continuous delivery with representative data | E | Planned | Deployment to the course VM in I3 |
 | D5 | Separate staging and production | V | Not adopted yet | |
@@ -142,7 +142,7 @@ flowchart TB
 1. **Pick an item.** Take a story or task from the current sprint, assign it to yourself and move it to *In Progress*. Read its acceptance criteria and business rules first; ask the Product Owner if anything is unclear.
 2. **Create a branch from an up-to-date `main`,** named with the Jira key and a short description: `SCRUM-45-reserve-bike`. One branch per Jira item; a story that is too big for one branch is split in Jira first.
 3. **Commit often.** Every commit message starts with the Jira key: `SCRUM-45 reject reservations longer than the maximum`. The key in branch names and commits is what shows the development activity in Jira (PM3).
-4. **Push and let CI run.** CI runs on every push: build, unit tests, integration tests, Cucumber scenarios, Checkstyle, SpotBugs, coverage and SonarQube analysis. Fix a red build before asking for review.
+4. **Push and open the pull request, then let CI run.** CI runs on every push to `main` and on every pull request: build, unit tests, integration tests, Cucumber scenarios, Checkstyle, SpotBugs, coverage and SonarCloud analysis with the quality gate. Fix a red build before asking for review.
 5. **Open a pull request** to `main`, titled with the key and the story name (`SCRUM-45 Reserve a bike for a period`), and fill in the template ([.github/pull_request_template.md](../.github/pull_request_template.md)). Move the item to *In Review*.
 6. **Review** as described in 3.2: AI review first, then the human reviewer decides. The author addresses the comments with new commits on the same branch.
 7. **Merge.** When the PR is approved, CI is green and the quality gate passes, the author squash-merges it; the squash commit keeps the PR title, so `main` has one commit per item, each with its Jira key. The branch is deleted.
@@ -152,7 +152,7 @@ flowchart TB
 
 - direct pushes and force pushes are blocked, for everyone including administrators;
 - a pull request is required, with at least 1 approval; new commits dismiss earlier approvals;
-- the CI build and the SonarQube quality gate must pass, and the branch must be up to date with `main`, before merging;
+- the CI build and the SonarCloud quality gate must pass, and the branch must be up to date with `main`, before merging;
 - all review conversations must be resolved;
 - only squash merging is allowed.
 
@@ -174,7 +174,7 @@ A user story is done when all of the following hold:
 1. **Acceptance criteria met.** Every Gherkin scenario of the story is automated with Cucumber and passes (checklist criteria are covered by tests of the appropriate level).
 2. **Business rules tested.** Each business rule the story implements has unit tests on the service or domain logic, including the boundary values in the rule (for example, battery at 19 %, 20 % and 21 %).
 3. **Integration tested.** New persistence, REST endpoints and adapters (MQTT, Stripe) are covered by integration tests (Testcontainers, WireMock), run in CI separately from the unit tests.
-4. **Quality gate passed.** CI is green and the SonarQube quality gate on new code passes: coverage, no new bugs or vulnerabilities, security hotspots reviewed.
+4. **Quality gate passed.** CI is green and the SonarCloud quality gate on new code passes: coverage from JaCoCo, no new bugs or vulnerabilities, security hotspots reviewed.
 5. **Reviewed.** The PR was approved by another team member, and the decisions on the AI review findings are recorded in the PR.
 6. **Documented.** The API changes are visible in the OpenAPI description; the reports are updated if the change affects requirements, architecture or practices.
 7. **Traced.** The tests are linked to the story in Xray, and the story's Jira key appears in the branch, the commits and the PR.
