@@ -8,8 +8,5 @@ public class OmniCampusApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(OmniCampusApplication.class, args);
-
-        // Temporary test to verify SonarQube blocking quality gate
-        String password = "mySuperSecretPassword123";
     }
 }
