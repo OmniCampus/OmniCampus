@@ -35,3 +35,14 @@ playwright-report/
 
 # Reports
 *.exec
+
+# Python
+__pycache__/
+
+# Local helper scripts and Jira import files (kept out of the repository)
+docs/requirements/generate_backlog.py
+docs/requirements/*.csv
+docs/tools/
+
+# Assignment documents from the teacher (local copy only)
+teacher_docx/
