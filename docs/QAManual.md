@@ -73,7 +73,7 @@ The team works in **one-week iterations** that start on Tuesday with the checkpo
 | Tuesday, after the checkpoint | **Planning**: the team picks the next stories from the top of the backlog, by priority (Must first) and against the measured velocity; each story gets an owner; the sprint is started in Jira. | All, led by the Product Owner |
 | Mid-iteration | **Sync and grooming**: progress against the burndown, blockers, and refinement of the stories planned for the next iteration (acceptance criteria, business rules, estimates). | All, about 15 minutes, online |
 
-- **Backlog.** Epics group the stories by product area; every story has the form "As a … I want … so that …", story points, a priority (Must, Should, Could), the business rules it implements, and acceptance criteria. Must stories have Gherkin scenarios before they enter a sprint. The source of the backlog is [requirements/epics-and-user-stories.md](requirements/epics-and-user-stories.md), generated together with the Jira import file.
+- **Backlog.** Epics group the stories by product area; every story has the form "As a … I want … so that …", story points, a priority (Must, Should, Could), the business rules it implements, and acceptance criteria. Must stories have Gherkin scenarios before they enter a sprint. The backlog is kept in Jira and documented in [requirements/epics-and-user-stories.md](requirements/epics-and-user-stories.md).
 - **Estimation.** Story points on the Fibonacci scale (1, 2, 3, 5, 8), agreed by the whole team in planning; a story above 8 points is split.
 - **Tasks that are not stories** (for example, setting up Xray or the quality gate) are Jira tasks in the sprint; they follow the same branch and pull request rules.
 - **Progress.** The board shows the status of every item; the burndown is checked at the mid-iteration sync and the velocity at each planning. *Links to the board, burndown and velocity reports.*
@@ -158,7 +158,7 @@ flowchart TB
 
 **Jira board columns:** To Do → In Progress → In Review → Done. The *In Review* column is added to the board so that open PRs are visible.
 
-**Iteration tags.** At the end of each iteration the DevOps Master tags `main` as `iter1`, `iter2`, … (and `final_v1` for the release), after regenerating the PDFs of the reports with `python3 docs/tools/md2pdf.py docs/productSPECS.md` and `python3 docs/tools/md2pdf.py docs/QAManual.md`.
+**Iteration tags.** At the end of each iteration the DevOps Master tags `main` as `iter1`, `iter2`, … (and `final_v1` for the release), after exporting the current versions of both reports to PDF in `docs/`.
 
 **AI in the workflow.** AI assistants can be used at every step above, within the team policy (section 6). The rules that apply to the workflow are:
 
