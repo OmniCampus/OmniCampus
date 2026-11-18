@@ -31,7 +31,9 @@ jobs:
       - name: Build SPA
         working-directory: frontend
         run: |
-          npm ci
+          # No lifecycle scripts: esbuild's binary comes from its optional
+          # dependency, and S6505 flags an unflagged install.
+          npm ci --ignore-scripts
           npm run build
  
       - name: Install Playwright browser
