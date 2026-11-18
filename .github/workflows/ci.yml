@@ -51,6 +51,38 @@ jobs:
           mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
             -Dsonar.token="${SONAR_TOKEN}"
 
+      # The scanner only receives an overall pass/fail plus a dashboard link, so
+      # fetch the failing conditions and the issues behind them into the log.
+      - name: Report failing quality gate conditions
+        if: failure()
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          auth="Authorization: Bearer ${SONAR_TOKEN}"
+          gate_scope="projectKey=OmniCampus_OmniCampus"
+          issue_scope="componentKeys=OmniCampus_OmniCampus&resolved=false&ps=100"
+          if [ -n "${PR_NUMBER}" ]; then
+            gate_scope="${gate_scope}&pullRequest=${PR_NUMBER}"
+            issue_scope="${issue_scope}&pullRequest=${PR_NUMBER}"
+          fi
+
+          {
+            echo "## Failed quality gate conditions"
+            curl -sf -H "$auth" "https://sonarcloud.io/api/qualitygates/project_status?${gate_scope}" \
+              | jq -r '.projectStatus.conditions[]
+                       | select(.status == "ERROR")
+                       | "- \(.metricKey): \(.actualValue) (required \(.errorThreshold))"' \
+              || echo "- could not read the quality gate status"
+
+            echo ""
+            echo "## Issues in scope"
+            curl -sf -H "$auth" "https://sonarcloud.io/api/issues/search?${issue_scope}" \
+              | jq -r '.issues[]?
+                       | "- [\(.type)/\(.severity)] \(.component | split(":") | last):\(.line // 0) \(.message) (\(.rule))"' \
+              || echo "- could not read the issue list"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v4
