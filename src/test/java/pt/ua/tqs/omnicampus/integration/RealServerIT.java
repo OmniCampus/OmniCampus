@@ -82,4 +82,15 @@ class RealServerIT {
         assertThat(response.statusCode()).isEqualTo(400);
         assertProblem(response, 400);
     }
+
+    @Test
+    @DisplayName("A terminal with 0 docks gets a 400 problem detail")
+    void zeroDocksOverRealHttp() throws Exception {
+        HttpResponse<String> response = send("POST", "/api/terminals", Role.OPERATOR,
+            "{\"name\":\"Zero\",\"docks\":0,\"latitude\":40.6,\"longitude\":-8.6}");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertProblem(response, 400);
+        assertThat(response.body()).contains("\"detail\"");
+    }
 }
