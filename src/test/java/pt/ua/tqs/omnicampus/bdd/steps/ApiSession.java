@@ -20,7 +20,7 @@ public class ApiSession {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private final HttpClient client = HttpClient.newHttpClient();
+    private static final HttpClient CLIENT = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
 
     @LocalServerPort
     private int port;
@@ -45,7 +45,7 @@ public class ApiSession {
             request.header("Authorization", "Bearer " + token);
         }
         try {
-            lastResponse = client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            lastResponse = CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofString());
             return lastResponse;
         } catch (IOException e) {
             throw new IllegalStateException(e);
