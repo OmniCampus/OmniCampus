@@ -70,10 +70,11 @@ public class AuthService {
 
     public AuthResponse login(LoginRequest request) {
         AppUser user = userRepository.findByEmail(request.email().trim().toLowerCase(Locale.ROOT))
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password"));
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "invalid credentials"));
 
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
+        // Same generic message for a wrong password and a disabled account: do not leak which one it was.
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash()) || !user.isEnabled()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "invalid credentials");
         }
 
         String token = tokenProvider.generateToken(user.getEmail(), user.getRole());
