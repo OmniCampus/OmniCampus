@@ -71,6 +71,7 @@ public class TerminalSteps {
     @Then("the registration is rejected")
     public void theRegistrationIsRejected() {
         assertThat(api.status()).isEqualTo(409);
+        assertThat(api.json().get("detail").asString()).isEqualTo("terminal name already in use");
     }
 
     @Then("the registration is rejected with a validation error")
@@ -82,6 +83,7 @@ public class TerminalSteps {
     @Then("the operation is rejected")
     public void theOperationIsRejected() {
         assertThat(api.status()).isEqualTo(409);
+        assertThat(api.json().get("detail").asString()).isEqualTo("terminal still holds bikes");
         assertThat(listed().get("active").asBoolean()).isTrue();
     }
 
