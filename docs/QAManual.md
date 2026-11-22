@@ -493,7 +493,7 @@ One declaration for the whole project, updated at every iteration. Each member a
 
 ### 6.3 Agent instructions and coordination
 
-The agent instructions are versioned in [AGENTS.md](../AGENTS.md), at the root of the repository, read by most coding agents. Tool-specific files (for example `CLAUDE.md` or `.github/copilot-instructions.md`) only point to `AGENTS.md`, so there is one source. *`AGENTS.md` is empty today; its content is written in I2 (AI2).* It covers:
+The agent instructions are versioned in [AGENTS.md](../AGENTS.md), at the root of the repository, read by most coding agents. Tool-specific files (for example `CLAUDE.md` or `.github/copilot-instructions.md`) only point to `AGENTS.md`, so there is one source. It covers:
 
 - the project in two sentences and the module structure (3.1);
 - the build and test commands, and the rule to run `mvn verify -Pquality` before opening a pull request;
