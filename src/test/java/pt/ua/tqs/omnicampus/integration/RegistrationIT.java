@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,8 +32,9 @@ class RegistrationIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("Registration creates an END_USER account that can log in")
     void testSuccessfulRegistration() throws Exception {
+        String email = "ines." + UUID.randomUUID() + "@uvs.example";
         String body = mapper.writeValueAsString(Map.of(
-            "email", "ines.carvalho@uvs.example",
+            "email", email,
             "fullName", "Ines Carvalho",
             "password", "securepassword123"
         ));
@@ -41,12 +43,12 @@ class RegistrationIT extends AbstractOmniCampusIT {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body))
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.email").value("ines.carvalho@uvs.example"))
+            .andExpect(jsonPath("$.email").value(email))
             .andExpect(jsonPath("$.fullName").value("Ines Carvalho"))
             .andExpect(jsonPath("$.role").value("END_USER"));
 
         String loginBody = mapper.writeValueAsString(Map.of(
-            "email", "ines.carvalho@uvs.example",
+            "email", email,
             "password", "securepassword123"
         ));
 
@@ -60,8 +62,9 @@ class RegistrationIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("Registering an email twice is rejected as already in use")
     void testDuplicateEmail() throws Exception {
+        String local = "duplicate." + UUID.randomUUID();
         String body = mapper.writeValueAsString(Map.of(
-            "email", "duplicate.user@uvs.example",
+            "email", local + "@uvs.example",
             "fullName", "Duplicate User",
             "password", "securepassword123"
         ));
@@ -78,7 +81,7 @@ class RegistrationIT extends AbstractOmniCampusIT {
             .andExpect(jsonPath("$.detail").value("email already in use"));
 
         String mixedCase = mapper.writeValueAsString(Map.of(
-            "email", "Duplicate.User@UVS.EXAMPLE",
+            "email", local.toUpperCase() + "@UVS.EXAMPLE",
             "fullName", "Duplicate User",
             "password", "securepassword123"
         ));
