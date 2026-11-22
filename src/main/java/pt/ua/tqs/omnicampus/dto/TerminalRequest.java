@@ -1,3 +1,13 @@
 package pt.ua.tqs.omnicampus.dto;
 
-public record TerminalRequest(String name, int docks, double latitude, double longitude) {}
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+
+public record TerminalRequest(
+    @NotBlank String name,
+    @Min(1) int docks,
+    @DecimalMin("-90") @DecimalMax("90") double latitude,
+    @DecimalMin("-180") @DecimalMax("180") double longitude
+) {}

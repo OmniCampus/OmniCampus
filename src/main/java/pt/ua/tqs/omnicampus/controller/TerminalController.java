@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.validation.Valid;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.service.TerminalService;
@@ -25,7 +26,7 @@ public class TerminalController {
     }
 
     @PostMapping
-    public ResponseEntity<TerminalResponse> register(@RequestBody TerminalRequest request) {
+    public ResponseEntity<TerminalResponse> register(@Valid @RequestBody TerminalRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(terminalService.register(request));
     }
 
