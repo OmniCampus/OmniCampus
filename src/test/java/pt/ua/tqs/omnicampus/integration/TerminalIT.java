@@ -2,6 +2,7 @@ package pt.ua.tqs.omnicampus.integration;
 
 import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -15,6 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import pt.ua.tqs.omnicampus.domain.Role;
+import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 
 class TerminalIT extends AbstractOmniCampusIT {
@@ -24,6 +26,9 @@ class TerminalIT extends AbstractOmniCampusIT {
 
     @Autowired
     private JwtTokenProvider tokenProvider;
+
+    @Autowired
+    private TerminalRepository terminalRepository;
 
     private String bearer(Role role) {
         return "Bearer " + tokenProvider.generateToken(role.name().toLowerCase() + "@uvs.example", role);
@@ -70,5 +75,40 @@ class TerminalIT extends AbstractOmniCampusIT {
     @DisplayName("A blank name is rejected with a validation error")
     void testBlankName() throws Exception {
         register(Role.OPERATOR, "  ", 5, 40.6, -8.6).andExpect(status().isBadRequest());
+    }
+
+    private String registerAndGetId(String name) throws Exception {
+        String json = register(Role.OPERATOR, name, 10, 40.6, -8.6).andReturn().getResponse().getContentAsString();
+        return com.jayway.jsonpath.JsonPath.read(json, "$.id");
+    }
+
+    @Test
+    @DisplayName("A terminal holding bikes cannot be deactivated")
+    void testDeactivateWithBikes() throws Exception {
+        String id = registerAndGetId("Holding");
+        var terminal = terminalRepository.findById(id).orElseThrow();
+        terminal.setBikeCount(3);
+        terminalRepository.save(terminal);
+
+        mvc.perform(patch("/api/terminals/" + id + "/deactivate").header("Authorization", bearer(Role.OPERATOR)))
+            .andExpect(status().isConflict());
+        org.junit.jupiter.api.Assertions.assertTrue(terminalRepository.findById(id).orElseThrow().isActive());
+    }
+
+    @Test
+    @DisplayName("An empty terminal is deactivated")
+    void testDeactivateEmpty() throws Exception {
+        String id = registerAndGetId("Empty");
+
+        mvc.perform(patch("/api/terminals/" + id + "/deactivate").header("Authorization", bearer(Role.OPERATOR)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.active").value(false));
+    }
+
+    @Test
+    @DisplayName("Deactivating an unknown terminal is not found")
+    void testDeactivateUnknown() throws Exception {
+        mvc.perform(patch("/api/terminals/nope/deactivate").header("Authorization", bearer(Role.OPERATOR)))
+            .andExpect(status().isNotFound());
     }
 }

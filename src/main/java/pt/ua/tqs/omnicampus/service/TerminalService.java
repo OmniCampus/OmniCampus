@@ -35,4 +35,14 @@ public class TerminalService {
     public List<TerminalResponse> list() {
         return terminalRepository.findAll().stream().map(TerminalResponse::of).toList();
     }
+
+    public TerminalResponse deactivate(String id) {
+        Terminal terminal = terminalRepository.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "terminal not found"));
+        if (terminal.getBikeCount() > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "terminal still holds bikes");
+        }
+        terminal.setActive(false);
+        return TerminalResponse.of(terminalRepository.save(terminal));
+    }
 }
