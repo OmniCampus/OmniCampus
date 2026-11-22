@@ -7,6 +7,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
+
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -14,8 +17,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.Terminal;
@@ -37,7 +42,7 @@ class TerminalIT extends AbstractOmniCampusIT {
         return "Bearer " + tokenProvider.generateToken(role.name().toLowerCase() + "@uvs.example", role);
     }
 
-    private org.springframework.test.web.servlet.ResultActions register(Role role, String name, int docks,
+    private ResultActions register(Role role, String name, int docks,
             double latitude, double longitude) throws Exception {
         String body = """
             {"name":"%s","docks":%d,"latitude":%s,"longitude":%s}""".formatted(name, docks, latitude, longitude);
@@ -82,7 +87,7 @@ class TerminalIT extends AbstractOmniCampusIT {
 
     private String registerAndGetId(String name) throws Exception {
         String json = register(Role.OPERATOR, name, 10, 40.6, -8.6).andReturn().getResponse().getContentAsString();
-        return com.jayway.jsonpath.JsonPath.read(json, "$.id");
+        return JsonPath.read(json, "$.id");
     }
 
     @Test
@@ -95,7 +100,7 @@ class TerminalIT extends AbstractOmniCampusIT {
 
         mvc.perform(patch("/api/terminals/" + id + "/deactivate").header("Authorization", bearer(Role.OPERATOR)))
             .andExpect(status().isConflict());
-        org.junit.jupiter.api.Assertions.assertTrue(terminalRepository.findById(id).orElseThrow().isActive());
+        Assertions.assertTrue(terminalRepository.findById(id).orElseThrow().isActive());
     }
 
     @Test
@@ -153,8 +158,8 @@ class TerminalIT extends AbstractOmniCampusIT {
     void testDuplicateNameConstraint() {
         terminalRepository.saveAndFlush(new Terminal("race-1", "Gym", 5, 40.6, -8.6));
 
-        org.junit.jupiter.api.Assertions.assertThrows(
-            org.springframework.dao.DataIntegrityViolationException.class,
+        Assertions.assertThrows(
+            DataIntegrityViolationException.class,
             () -> terminalRepository.saveAndFlush(new Terminal("race-2", "GYM", 5, 40.6, -8.6)));
     }
 }
