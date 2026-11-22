@@ -59,6 +59,10 @@ public class ApiSession {
         return lastResponse.statusCode();
     }
 
+    public String contentType() {
+        return lastResponse.headers().firstValue("Content-Type").orElse("");
+    }
+
     public JsonNode json() {
         return JSON.readTree(lastResponse.body());
     }
