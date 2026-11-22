@@ -1,0 +1,86 @@
+package pt.ua.tqs.omnicampus.bdd.steps;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.stereotype.Component;
+
+import io.cucumber.spring.ScenarioScope;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Per-scenario REST state plus a JSON-over-HTTP sender, shared by all step classes. */
+@Component
+@ScenarioScope
+public class ApiSession {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final HttpClient client = HttpClient.newHttpClient();
+
+    @LocalServerPort
+    private int port;
+
+    private HttpResponse<String> lastResponse;
+    private String email;
+    private String password;
+    private String token;
+
+    public String baseUrl() {
+        return "http://localhost:" + port;
+    }
+
+    /** Sends a JSON request (body may be null) and stores the response; the bearer token is sent if set. */
+    public HttpResponse<String> send(String method, String path, Object body) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl() + path))
+            .header("Content-Type", "application/json")
+            .method(method, body == null
+                ? HttpRequest.BodyPublishers.noBody()
+                : HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+        try {
+            lastResponse = client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            return lastResponse;
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    public int status() {
+        return lastResponse.statusCode();
+    }
+
+    public JsonNode json() {
+        return JSON.readTree(lastResponse.body());
+    }
+
+    public String email() {
+        return email;
+    }
+
+    public String password() {
+        return password;
+    }
+
+    public void credentials(String newEmail, String newPassword) {
+        this.email = newEmail;
+        this.password = newPassword;
+    }
+
+    public String token() {
+        return token;
+    }
+
+    public void token(String newToken) {
+        this.token = newToken;
+    }
+}
