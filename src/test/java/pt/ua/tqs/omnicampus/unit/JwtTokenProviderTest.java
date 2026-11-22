@@ -48,4 +48,18 @@ class JwtTokenProviderTest {
     void testInvalidToken() {
         assertThat(tokenProvider.validateToken("invalid.token.signature")).isFalse();
     }
+
+    @Test
+    @DisplayName("A token carrying a role that no longer exists is invalid")
+    void testUnknownRoleIsInvalid() {
+        javax.crypto.SecretKey key = io.jsonwebtoken.security.Keys.hmacShaKeyFor(
+            SECRET.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String token = io.jsonwebtoken.Jwts.builder()
+            .subject("user@uvs.example")
+            .claim("role", "ROLE_OPERATOR")
+            .signWith(key)
+            .compact();
+
+        assertThat(tokenProvider.validateToken(token)).isFalse();
+    }
 }

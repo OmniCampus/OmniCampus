@@ -59,7 +59,7 @@ public final class JwtTokenProvider {
 
     public boolean validateToken(String token) {
         try {
-            parseClaims(token);
+            getRoleFromToken(token); // also rejects roles that no longer exist
             return true;
         } catch (JwtException | IllegalArgumentException e) {
             return false;
