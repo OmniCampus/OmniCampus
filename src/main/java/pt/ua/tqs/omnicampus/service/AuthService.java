@@ -1,5 +1,6 @@
 package pt.ua.tqs.omnicampus.service;
 
+import java.util.Locale;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -33,13 +34,15 @@ public class AuthService {
     }
 
     public AuthResponse register(RegisterRequest request) {
-        if (userRepository.existsByEmail(request.email())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already in use");
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+
+        if (userRepository.existsByEmail(email)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "email already in use");
         }
 
         AppUser user = new AppUser(
             UUID.randomUUID().toString(),
-            request.email(),
+            email,
             passwordEncoder.encode(request.password()),
             request.fullName(),
             Role.END_USER
@@ -51,7 +54,7 @@ public class AuthService {
     }
 
     public AuthResponse login(LoginRequest request) {
-        AppUser user = userRepository.findByEmail(request.email())
+        AppUser user = userRepository.findByEmail(request.email().trim().toLowerCase(Locale.ROOT))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password"));
 
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {

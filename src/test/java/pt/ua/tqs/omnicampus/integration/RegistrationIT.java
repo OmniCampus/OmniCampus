@@ -14,10 +14,17 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import pt.ua.tqs.omnicampus.domain.AppUser;
+import pt.ua.tqs.omnicampus.domain.Role;
+import pt.ua.tqs.omnicampus.repository.AppUserRepository;
+
 class RegistrationIT extends AbstractOmniCampusIT {
 
     @Autowired
     private MockMvc mvc;
+
+    @Autowired
+    private AppUserRepository userRepository;
 
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -48,5 +55,55 @@ class RegistrationIT extends AbstractOmniCampusIT {
                 .content(loginBody))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.token").isString());
+    }
+
+    @Test
+    @DisplayName("Registering an email twice is rejected as already in use")
+    void testDuplicateEmail() throws Exception {
+        String body = mapper.writeValueAsString(Map.of(
+            "email", "duplicate.user@uvs.example",
+            "fullName", "Duplicate User",
+            "password", "securepassword123"
+        ));
+
+        mvc.perform(post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isCreated());
+
+        mvc.perform(post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("email already in use"));
+
+        String mixedCase = mapper.writeValueAsString(Map.of(
+            "email", "Duplicate.User@UVS.EXAMPLE",
+            "fullName", "Duplicate User",
+            "password", "securepassword123"
+        ));
+        mvc.perform(post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(mixedCase))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("email already in use"));
+    }
+
+    @Test
+    @DisplayName("Registration of an existing account outside the allowed domain is reported as duplicate")
+    void testDuplicateTakesPrecedenceOverDomain() throws Exception {
+        userRepository.save(new AppUser("legacy-1", "legacy@ua.pt", "hash", "Legacy User", Role.END_USER));
+
+        String body = mapper.writeValueAsString(Map.of(
+            "email", "legacy@ua.pt",
+            "fullName", "Legacy User",
+            "password", "securepassword123"
+        ));
+
+        mvc.perform(post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("email already in use"));
     }
 }
