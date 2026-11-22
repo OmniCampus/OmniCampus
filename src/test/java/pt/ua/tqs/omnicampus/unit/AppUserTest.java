@@ -29,7 +29,7 @@ class AppUserTest {
         user.setEmail("admin@ua.pt");
         user.setPasswordHash("newHash");
         user.setFullName("Admin User");
-        user.setRole(Role.ROLE_ADMIN);
+        user.setRole(Role.ADMIN);
         user.setEnabled(false);
         Instant now = Instant.now();
         user.setCreatedAt(now);
@@ -38,7 +38,7 @@ class AppUserTest {
         assertThat(user.getEmail()).isEqualTo("admin@ua.pt");
         assertThat(user.getPasswordHash()).isEqualTo("newHash");
         assertThat(user.getFullName()).isEqualTo("Admin User");
-        assertThat(user.getRole()).isEqualTo(Role.ROLE_ADMIN);
+        assertThat(user.getRole()).isEqualTo(Role.ADMIN);
         assertThat(user.isEnabled()).isFalse();
         assertThat(user.getCreatedAt()).isEqualTo(now);
     }

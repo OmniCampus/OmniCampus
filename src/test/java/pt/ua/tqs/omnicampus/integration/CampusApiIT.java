@@ -106,8 +106,8 @@ class CampusApiIT extends AbstractOmniCampusIT {
     @DisplayName("RBAC: End user cannot access operator endpoint, but operator can")
     void testRbacEnforcement() throws Exception {
         String userToken = jwtTokenProvider.generateToken("student@ua.pt", Role.END_USER);
-        String operatorToken = jwtTokenProvider.generateToken("ops@ua.pt", Role.ROLE_OPERATOR);
-        String adminToken = jwtTokenProvider.generateToken("admin@ua.pt", Role.ROLE_ADMIN);
+        String operatorToken = jwtTokenProvider.generateToken("ops@ua.pt", Role.OPERATOR);
+        String adminToken = jwtTokenProvider.generateToken("admin@ua.pt", Role.ADMIN);
 
         // User tries operator endpoint -> 403 Forbidden
         mvc.perform(get("/api/operator/fleet")

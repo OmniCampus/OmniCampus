@@ -54,8 +54,7 @@ public final class JwtTokenProvider {
 
     public List<GrantedAuthority> getAuthoritiesFromToken(String token) {
         Role role = getRoleFromToken(token);
-        String authority = role.name().startsWith("ROLE_") ? role.name() : "ROLE_" + role.name();
-        return List.of(new SimpleGrantedAuthority(authority));
+        return List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
     }
 
     public boolean validateToken(String token) {

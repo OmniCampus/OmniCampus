@@ -22,12 +22,12 @@ class JwtTokenProviderTest {
     @Test
     @DisplayName("Generates valid token and extracts subject and role")
     void testGenerateAndParseToken() {
-        String token = tokenProvider.generateToken("user@ua.pt", Role.ROLE_ADMIN);
+        String token = tokenProvider.generateToken("user@ua.pt", Role.ADMIN);
 
         assertThat(token).isNotBlank();
         assertThat(tokenProvider.validateToken(token)).isTrue();
         assertThat(tokenProvider.getUsernameFromToken(token)).isEqualTo("user@ua.pt");
-        assertThat(tokenProvider.getRoleFromToken(token)).isEqualTo(Role.ROLE_ADMIN);
+        assertThat(tokenProvider.getRoleFromToken(token)).isEqualTo(Role.ADMIN);
         assertThat(tokenProvider.getAuthoritiesFromToken(token))
             .extracting("authority")
             .containsExactly("ROLE_ADMIN");
