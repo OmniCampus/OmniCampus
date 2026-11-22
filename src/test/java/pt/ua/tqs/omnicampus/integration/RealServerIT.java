@@ -49,12 +49,19 @@ class RealServerIT {
         return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    private static void assertProblem(HttpResponse<String> response, int status) {
+        assertThat(response.headers().firstValue("Content-Type").orElse(""))
+            .startsWith("application/problem+json");
+        assertThat(response.body()).contains("\"status\":" + status);
+    }
+
     @Test
     @DisplayName("END_USER on the operator area gets 403")
     void forbiddenOverRealHttp() throws Exception {
         HttpResponse<String> response = send("GET", "/api/operator/fleet", Role.END_USER, null);
 
         assertThat(response.statusCode()).isEqualTo(403);
+        assertProblem(response, 403);
     }
 
     @Test
@@ -63,6 +70,7 @@ class RealServerIT {
         HttpResponse<String> response = send("GET", "/api/operator/fleet", null, null);
 
         assertThat(response.statusCode()).isEqualTo(401);
+        assertProblem(response, 401);
     }
 
     @Test
@@ -72,5 +80,6 @@ class RealServerIT {
             "{\"email\":\"\",\"password\":\"secret\",\"fullName\":\"A\"}");
 
         assertThat(response.statusCode()).isEqualTo(400);
+        assertProblem(response, 400);
     }
 }
