@@ -3,6 +3,7 @@ package pt.ua.tqs.omnicampus.service;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -29,7 +30,12 @@ public class TerminalService {
 
         Terminal terminal = new Terminal(UUID.randomUUID().toString(), name, request.docks(),
             request.latitude(), request.longitude());
-        return TerminalResponse.of(terminalRepository.save(terminal));
+        try {
+            return TerminalResponse.of(terminalRepository.saveAndFlush(terminal));
+        } catch (DataIntegrityViolationException e) {
+            // Lost a race against a concurrent registration of the same name.
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "terminal name already in use");
+        }
     }
 
     public List<TerminalResponse> list() {

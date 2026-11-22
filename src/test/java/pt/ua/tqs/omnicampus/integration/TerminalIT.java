@@ -18,6 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import pt.ua.tqs.omnicampus.domain.Role;
+import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 
@@ -145,5 +146,15 @@ class TerminalIT extends AbstractOmniCampusIT {
         mvc.perform(post("/api/terminals").header("Authorization", bearer(Role.OPERATOR))
             .contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("The database itself refuses two terminals whose names differ only by case")
+    void testDuplicateNameConstraint() {
+        terminalRepository.saveAndFlush(new Terminal("race-1", "Gym", 5, 40.6, -8.6));
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+            org.springframework.dao.DataIntegrityViolationException.class,
+            () -> terminalRepository.saveAndFlush(new Terminal("race-2", "GYM", 5, 40.6, -8.6)));
     }
 }

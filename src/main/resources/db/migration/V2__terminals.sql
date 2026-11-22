@@ -7,3 +7,4 @@ CREATE TABLE terminals (
     bike_count INTEGER NOT NULL DEFAULT 0,
     active BOOLEAN NOT NULL DEFAULT TRUE
 );
+CREATE UNIQUE INDEX uq_terminals_name ON terminals (lower(name));
