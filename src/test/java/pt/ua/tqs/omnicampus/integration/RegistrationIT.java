@@ -106,4 +106,20 @@ class RegistrationIT extends AbstractOmniCampusIT {
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.detail").value("email already in use"));
     }
+
+    @Test
+    @DisplayName("Registering an email outside the allowed domains is rejected")
+    void testEmailDomainNotAllowed() throws Exception {
+        String body = mapper.writeValueAsString(Map.of(
+            "email", "someone@other.example",
+            "fullName", "Someone Else",
+            "password", "securepassword123"
+        ));
+
+        mvc.perform(post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("email domain not allowed"));
+    }
 }

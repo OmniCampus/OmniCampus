@@ -1,8 +1,12 @@
 package pt.ua.tqs.omnicampus.service;
 
+import java.util.Arrays;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -22,15 +26,21 @@ public class AuthService {
     private final AppUserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
+    private final Set<String> allowedDomains;
 
     public AuthService(
         AppUserRepository userRepository,
         PasswordEncoder passwordEncoder,
-        JwtTokenProvider tokenProvider
+        JwtTokenProvider tokenProvider,
+        @Value("${app.registration.allowed-domains}") String allowedDomains
     ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenProvider = tokenProvider;
+        this.allowedDomains = Arrays.stream(allowedDomains.split(","))
+            .map(String::trim)
+            .map(domain -> domain.toLowerCase(Locale.ROOT))
+            .collect(Collectors.toSet());
     }
 
     public AuthResponse register(RegisterRequest request) {
@@ -38,6 +48,11 @@ public class AuthService {
 
         if (userRepository.existsByEmail(email)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "email already in use");
+        }
+
+        String domain = email.substring(email.indexOf('@') + 1);
+        if (!allowedDomains.contains(domain)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "email domain not allowed");
         }
 
         AppUser user = new AppUser(
