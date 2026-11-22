@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -42,6 +43,17 @@ class RoleAccessIT extends AbstractOmniCampusIT {
         mvc.perform(get("/api/" + area + "/" + endpointOf(area))
                 .header("Authorization", "Bearer " + token))
             .andExpect(status().is(expectedStatus));
+    }
+
+    @ParameterizedTest(name = "anonymous {0} -> 401")
+    @DisplayName("An anonymous request to a protected endpoint is unauthorized")
+    @ValueSource(strings = {
+        "/api/operator/fleet", "/api/client/overview", "/api/admin/dashboard",
+        "/api/user/bookings", "/api/nodes", "/api/reservations"
+    })
+    void testAnonymousRequest(String path) throws Exception {
+        mvc.perform(get(path))
+            .andExpect(status().isUnauthorized());
     }
 
     private static String endpointOf(String area) {

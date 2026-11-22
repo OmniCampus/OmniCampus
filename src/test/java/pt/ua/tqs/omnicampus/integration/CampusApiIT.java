@@ -38,10 +38,10 @@ class CampusApiIT extends AbstractOmniCampusIT {
     }
 
     @Test
-    @DisplayName("GET /api/nodes requires authentication (403/401 when unauthenticated)")
+    @DisplayName("GET /api/nodes requires authentication (401 when unauthenticated)")
     void testNodesEndpointRequiresAuth() throws Exception {
         mvc.perform(get("/api/nodes"))
-            .andExpect(status().isForbidden());
+            .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -99,7 +99,7 @@ class CampusApiIT extends AbstractOmniCampusIT {
         // Access with malformed / non-bearer authorization header
         mvc.perform(get("/api/nodes")
                 .header("Authorization", "Basic 123456"))
-            .andExpect(status().isForbidden());
+            .andExpect(status().isUnauthorized());
     }
 
     @Test
