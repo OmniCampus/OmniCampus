@@ -7,6 +7,7 @@ import java.util.Map;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 
 public class LoginSteps {
@@ -35,10 +36,9 @@ public class LoginSteps {
     @Given("my account was disabled by an admin")
     public void myAccountWasDisabledByAnAdmin() {
         // No admin API exists yet, so disable through the repository.
-        users.findByEmail(api.email()).ifPresent(u -> {
-            u.setEnabled(false);
-            users.save(u);
-        });
+        AppUser u = users.findByEmail(api.email()).orElseThrow();
+        u.setEnabled(false);
+        users.save(u);
     }
 
     @When("I log in with the correct password")
