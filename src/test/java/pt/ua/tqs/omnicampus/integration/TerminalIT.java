@@ -1,0 +1,50 @@
+package pt.ua.tqs.omnicampus.integration;
+
+import static org.hamcrest.Matchers.hasItem;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+import pt.ua.tqs.omnicampus.domain.Role;
+import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
+
+class TerminalIT extends AbstractOmniCampusIT {
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private JwtTokenProvider tokenProvider;
+
+    private String bearer(Role role) {
+        return "Bearer " + tokenProvider.generateToken(role.name().toLowerCase() + "@uvs.example", role);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions register(Role role, String name, int docks,
+            double latitude, double longitude) throws Exception {
+        String body = """
+            {"name":"%s","docks":%d,"latitude":%s,"longitude":%s}""".formatted(name, docks, latitude, longitude);
+        return mvc.perform(post("/api/terminals").header("Authorization", bearer(role))
+            .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    @Test
+    @DisplayName("A registered terminal appears in the list with all its docks free")
+    void testRegisterTerminal() throws Exception {
+        register(Role.OPERATOR, "Library", 12, 40.6303, -8.6575)
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.name").value("Library"))
+            .andExpect(jsonPath("$.freeDocks").value(12));
+
+        mvc.perform(get("/api/terminals").header("Authorization", bearer(Role.END_USER)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.name=='Library')].freeDocks").value(hasItem(12)));
+    }
+}
