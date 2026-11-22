@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -76,7 +77,14 @@ class TerminalIT extends AbstractOmniCampusIT {
     @CsvSource({"0, 40.6, -8.6", "-3, 40.6, -8.6", "5, 90.1, -8.6", "5, -90.1, -8.6", "5, 40.6, 180.1", "5, 40.6, -180.1"})
     void testInvalidTerminal(int docks, double latitude, double longitude) throws Exception {
         register(Role.OPERATOR, "Invalid " + docks + latitude + longitude, docks, latitude, longitude)
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    @Test
+    @DisplayName("A name longer than 255 characters is rejected with a validation error")
+    void testNameTooLong() throws Exception {
+        register(Role.OPERATOR, "x".repeat(256), 5, 40.6, -8.6).andExpect(status().isBadRequest());
     }
 
     @Test
