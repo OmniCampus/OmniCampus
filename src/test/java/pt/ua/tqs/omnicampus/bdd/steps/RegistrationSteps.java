@@ -81,7 +81,7 @@ public class RegistrationSteps {
 
     @Then("the registration is rejected with the message {string}")
     public void theRegistrationIsRejectedWithTheMessage(String message) {
-        assertThat(api.status()).isBetween(400, 499);
+        assertThat(api.status()).isEqualTo(message.equals("email already in use") ? 409 : 400);
         assertThat(api.json().get("detail").asString()).isEqualTo(message);
     }
 
