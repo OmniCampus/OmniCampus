@@ -11,6 +11,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -110,5 +111,28 @@ class TerminalIT extends AbstractOmniCampusIT {
     void testDeactivateUnknown() throws Exception {
         mvc.perform(patch("/api/terminals/nope/deactivate").header("Authorization", bearer(Role.OPERATOR)))
             .andExpect(status().isNotFound());
+    }
+
+    @ParameterizedTest
+    @DisplayName("Only operators and admins may write terminals")
+    @EnumSource(value = Role.class, names = {"END_USER", "TECHNICIAN", "CLIENT_MANAGER"})
+    void testWritesForbidden(Role role) throws Exception {
+        register(role, "Forbidden " + role, 5, 40.6, -8.6).andExpect(status().isForbidden());
+
+        String id = registerAndGetId("Guarded " + role);
+        mvc.perform(patch("/api/terminals/" + id + "/deactivate").header("Authorization", bearer(role)))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("An admin may register a terminal")
+    void testAdminMayRegister() throws Exception {
+        register(Role.ADMIN, "Admin's", 5, 40.6, -8.6).andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("Anonymous access to terminals is unauthorized")
+    void testAnonymous() throws Exception {
+        mvc.perform(get("/api/terminals")).andExpect(status().isUnauthorized());
     }
 }

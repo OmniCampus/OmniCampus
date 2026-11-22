@@ -61,6 +61,9 @@ public class SecurityConfig {
                 .requestMatchers("/api/client/**").hasAnyRole("CLIENT_MANAGER", "ADMIN")
                 .requestMatchers("/api/user/**").hasAnyRole("END_USER", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/nodes/**").authenticated()
+                // Everyone reads terminals; only operators and admins write
+                .requestMatchers(HttpMethod.GET, "/api/terminals/**").authenticated()
+                .requestMatchers("/api/terminals/**").hasAnyRole("OPERATOR", "ADMIN")
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
