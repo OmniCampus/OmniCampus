@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -134,5 +135,15 @@ class TerminalIT extends AbstractOmniCampusIT {
     @DisplayName("Anonymous access to terminals is unauthorized")
     void testAnonymous() throws Exception {
         mvc.perform(get("/api/terminals")).andExpect(status().isUnauthorized());
+    }
+
+    @ParameterizedTest
+    @DisplayName("A missing latitude or longitude is rejected instead of defaulting to 0")
+    @ValueSource(strings = {"{\"name\":\"NoLat\",\"docks\":5,\"longitude\":-8.6}",
+        "{\"name\":\"NoLon\",\"docks\":5,\"latitude\":40.6}"})
+    void testMissingCoordinate(String body) throws Exception {
+        mvc.perform(post("/api/terminals").header("Authorization", bearer(Role.OPERATOR))
+            .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isBadRequest());
     }
 }
