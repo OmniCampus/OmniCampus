@@ -7,4 +7,5 @@ import pt.ua.tqs.omnicampus.domain.Terminal;
 
 @Repository
 public interface TerminalRepository extends JpaRepository<Terminal, String> {
+    boolean existsByNameIgnoreCase(String name);
 }

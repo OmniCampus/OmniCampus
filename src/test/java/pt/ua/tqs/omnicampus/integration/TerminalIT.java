@@ -47,4 +47,12 @@ class TerminalIT extends AbstractOmniCampusIT {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[?(@.name=='Library')].freeDocks").value(hasItem(12)));
     }
+
+    @Test
+    @DisplayName("A second terminal with the same name is rejected")
+    void testDuplicateName() throws Exception {
+        register(Role.OPERATOR, "Canteen", 8, 40.63, -8.65).andExpect(status().isCreated());
+
+        register(Role.OPERATOR, "canteen ", 4, 40.64, -8.66).andExpect(status().isConflict());
+    }
 }

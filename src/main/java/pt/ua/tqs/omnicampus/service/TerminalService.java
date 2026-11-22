@@ -3,7 +3,9 @@ package pt.ua.tqs.omnicampus.service;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
@@ -20,7 +22,12 @@ public class TerminalService {
     }
 
     public TerminalResponse register(TerminalRequest request) {
-        Terminal terminal = new Terminal(UUID.randomUUID().toString(), request.name().trim(), request.docks(),
+        String name = request.name().trim();
+        if (terminalRepository.existsByNameIgnoreCase(name)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "terminal name already in use");
+        }
+
+        Terminal terminal = new Terminal(UUID.randomUUID().toString(), name, request.docks(),
             request.latitude(), request.longitude());
         return TerminalResponse.of(terminalRepository.save(terminal));
     }
