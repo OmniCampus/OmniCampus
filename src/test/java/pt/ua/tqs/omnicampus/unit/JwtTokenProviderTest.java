@@ -34,6 +34,16 @@ class JwtTokenProviderTest {
     }
 
     @Test
+    @DisplayName("End user role keeps the ROLE_ prefix required by hasRole")
+    void testEndUserAuthority() {
+        String token = tokenProvider.generateToken("user@uvs.example", Role.END_USER);
+
+        assertThat(tokenProvider.getAuthoritiesFromToken(token))
+            .extracting("authority")
+            .containsExactly("ROLE_END_USER");
+    }
+
+    @Test
     @DisplayName("Invalid token fails validation")
     void testInvalidToken() {
         assertThat(tokenProvider.validateToken("invalid.token.signature")).isFalse();

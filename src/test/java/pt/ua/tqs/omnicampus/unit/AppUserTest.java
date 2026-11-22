@@ -15,13 +15,13 @@ class AppUserTest {
     @Test
     @DisplayName("AppUser getters and setters work properly")
     void testAppUserEntity() {
-        AppUser user = new AppUser("u-1", "user@ua.pt", "hash123", "Test User", Role.ROLE_USER);
+        AppUser user = new AppUser("u-1", "user@ua.pt", "hash123", "Test User", Role.END_USER);
 
         assertThat(user.getId()).isEqualTo("u-1");
         assertThat(user.getEmail()).isEqualTo("user@ua.pt");
         assertThat(user.getPasswordHash()).isEqualTo("hash123");
         assertThat(user.getFullName()).isEqualTo("Test User");
-        assertThat(user.getRole()).isEqualTo(Role.ROLE_USER);
+        assertThat(user.getRole()).isEqualTo(Role.END_USER);
         assertThat(user.isEnabled()).isTrue();
         assertThat(user.getCreatedAt()).isNotNull();
 
