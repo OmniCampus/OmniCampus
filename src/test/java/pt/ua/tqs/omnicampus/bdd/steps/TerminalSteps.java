@@ -49,7 +49,7 @@ public class TerminalSteps {
 
     @When("I register another terminal named {string}")
     public void iRegisterAnotherTerminalNamed(String name) {
-        register(name.toUpperCase(), 5);
+        register(name, 5);
     }
 
     @When("I register a terminal with {int} docks")
