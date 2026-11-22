@@ -36,10 +36,9 @@ public class TerminalSteps {
     public void theTerminalHoldsBikes(String name, int bikes) {
         theTerminalExists(name);
         // No bikes API exists yet, so set the count directly.
-        terminals.findById(terminalId).ifPresent(t -> {
-            t.setBikeCount(bikes);
-            terminals.save(t);
-        });
+        var t = terminals.findById(terminalId).orElseThrow();
+        t.setBikeCount(bikes);
+        terminals.save(t);
     }
 
     @When("I register the terminal {string} with {int} charging docks at a valid location")
