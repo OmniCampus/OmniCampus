@@ -107,6 +107,14 @@ class LoginIT extends AbstractOmniCampusIT {
             .andExpect(forwardedUrl("/index.html"));
     }
 
+    @Test
+    @DisplayName("A deep link to a role home page is answered with the SPA")
+    void testHomePageDeepLink() throws Exception {
+        mvc.perform(get("/home/end-user"))
+            .andExpect(status().isOk())
+            .andExpect(forwardedUrl("/index.html"));
+    }
+
     private String registerUser(String prefix, boolean enabled) {
         String email = prefix + "." + UUID.randomUUID() + "@uvs.example";
         AppUser user = new AppUser(
