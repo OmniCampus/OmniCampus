@@ -153,4 +153,20 @@ class RegistrationIT extends AbstractOmniCampusIT {
             .andExpect(status().isOk())
             .andExpect(forwardedUrl("/index.html"));
     }
+
+    @Test
+    @DisplayName("A password shorter than 8 characters is rejected and the problem detail names the field")
+    void testShortPasswordRejected() throws Exception {
+        String body = mapper.writeValueAsString(Map.of(
+            "email", "short." + UUID.randomUUID() + "@uvs.example",
+            "fullName", "Short Password",
+            "password", "1234567"
+        ));
+
+        mvc.perform(post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("password: must have at least 8 characters"));
+    }
 }
