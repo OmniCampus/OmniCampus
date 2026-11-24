@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { api, getSession, homePath, saveSession, Session } from './api'
 
 export default function LoginPage() {
@@ -47,6 +47,7 @@ export default function LoginPage() {
         {error && <p role="alert">Error: {error}</p>}
         <button type="submit">Log in</button>
       </form>
+      <p>No account yet? <Link to="/register">Register</Link></p>
     </main>
   )
 }
