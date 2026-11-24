@@ -12,12 +12,19 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import java.util.Optional;
 
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.server.ResponseStatusException;
+
+import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.EmailAlreadyInUseException;
 import pt.ua.tqs.omnicampus.domain.EmailDomainNotAllowedException;
+import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.dto.AuthResponse;
+import pt.ua.tqs.omnicampus.dto.LoginRequest;
 import pt.ua.tqs.omnicampus.dto.RegisterRequest;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
@@ -82,5 +89,59 @@ class AuthServiceTest {
             .isInstanceOf(EmailAlreadyInUseException.class)
             .hasMessage("email already in use");
         verify(users, never()).saveAndFlush(any());
+    }
+
+    private void storedUser(boolean enabled) {
+        AppUser user = new AppUser("u-1", "ines@uvs.example", "hash", "Ines Carvalho", Role.END_USER);
+        user.setEnabled(enabled);
+        when(users.findByEmail("ines@uvs.example")).thenReturn(Optional.of(user));
+    }
+
+    private void assertInvalidCredentials(String email, String password) {
+        assertThatThrownBy(() -> service.login(new LoginRequest(email, password)))
+            .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+                assertThat(e.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+                assertThat(e.getReason()).isEqualTo("invalid credentials");
+            });
+        verify(tokens, never()).generateToken(any(), any());
+    }
+
+    @Test
+    @DisplayName("Login with the correct password of an enabled account returns a token for the account's role")
+    void testLoginSucceeds() {
+        storedUser(true);
+        when(encoder.matches("securepassword123", "hash")).thenReturn(true);
+        when(tokens.generateToken("ines@uvs.example", Role.END_USER)).thenReturn("jwt");
+
+        AuthResponse response = service.login(new LoginRequest(" Ines@UVS.example ", "securepassword123"));
+
+        assertThat(response.token()).isEqualTo("jwt");
+        assertThat(response.role()).isEqualTo(Role.END_USER);
+    }
+
+    @Test
+    @DisplayName("Login with a wrong password is rejected with the generic message")
+    void testLoginWrongPassword() {
+        storedUser(true);
+        when(encoder.matches("not-the-password", "hash")).thenReturn(false);
+
+        assertInvalidCredentials("ines@uvs.example", "not-the-password");
+    }
+
+    @Test
+    @DisplayName("Login to a disabled account is rejected even with the correct password")
+    void testLoginDisabledAccount() {
+        storedUser(false);
+        when(encoder.matches("securepassword123", "hash")).thenReturn(true);
+
+        assertInvalidCredentials("ines@uvs.example", "securepassword123");
+    }
+
+    @Test
+    @DisplayName("Login with an unknown email is rejected with the same generic message")
+    void testLoginUnknownEmail() {
+        when(users.findByEmail("nobody@uvs.example")).thenReturn(Optional.empty());
+
+        assertInvalidCredentials("nobody@uvs.example", "securepassword123");
     }
 }
