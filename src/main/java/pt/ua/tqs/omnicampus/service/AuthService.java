@@ -2,6 +2,7 @@ package pt.ua.tqs.omnicampus.service;
 
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -31,6 +32,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
     private final Set<String> allowedDomains;
+    private final String dummyPasswordHash;
 
     public AuthService(
         AppUserRepository userRepository,
@@ -41,6 +43,7 @@ public class AuthService {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenProvider = tokenProvider;
+        this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
         this.allowedDomains = Arrays.stream(allowedDomains.split(","))
             .map(String::trim)
             .map(domain -> domain.toLowerCase(Locale.ROOT))
@@ -82,13 +85,16 @@ public class AuthService {
     }
 
     public AuthResponse login(LoginRequest request) {
-        AppUser user = userRepository.findByEmail(request.email().trim().toLowerCase(Locale.ROOT))
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "invalid credentials"));
+        Optional<AppUser> found = userRepository.findByEmail(request.email().trim().toLowerCase(Locale.ROOT));
+        // An unknown email is checked against a dummy hash, so the bcrypt time does not reveal which emails exist.
+        boolean passwordMatches = passwordEncoder.matches(
+            request.password(), found.map(AppUser::getPasswordHash).orElse(dummyPasswordHash));
 
-        // Same generic message for a wrong password and a disabled account: do not leak which one it was.
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash()) || !user.isEnabled()) {
+        // Same generic message for every failure: do not leak which one it was.
+        if (found.isEmpty() || !passwordMatches || !found.get().isEnabled()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "invalid credentials");
         }
+        AppUser user = found.get();
 
         String token = tokenProvider.generateToken(user.getEmail(), user.getRole());
         return new AuthResponse(token, user.getId(), user.getEmail(), user.getFullName(), user.getRole());
