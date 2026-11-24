@@ -51,7 +51,7 @@ export default function RegisterPage() {
         <p>
           <label htmlFor="password">Password</label>
           <br />
-          <input id="password" type="password" autoComplete="new-password" required
+          <input id="password" type="password" autoComplete="new-password" required minLength={8}
             value={password} onChange={(e) => setPassword(e.target.value)} />
         </p>
         {error && <p role="alert">Error: {error}</p>}
