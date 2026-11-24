@@ -12,12 +12,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import pt.ua.tqs.omnicampus.domain.Bike;
+import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
-import pt.ua.tqs.omnicampus.repository.TerminalBikeCount;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 
 @Service
@@ -40,7 +41,7 @@ public class TerminalService {
         Terminal terminal = new Terminal(UUID.randomUUID().toString(), name, request.docks(),
             request.latitude(), request.longitude());
         try {
-            return TerminalResponse.of(terminalRepository.saveAndFlush(terminal), 0);
+            return TerminalResponse.empty(terminalRepository.saveAndFlush(terminal));
         } catch (DataIntegrityViolationException e) {
             String cause = NestedExceptionUtils.getMostSpecificCause(e).getMessage();
             if (cause == null || !cause.contains("uq_terminals_name")) {
@@ -51,12 +52,19 @@ public class TerminalService {
         }
     }
 
+    /** Lists the terminals with their free docks and the bikes available for short use (BR-04), of one type or all. */
     @Transactional(readOnly = true)
-    public List<TerminalResponse> list() {
-        Map<String, Long> docked = bikeRepository.countDockedByTerminal().stream()
-            .collect(Collectors.toMap(TerminalBikeCount::terminalId, TerminalBikeCount::bikes));
+    public List<TerminalResponse> list(BikeType type) {
+        Map<String, List<Bike>> docked = bikeRepository.findByTerminalIsNotNull().stream()
+            .collect(Collectors.groupingBy(bike -> bike.getTerminal().getId()));
         return terminalRepository.findAll().stream()
-            .map(t -> TerminalResponse.of(t, docked.getOrDefault(t.getId(), 0L)))
+            .map(t -> {
+                List<Bike> bikes = docked.getOrDefault(t.getId(), List.of());
+                Map<BikeType, Long> available = bikes.stream()
+                    .filter(Bike::isAvailableForShortUse)
+                    .collect(Collectors.groupingBy(Bike::getType, Collectors.counting()));
+                return TerminalResponse.of(t, bikes.size(), available, type);
+            })
             .toList();
     }
 
@@ -70,6 +78,6 @@ public class TerminalService {
             throw new BusinessRuleViolationException("terminal still holds bikes");
         }
         terminal.setActive(false);
-        return TerminalResponse.of(terminalRepository.save(terminal), 0);
+        return TerminalResponse.empty(terminalRepository.save(terminal));
     }
 }

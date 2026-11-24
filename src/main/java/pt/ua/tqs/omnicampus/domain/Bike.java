@@ -66,6 +66,15 @@ public class Bike {
         return frameNumber.trim().toUpperCase(Locale.ROOT);
     }
 
+    /**
+     * Whether the bike is offered for a short reservation or ride (BR-04): it is AVAILABLE and belongs to the
+     * short-reservation pool, so it is not held for rental plans. The battery threshold and fresh telemetry
+     * (SCRUM-50, SCRUM-81) and the bike types allowed per user group (SCRUM-84) are added with those stories.
+     */
+    public boolean isAvailableForShortUse() {
+        return state == BikeState.AVAILABLE && usage == BikeUsage.SHORT;
+    }
+
     public String getId() {
         return id;
     }
