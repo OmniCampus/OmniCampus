@@ -75,4 +75,23 @@ class JwtTokenProviderTest {
 
         assertThat(tokenProvider.validateToken(token)).isFalse();
     }
+
+    @Test
+    @DisplayName("authenticate builds the subject and authority from one parse of a valid token")
+    void testAuthenticateValidToken() {
+        String token = tokenProvider.generateToken("op@ua.pt", Role.OPERATOR);
+
+        assertThat(tokenProvider.authenticate(token)).hasValueSatisfying(authentication -> {
+            assertThat(authentication.getName()).isEqualTo("op@ua.pt");
+            assertThat(authentication.getAuthorities()).extracting("authority").containsExactly("ROLE_OPERATOR");
+        });
+    }
+
+    @Test
+    @DisplayName("authenticate returns nothing for an expired token instead of throwing")
+    void testAuthenticateExpiredToken() {
+        String expired = new JwtTokenProvider(SECRET, -1000L).generateToken("op@ua.pt", Role.OPERATOR);
+
+        assertThat(tokenProvider.authenticate(expired)).isEmpty();
+    }
 }

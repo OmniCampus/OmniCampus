@@ -8,11 +8,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.Optional;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import java.util.Optional;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -68,6 +69,12 @@ class AuthServiceTest {
 
         assertThat(response.email()).isEqualTo("ines@uvs.example");
         verify(users).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("BR-01: the domain is what follows the last @, so a quoted local part with an @ is accepted")
+    void testQuotedLocalPartWithAt() {
+        assertThat(service.register(request("\"a@b\"@uvs.example")).email()).isEqualTo("\"a@b\"@uvs.example");
     }
 
     @ParameterizedTest(name = "{0} is accepted")
@@ -147,10 +154,12 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("Login with an unknown email is rejected with the same generic message")
+    @DisplayName("Login with an unknown email is rejected with the same generic message and still checks a password hash")
     void testLoginUnknownEmail() {
         when(users.findByEmail("nobody@uvs.example")).thenReturn(Optional.empty());
 
         assertInvalidCredentials("nobody@uvs.example", "securepassword123");
+        // The password is still hashed, so an unknown email takes as long as a wrong password.
+        verify(encoder).matches(any(), any());
     }
 }

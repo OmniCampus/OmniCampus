@@ -59,7 +59,7 @@ public class LoginSteps {
 
     @Then("I am taken to the home page for my role")
     public void iAmTakenToTheHomePageForMyRole() {
-        // Frontend is a stub: the backend obligation is that the response carries the role.
+        // Over HTTP only the role the client routes on can be checked; the redirect itself is e2e/LoginJourneyIT.
         assertThat(api.json().get("role").asString()).isEqualTo("END_USER");
     }
 

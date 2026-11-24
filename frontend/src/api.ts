@@ -8,7 +8,26 @@ const SESSION_KEY = 'omnicampus.session'
 
 export function getSession(): Session | null {
   const raw = sessionStorage.getItem(SESSION_KEY)
-  return raw ? (JSON.parse(raw) as Session) : null
+  if (!raw) {
+    return null
+  }
+  try {
+    const session = JSON.parse(raw) as Session
+    if (!isExpired(session.token)) {
+      return session
+    }
+  } catch {
+    // A corrupt value would otherwise break every API call, registration included.
+  }
+  sessionStorage.removeItem(SESSION_KEY)
+  return null
+}
+
+/** Reads the JWT exp claim; the server still verifies the signature on every call. */
+function isExpired(token: string): boolean {
+  const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+  const { exp } = JSON.parse(atob(payload)) as { exp?: number }
+  return exp !== undefined && exp * 1000 <= Date.now()
 }
 
 export function saveSession(session: Session): void {
