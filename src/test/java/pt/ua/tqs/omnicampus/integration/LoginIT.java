@@ -1,7 +1,9 @@
 package pt.ua.tqs.omnicampus.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -95,6 +97,14 @@ class LoginIT extends AbstractOmniCampusIT {
     void testLogout() throws Exception {
         mvc.perform(post("/api/auth/logout"))
             .andExpect(status().isNoContent());
+    }
+
+    @Test
+    @DisplayName("A deep link to the login page is answered with the SPA")
+    void testLoginPageDeepLink() throws Exception {
+        mvc.perform(get("/login"))
+            .andExpect(status().isOk())
+            .andExpect(forwardedUrl("/index.html"));
     }
 
     private String registerUser(String prefix, boolean enabled) {
