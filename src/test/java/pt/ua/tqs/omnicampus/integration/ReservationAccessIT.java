@@ -30,8 +30,8 @@ class ReservationAccessIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("An end user cannot request the reservations of another user")
     void testOtherUsersReservationsForbidden() throws Exception {
-        AppUser caller = seed("res.caller@uvs.example", Role.END_USER);
-        AppUser other = seed("res.other@uvs.example", Role.END_USER);
+        AppUser caller = seed("res.caller", Role.END_USER);
+        AppUser other = seed("res.other", Role.END_USER);
 
         mvc.perform(get("/api/reservations").param("userId", other.getId())
                 .header("Authorization", bearer(caller)))
@@ -41,7 +41,7 @@ class ReservationAccessIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("An end user can list their own reservations, with or without userId")
     void testOwnReservations() throws Exception {
-        AppUser caller = seed("res.own@uvs.example", Role.END_USER);
+        AppUser caller = seed("res.own", Role.END_USER);
 
         mvc.perform(get("/api/reservations").param("userId", caller.getId())
                 .header("Authorization", bearer(caller)))
@@ -55,15 +55,16 @@ class ReservationAccessIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("An admin can list the reservations of any user")
     void testAdminReadsAnyUser() throws Exception {
-        AppUser admin = seed("res.admin@uvs.example", Role.ADMIN);
-        AppUser other = seed("res.target@uvs.example", Role.END_USER);
+        AppUser admin = seed("res.admin", Role.ADMIN);
+        AppUser other = seed("res.target", Role.END_USER);
 
         mvc.perform(get("/api/reservations").param("userId", other.getId())
                 .header("Authorization", bearer(admin)))
             .andExpect(status().isOk());
     }
 
-    private AppUser seed(String email, Role role) {
+    private AppUser seed(String prefix, Role role) {
+        String email = prefix + "." + UUID.randomUUID() + "@uvs.example";
         return userRepository.save(new AppUser(UUID.randomUUID().toString(), email, "hash", "Test User", role));
     }
 

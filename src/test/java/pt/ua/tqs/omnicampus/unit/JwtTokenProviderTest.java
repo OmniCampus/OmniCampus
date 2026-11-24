@@ -62,4 +62,17 @@ class JwtTokenProviderTest {
 
         assertThat(tokenProvider.validateToken(token)).isFalse();
     }
+
+    @Test
+    @DisplayName("A signed token without a role claim is invalid")
+    void testMissingRoleIsInvalid() {
+        javax.crypto.SecretKey key = io.jsonwebtoken.security.Keys.hmacShaKeyFor(
+            SECRET.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String token = io.jsonwebtoken.Jwts.builder()
+            .subject("user@uvs.example")
+            .signWith(key)
+            .compact();
+
+        assertThat(tokenProvider.validateToken(token)).isFalse();
+    }
 }

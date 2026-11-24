@@ -5,6 +5,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.UUID;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,8 +49,9 @@ class CampusApiIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("User registration and login flow generates valid JWT token")
     void testRegisterAndLoginFlow() throws Exception {
+        String email = "new.user." + UUID.randomUUID() + "@uvs.example";
         RegisterRequest registerReq = new RegisterRequest(
-            "new.user@uvs.example",
+            email,
             "securepassword123",
             "New User"
         );
@@ -58,11 +61,11 @@ class CampusApiIT extends AbstractOmniCampusIT {
                 .content(mapper.writeValueAsString(registerReq)))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.token").isString())
-            .andExpect(jsonPath("$.email").value("new.user@uvs.example"))
+            .andExpect(jsonPath("$.email").value(email))
             .andExpect(jsonPath("$.role").value("END_USER"));
 
         // Login with correct credentials
-        LoginRequest loginReq = new LoginRequest("new.user@uvs.example", "securepassword123");
+        LoginRequest loginReq = new LoginRequest(email, "securepassword123");
         String loginResponse = mvc.perform(post("/api/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(loginReq)))
@@ -81,7 +84,7 @@ class CampusApiIT extends AbstractOmniCampusIT {
         // Login with wrong password -> 401 UNAUTHORIZED
         mvc.perform(post("/api/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(mapper.writeValueAsString(new LoginRequest("new.user@uvs.example", "wrongpassword"))))
+                .content(mapper.writeValueAsString(new LoginRequest(email, "wrongpassword"))))
             .andExpect(status().isUnauthorized());
 
         // Login with nonexistent email -> 401 UNAUTHORIZED
