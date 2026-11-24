@@ -1,5 +1,7 @@
 package pt.ua.tqs.omnicampus.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -10,6 +12,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -95,10 +99,11 @@ class RegistrationIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("Registration of an existing account outside the allowed domain is reported as duplicate")
     void testDuplicateTakesPrecedenceOverDomain() throws Exception {
-        userRepository.save(new AppUser("legacy-1", "legacy@ua.pt", "hash", "Legacy User", Role.END_USER));
+        String email = "legacy." + UUID.randomUUID() + "@ua.pt";
+        userRepository.save(new AppUser(UUID.randomUUID().toString(), email, "hash", "Legacy User", Role.END_USER));
 
         String body = mapper.writeValueAsString(Map.of(
-            "email", "legacy@ua.pt",
+            "email", email,
             "fullName", "Legacy User",
             "password", "securepassword123"
         ));
@@ -124,5 +129,18 @@ class RegistrationIT extends AbstractOmniCampusIT {
                 .content(body))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.detail").value("email domain not allowed"));
+    }
+
+    @Test
+    @DisplayName("The database itself refuses a second account with the same email, under the constraint the service maps")
+    void testDuplicateEmailConstraint() {
+        String email = "race." + UUID.randomUUID() + "@uvs.example";
+        userRepository.saveAndFlush(new AppUser(UUID.randomUUID().toString(), email, "hash", "Race One", Role.END_USER));
+
+        assertThatThrownBy(() -> userRepository.saveAndFlush(
+                new AppUser(UUID.randomUUID().toString(), email, "hash", "Race Two", Role.END_USER)))
+            .isInstanceOf(DataIntegrityViolationException.class)
+            .satisfies(e -> assertThat(NestedExceptionUtils.getMostSpecificCause(e).getMessage())
+                .contains("app_users_email_key"));
     }
 }
