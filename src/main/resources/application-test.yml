@@ -6,3 +6,8 @@ spring:
 logging:
   level:
     pt.ua.tqs.omnicampus: DEBUG
+
+# Tests follow the Gherkin scenarios of SCRUM-64, which use the fictional uvs.example.
+app:
+  registration:
+    allowed-domains: uvs.example
