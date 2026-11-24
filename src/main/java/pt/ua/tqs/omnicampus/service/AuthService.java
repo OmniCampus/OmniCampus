@@ -7,6 +7,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -64,7 +66,16 @@ public class AuthService {
             request.fullName(),
             Role.END_USER
         );
-        userRepository.save(user);
+        try {
+            userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException e) {
+            String cause = NestedExceptionUtils.getMostSpecificCause(e).getMessage();
+            if (cause == null || !cause.contains("app_users_email_key")) {
+                throw e;
+            }
+            // Lost a race against a concurrent registration of the same email.
+            throw new EmailAlreadyInUseException();
+        }
 
         String token = tokenProvider.generateToken(user.getEmail(), user.getRole());
         return new AuthResponse(token, user.getId(), user.getEmail(), user.getFullName(), user.getRole());
