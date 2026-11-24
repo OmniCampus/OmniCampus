@@ -70,6 +70,12 @@ class AuthServiceTest {
         verify(users).saveAndFlush(any());
     }
 
+    @Test
+    @DisplayName("BR-01: the domain is what follows the last @, so a quoted local part with an @ is accepted")
+    void testQuotedLocalPartWithAt() {
+        assertThat(service.register(request("\"a@b\"@uvs.example")).email()).isEqualTo("\"a@b\"@uvs.example");
+    }
+
     @ParameterizedTest(name = "{0} is accepted")
     @DisplayName("BR-01: every domain of a comma-separated list is allowed (the application default)")
     @ValueSource(strings = {"ines@uvs.example", "ines@ua.pt"})

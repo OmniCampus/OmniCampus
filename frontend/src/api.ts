@@ -8,7 +8,16 @@ const SESSION_KEY = 'omnicampus.session'
 
 export function getSession(): Session | null {
   const raw = sessionStorage.getItem(SESSION_KEY)
-  return raw ? (JSON.parse(raw) as Session) : null
+  if (!raw) {
+    return null
+  }
+  try {
+    return JSON.parse(raw) as Session
+  } catch {
+    // A corrupt value would otherwise break every API call, registration included.
+    sessionStorage.removeItem(SESSION_KEY)
+    return null
+  }
 }
 
 export function saveSession(session: Session): void {
