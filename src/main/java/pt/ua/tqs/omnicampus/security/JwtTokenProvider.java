@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.security.Keys;
 import pt.ua.tqs.omnicampus.domain.Role;
 
@@ -49,6 +50,9 @@ public final class JwtTokenProvider {
 
     public Role getRoleFromToken(String token) {
         String roleStr = parseClaims(token).get("role", String.class);
+        if (roleStr == null) {
+            throw new MalformedJwtException("token has no role claim");
+        }
         return Role.valueOf(roleStr);
     }
 
