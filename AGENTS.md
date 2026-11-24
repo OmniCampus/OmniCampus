@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Instructions for every coding agent working in this repository. The source of truth for process is the [QA Manual](docs/QAManual.md). This file is its summary for agents and changes in the same PR as sections 3.1, 4.1, 5 or 6.1 of the manual (QA Manual 6.3).
+Instructions for every coding agent working in this repository. The source of truth for process is the [QA Manual](docs/QAManual.md). This file is its summary for agents and changes in the same PR as sections 3.1, 3.4, 4.1, 5 or 6.1 of the manual (QA Manual 6.3).
 
 ## Project
 
@@ -25,10 +25,17 @@ OmniCampus is a campus e-bike service: an operator runs a fleet of e-bikes for a
 - **Thin controllers:** validate the DTO, call one service method. Business rules live in services and domain classes.
 - **DTOs are records** with Bean Validation. Entities are never returned by the API.
 - **Constructor injection** into `private final` fields.
-- **Errors are RFC 9457 Problem Details.** Services throw `ResponseStatusException` or a domain exception, and `ApiExceptionHandler` (`@RestControllerAdvice`) renders it. The message matches the acceptance-criteria wording exactly (`"email already in use"`, `"invalid credentials"`).
+- **Errors are RFC 9457 Problem Details.** Services throw a domain exception (preferred in new code) or, until the module packages exist, a `ResponseStatusException`; `ApiExceptionHandler` (`@RestControllerAdvice`) renders it. Controllers never build error responses. The message matches the acceptance-criteria wording exactly (`"email already in use"`, `"invalid credentials"`).
 - **Time** comes from an injected `java.time.Clock`. **Money** is `BigDecimal` EUR. **Rule values** come from the `policy` module (BR-33).
 - **Schema changes** only in a new Flyway migration `V<n>__<description>.sql`. A merged migration is never edited. Any database constraint a rule relies on (for example unique names) is a real constraint in the migration, tested against PostgreSQL.
+- **Secrets and personal data** never appear in code, tests, configuration or logs; secrets come from environment variables. Logs carry user ids, never emails, names or priority claims (QA Manual 3.1, 3.4).
 - Style: Google Java Style with 4-space indent and 140 columns; no wildcard imports, braces always, methods ≤ 80 lines. A new Checkstyle/SpotBugs/Sonar suppression needs a written reason the reviewer agrees with.
+
+## Frontend rules (QA Manual 3.1, 3.4)
+
+- React 18 with TypeScript in strict mode; `npm run lint` must pass. Function components with hooks.
+- All API calls go through one module that adds the bearer token and handles Problem Details errors.
+- Every interactive element is reachable by keyboard and has an accessible name; information is never given by colour alone.
 
 ## Security model
 
@@ -38,7 +45,7 @@ OmniCampus is a campus e-bike service: an operator runs a fleet of e-bikes for a
 
 ## Tests (QA Manual 5.2, 5.3)
 
-- Work test-first: write the test for one acceptance scenario, watch it fail for the expected reason, then write the minimum code. Before committing, break the rule in the code once and confirm the test goes red.
+- Work test-first: write the test for one acceptance scenario, watch it fail for the expected reason, then write the minimum code. Commit the failing test first (`SCRUM-<key> test: <behaviour>`), so the history is evidence of test-first work (QA Manual 5.1). Before committing the implementation, break the rule in the code once and confirm the test goes red.
 - **Every Gherkin scenario of the story is automated with Cucumber.** Put a `.feature` file under `src/test/resources/pt/ua/tqs/omnicampus/bdd/<module>/` tagged `@SCRUM-<key>`, with steps in `pt.ua.tqs.omnicampus.bdd.steps`. The steps act only through the REST API (`CucumberSpringConfig`, random port). This is part of the definition of done; JUnit ITs alone do not satisfy it.
 - Integration tests extend `AbstractOmniCampusIT`. One PostgreSQL container is shared by the whole run and data persists between classes, so each test creates its own data with unique values and never depends on test order.
 - One behaviour per test, with a `@DisplayName`, given/when/then, and AssertJ. Rule tables become `@ParameterizedTest` + `@CsvSource` with the boundary values. Mock only at port or module boundaries.
