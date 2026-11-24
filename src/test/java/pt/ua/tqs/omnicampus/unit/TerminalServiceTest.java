@@ -59,7 +59,7 @@ class TerminalServiceTest {
     @CsvSource({"0, true", "1, false", "3, false"})
     void testDeactivate(long docked, boolean deactivated) {
         Terminal terminal = new Terminal("t-1", "Library", 12, 40.6, -8.6);
-        when(repository.findById("t-1")).thenReturn(Optional.of(terminal));
+        when(repository.findByIdForUpdate("t-1")).thenReturn(Optional.of(terminal));
         when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(bikes.countByTerminalId("t-1")).thenReturn(docked);
 

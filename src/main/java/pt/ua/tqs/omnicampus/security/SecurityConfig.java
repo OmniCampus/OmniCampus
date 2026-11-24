@@ -64,6 +64,8 @@ public class SecurityConfig {
                 // Everyone reads terminals; only operators and admins write
                 .requestMatchers(HttpMethod.GET, "/api/terminals/**").authenticated()
                 .requestMatchers("/api/terminals/**").hasAnyRole("OPERATOR", "ADMIN")
+                // Bikes are registered and managed by operators and admins
+                .requestMatchers("/api/bikes/**").hasAnyRole("OPERATOR", "ADMIN")
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

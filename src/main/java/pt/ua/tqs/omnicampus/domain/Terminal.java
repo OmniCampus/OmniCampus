@@ -24,10 +24,6 @@ public class Terminal {
     @Column(nullable = false)
     private double longitude;
 
-    // Bikes are not an entity yet: the count stands in for the bikes docked here.
-    @Column(name = "bike_count", nullable = false)
-    private int bikeCount;
-
     @Column(nullable = false)
     private boolean active = true;
 
@@ -60,14 +56,6 @@ public class Terminal {
 
     public double getLongitude() {
         return longitude;
-    }
-
-    public int getBikeCount() {
-        return bikeCount;
-    }
-
-    public void setBikeCount(int bikeCount) {
-        this.bikeCount = bikeCount;
     }
 
     public boolean isActive() {
