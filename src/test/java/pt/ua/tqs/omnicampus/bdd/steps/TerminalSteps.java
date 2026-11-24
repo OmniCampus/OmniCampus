@@ -8,21 +8,18 @@ import java.util.UUID;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
-import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 import tools.jackson.databind.JsonNode;
 
 public class TerminalSteps {
 
     private final ApiSession api;
-    private final TerminalRepository terminals;
 
     // Names are globally unique and the DB is shared, so the Gherkin name gets a per-scenario suffix.
     private final String suffix = UUID.randomUUID().toString();
     private String terminalId;
 
-    public TerminalSteps(ApiSession api, TerminalRepository terminals) {
+    public TerminalSteps(ApiSession api) {
         this.api = api;
-        this.terminals = terminals;
     }
 
     @Given("the terminal {string} exists")
@@ -35,10 +32,11 @@ public class TerminalSteps {
     @Given("the terminal {string} holds {int} bikes")
     public void theTerminalHoldsBikes(String name, int bikes) {
         theTerminalExists(name);
-        // No bikes API exists yet, so set the count directly.
-        var t = terminals.findById(terminalId).orElseThrow();
-        t.setBikeCount(bikes);
-        terminals.save(t);
+        for (int i = 0; i < bikes; i++) {
+            api.send("POST", "/api/bikes", Map.of("frameNumber", "HOLD-" + i + "-" + suffix,
+                "type", "E_BIKE", "usage", "SHORT", "terminalId", terminalId));
+            assertThat(api.status()).isEqualTo(201);
+        }
     }
 
     @When("I register the terminal {string} with {int} charging docks at a valid location")
@@ -65,12 +63,6 @@ public class TerminalSteps {
     public void theTerminalAppearsInTheList(int free) {
         assertThat(api.status()).isEqualTo(201);
         assertThat(listed().get("freeDocks").asInt()).isEqualTo(free);
-    }
-
-    @Then("the registration is rejected")
-    public void theRegistrationIsRejected() {
-        assertThat(api.status()).isEqualTo(409);
-        assertThat(api.json().get("detail").asString()).isEqualTo("terminal name already in use");
     }
 
     @Then("the registration is rejected with a validation error")

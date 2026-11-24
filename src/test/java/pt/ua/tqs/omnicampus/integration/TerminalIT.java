@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.UUID;
+
 import com.jayway.jsonpath.JsonPath;
 
 import org.junit.jupiter.api.Assertions;
@@ -39,6 +41,11 @@ class TerminalIT extends AbstractOmniCampusIT {
     @Autowired
     private TerminalRepository terminalRepository;
 
+    /** The database is shared by the whole run, so every terminal name is unique per test. */
+    private static String unique(String name) {
+        return name + " " + UUID.randomUUID().toString().substring(0, 8);
+    }
+
     private String bearer(Role role) {
         return "Bearer " + tokenProvider.generateToken(role.name().toLowerCase() + "@uvs.example", role);
     }
@@ -54,29 +61,33 @@ class TerminalIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("A registered terminal appears in the list with all its docks free")
     void testRegisterTerminal() throws Exception {
-        register(Role.OPERATOR, "Library", 12, 40.6303, -8.6575)
+        String name = unique("Library");
+        register(Role.OPERATOR, name, 12, 40.6303, -8.6575)
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.name").value("Library"))
+            .andExpect(jsonPath("$.name").value(name))
             .andExpect(jsonPath("$.freeDocks").value(12));
 
         mvc.perform(get("/api/terminals").header("Authorization", bearer(Role.END_USER)))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[?(@.name=='Library')].freeDocks").value(hasItem(12)));
+            .andExpect(jsonPath("$[?(@.name=='" + name + "')].freeDocks").value(hasItem(12)));
     }
 
     @Test
     @DisplayName("A second terminal with the same name is rejected")
     void testDuplicateName() throws Exception {
-        register(Role.OPERATOR, "Canteen", 8, 40.63, -8.65).andExpect(status().isCreated());
+        String name = unique("Canteen");
+        register(Role.OPERATOR, name, 8, 40.63, -8.65).andExpect(status().isCreated());
 
-        register(Role.OPERATOR, "canteen ", 4, 40.64, -8.66).andExpect(status().isConflict());
+        register(Role.OPERATOR, name.toLowerCase() + " ", 4, 40.64, -8.66)
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("terminal name already in use"));
     }
 
     @ParameterizedTest(name = "docks={0} lat={1} lon={2} -> 400")
     @DisplayName("Invalid docks or location are rejected with a validation error")
     @CsvSource({"0, 40.6, -8.6", "-3, 40.6, -8.6", "5, 90.1, -8.6", "5, -90.1, -8.6", "5, 40.6, 180.1", "5, 40.6, -180.1"})
     void testInvalidTerminal(int docks, double latitude, double longitude) throws Exception {
-        register(Role.OPERATOR, "Invalid " + docks + latitude + longitude, docks, latitude, longitude)
+        register(Role.OPERATOR, unique("Invalid"), docks, latitude, longitude)
             .andExpect(status().isBadRequest())
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
     }
@@ -101,20 +112,24 @@ class TerminalIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("A terminal holding bikes cannot be deactivated")
     void testDeactivateWithBikes() throws Exception {
-        String id = registerAndGetId("Holding");
-        var terminal = terminalRepository.findById(id).orElseThrow();
-        terminal.setBikeCount(3);
-        terminalRepository.save(terminal);
+        String id = registerAndGetId(unique("Holding"));
+        String bike = """
+            {"frameNumber":"%s","type":"E_BIKE","usage":"SHORT","terminalId":"%s"}"""
+            .formatted(unique("HOLD").replace(' ', '-'), id);
+        mvc.perform(post("/api/bikes").header("Authorization", bearer(Role.OPERATOR))
+                .contentType(MediaType.APPLICATION_JSON).content(bike))
+            .andExpect(status().isCreated());
 
         mvc.perform(patch("/api/terminals/" + id + "/deactivate").header("Authorization", bearer(Role.OPERATOR)))
-            .andExpect(status().isConflict());
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("terminal still holds bikes"));
         Assertions.assertTrue(terminalRepository.findById(id).orElseThrow().isActive());
     }
 
     @Test
     @DisplayName("An empty terminal is deactivated")
     void testDeactivateEmpty() throws Exception {
-        String id = registerAndGetId("Empty");
+        String id = registerAndGetId(unique("Empty"));
 
         mvc.perform(patch("/api/terminals/" + id + "/deactivate").header("Authorization", bearer(Role.OPERATOR)))
             .andExpect(status().isOk())
@@ -132,9 +147,9 @@ class TerminalIT extends AbstractOmniCampusIT {
     @DisplayName("Only operators and admins may write terminals")
     @EnumSource(value = Role.class, names = {"END_USER", "TECHNICIAN", "CLIENT_MANAGER"})
     void testWritesForbidden(Role role) throws Exception {
-        register(role, "Forbidden " + role, 5, 40.6, -8.6).andExpect(status().isForbidden());
+        register(role, unique("Forbidden"), 5, 40.6, -8.6).andExpect(status().isForbidden());
 
-        String id = registerAndGetId("Guarded " + role);
+        String id = registerAndGetId(unique("Guarded"));
         mvc.perform(patch("/api/terminals/" + id + "/deactivate").header("Authorization", bearer(role)))
             .andExpect(status().isForbidden());
     }
@@ -142,7 +157,7 @@ class TerminalIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("An admin may register a terminal")
     void testAdminMayRegister() throws Exception {
-        register(Role.ADMIN, "Admin's", 5, 40.6, -8.6).andExpect(status().isCreated());
+        register(Role.ADMIN, unique("Admin's"), 5, 40.6, -8.6).andExpect(status().isCreated());
     }
 
     @Test
@@ -164,10 +179,12 @@ class TerminalIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("The database itself refuses two terminals whose names differ only by case")
     void testDuplicateNameConstraint() {
-        terminalRepository.saveAndFlush(new Terminal("race-1", "Gym", 5, 40.6, -8.6));
+        String name = unique("Gym");
+        terminalRepository.saveAndFlush(new Terminal(UUID.randomUUID().toString(), name, 5, 40.6, -8.6));
 
         Assertions.assertThrows(
             DataIntegrityViolationException.class,
-            () -> terminalRepository.saveAndFlush(new Terminal("race-2", "GYM", 5, 40.6, -8.6)));
+            () -> terminalRepository.saveAndFlush(
+                new Terminal(UUID.randomUUID().toString(), name.toUpperCase(), 5, 40.6, -8.6)));
     }
 }

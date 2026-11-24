@@ -79,12 +79,6 @@ public class RegistrationSteps {
         assertThat(api.token()).isNotBlank();
     }
 
-    @Then("the registration is rejected with the message {string}")
-    public void theRegistrationIsRejectedWithTheMessage(String message) {
-        assertThat(api.status()).isEqualTo(message.equals("email already in use") ? 409 : 400);
-        assertThat(api.json().get("detail").asString()).isEqualTo(message);
-    }
-
     private void register(String email) {
         api.send("POST", "/api/auth/register",
             Map.of("email", email, "fullName", FULL_NAME, "password", PASSWORD));

@@ -2,9 +2,17 @@ package pt.ua.tqs.omnicampus.bdd.steps;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Map;
+
 import io.cucumber.java.en.Then;
 
 public class CommonSteps {
+
+    /** HTTP status of each rejection message used in the acceptance criteria. */
+    private static final Map<String, Integer> REJECTION_STATUS = Map.of(
+        "email already in use", 409,
+        "email domain not allowed", 400,
+        "terminal is full", 409);
 
     private final ApiSession api;
 
@@ -15,5 +23,19 @@ public class CommonSteps {
     @Then("the response status is {int}")
     public void theResponseStatusIs(int expected) {
         assertThat(api.status()).isEqualTo(expected);
+    }
+
+    @Then("the registration is rejected")
+    public void theRegistrationIsRejected() {
+        assertThat(api.status()).isEqualTo(409);
+        assertThat(api.contentType()).startsWith("application/problem+json");
+        assertThat(api.json().get("detail").asString()).isNotBlank();
+    }
+
+    @Then("the registration is rejected with the message {string}")
+    public void theRegistrationIsRejectedWithTheMessage(String message) {
+        assertThat(REJECTION_STATUS).as("known rejection message").containsKey(message);
+        assertThat(api.status()).isEqualTo(REJECTION_STATUS.get(message));
+        assertThat(api.json().get("detail").asString()).isEqualTo(message);
     }
 }
