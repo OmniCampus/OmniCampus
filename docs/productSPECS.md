@@ -118,7 +118,7 @@ The business rules are the policy the product enforces. Every user story is assi
 
 | ID | Area | Rule | Stories (Jira) |
 |---|---|---|---|
-| BR-01 | Accounts | Only emails of the domains allowed by the client can register (default `ua.pt`; the tests and Gherkin scenarios use `uvs.example`). | SCRUM-64 |
+| BR-01 | Accounts | Only emails of the domains allowed by the client can register (default `uvs.example` and `ua.pt`; the tests and Gherkin scenarios use only `uvs.example`). | SCRUM-64 |
 | BR-02 | Accounts | Each feature is available only to the roles allowed to use it (end user, operator, technician, client manager, admin); end users see only their own data. | SCRUM-65, SCRUM-66, SCRUM-68, SCRUM-69 |
 | BR-03 | Accounts | A priority claim (reduced mobility, social support grant, distance > 3 km) counts only after the client manager verifies it; the claim itself is visible only to the user and the client manager. | SCRUM-55, SCRUM-67 |
 | BR-04 | Availability | A bike is offered for use only if it is AVAILABLE, its battery is at or above the threshold (default 20 %), its telemetry is less than 5 minutes old, it is not held by a rental plan, and its type is allowed for the user's group. | SCRUM-41, SCRUM-42, SCRUM-43, SCRUM-44, SCRUM-45, SCRUM-49, SCRUM-50, SCRUM-73 |
