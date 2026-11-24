@@ -70,6 +70,15 @@ class AuthServiceTest {
         verify(users).saveAndFlush(any());
     }
 
+    @ParameterizedTest(name = "{0} is accepted")
+    @DisplayName("BR-01: every domain of a comma-separated list is allowed (the application default)")
+    @ValueSource(strings = {"ines@uvs.example", "ines@ua.pt"})
+    void testDomainListAccepted(String email) {
+        AuthService twoDomains = new AuthService(users, encoder, tokens, "uvs.example, UA.pt");
+
+        assertThat(twoDomains.register(request(email)).email()).isEqualTo(email);
+    }
+
     @ParameterizedTest(name = "{0} is rejected")
     @DisplayName("BR-01: a subdomain, the parent domain or a look-alike of the allowed domain is rejected")
     @ValueSource(strings = {"ines@mail.uvs.example", "ines@example", "ines@uvs.example.org", "ines@xuvs.example"})
