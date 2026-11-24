@@ -4,14 +4,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 import pt.ua.tqs.omnicampus.service.TerminalService;
@@ -40,5 +47,46 @@ class TerminalServiceTest {
             new RuntimeException("null value in column \"latitude\" violates not-null constraint")));
 
         assertThatThrownBy(() -> service.register(request)).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private static void assertConflict(Runnable call, String reason) {
+        assertThatThrownBy(call::run)
+            .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+                assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                assertThat(e.getReason()).isEqualTo(reason);
+            });
+    }
+
+    @Test
+    @DisplayName("A name already in use, ignoring case and surrounding spaces, is rejected before inserting")
+    void testDuplicateNameRejected() {
+        when(repository.existsByNameIgnoreCase("Library")).thenReturn(true);
+
+        assertConflict(() -> service.register(new TerminalRequest("  Library ", 5, 40.6, -8.6)),
+            "terminal name already in use");
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @ParameterizedTest(name = "bikes={0}")
+    @DisplayName("A terminal holding at least one bike cannot be deactivated")
+    @ValueSource(ints = {1, 12})
+    void testDeactivateWithBikesRejected(int bikes) {
+        Terminal terminal = new Terminal("t-1", "Library", 12, 40.6, -8.6);
+        terminal.setBikeCount(bikes);
+        when(repository.findById("t-1")).thenReturn(Optional.of(terminal));
+
+        assertConflict(() -> service.deactivate("t-1"), "terminal still holds bikes");
+        assertThat(terminal.isActive()).isTrue();
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("A terminal holding no bikes is deactivated")
+    void testDeactivateEmpty() {
+        Terminal terminal = new Terminal("t-1", "Library", 12, 40.6, -8.6);
+        when(repository.findById("t-1")).thenReturn(Optional.of(terminal));
+        when(repository.save(terminal)).thenReturn(terminal);
+
+        assertThat(service.deactivate("t-1").active()).isFalse();
     }
 }
