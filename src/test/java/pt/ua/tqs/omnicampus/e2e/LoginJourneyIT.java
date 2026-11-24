@@ -3,7 +3,9 @@ package pt.ua.tqs.omnicampus.e2e;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -175,5 +177,33 @@ class LoginJourneyIT {
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Register")).click();
 
         assertThat(page.getByRole(AriaRole.ALERT)).containsText("email domain not allowed");
+    }
+
+    @Test
+    @DisplayName("A corrupt stored session does not stop a visitor from registering")
+    void testCorruptSessionStillRegisters() {
+        page.navigate(url("/register"));
+        page.evaluate("sessionStorage.setItem('omnicampus.session', '{bad')");
+        String email = "journey." + UUID.randomUUID() + "@uvs.example";
+        page.getByLabel("Full name").fill("Ines Carvalho");
+        page.getByLabel("Email").fill(email);
+        page.getByLabel("Password").fill(PASSWORD);
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Register")).click();
+
+        assertThat(page.getByRole(AriaRole.STATUS)).containsText(email);
+    }
+
+    @Test
+    @DisplayName("A session whose token has expired is dropped and the user is sent to the login page")
+    void testExpiredSessionGoesToLogin() {
+        String payload = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("{\"exp\":1}".getBytes(StandardCharsets.UTF_8));
+        page.navigate(url("/login"));
+        page.evaluate("token => sessionStorage.setItem('omnicampus.session',"
+            + " JSON.stringify({token, email: 'old@uvs.example', role: 'END_USER'}))", "h." + payload + ".s");
+
+        page.navigate(url(homePath(Role.END_USER)));
+
+        assertThat(page).hasURL(url("/login"));
     }
 }
