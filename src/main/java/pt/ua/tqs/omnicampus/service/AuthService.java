@@ -13,6 +13,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import pt.ua.tqs.omnicampus.domain.AppUser;
+import pt.ua.tqs.omnicampus.domain.EmailAlreadyInUseException;
+import pt.ua.tqs.omnicampus.domain.EmailDomainNotAllowedException;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.dto.AuthResponse;
 import pt.ua.tqs.omnicampus.dto.LoginRequest;
@@ -47,12 +49,12 @@ public class AuthService {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
 
         if (userRepository.existsByEmail(email)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "email already in use");
+            throw new EmailAlreadyInUseException();
         }
 
         String domain = email.substring(email.indexOf('@') + 1);
         if (!allowedDomains.contains(domain)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "email domain not allowed");
+            throw new EmailDomainNotAllowedException();
         }
 
         AppUser user = new AppUser(
