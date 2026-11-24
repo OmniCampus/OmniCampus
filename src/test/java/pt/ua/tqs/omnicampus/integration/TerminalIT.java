@@ -171,6 +171,15 @@ class TerminalIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("A missing number of docks is reported as missing, not as 0 docks")
+    void testMissingDocks() throws Exception {
+        mvc.perform(post("/api/terminals").header("Authorization", bearer(Role.OPERATOR))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"NoDocks\",\"latitude\":40.6,\"longitude\":-8.6}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("docks: must not be null"));
+    }
+
+    @Test
     @DisplayName("The database itself refuses two terminals whose names differ only by case")
     void testDuplicateNameConstraint() {
         String name = unique("Gym");
