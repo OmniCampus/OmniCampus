@@ -148,4 +148,32 @@ class LoginJourneyIT {
         page.navigate(url(homePath(Role.END_USER)));
         assertThat(page).hasURL(url("/login"));
     }
+
+    @Test
+    @DisplayName("A user who registers through the page can then log in and reaches the end user home")
+    void testRegisterThenLogIn() {
+        String email = "journey." + UUID.randomUUID() + "@uvs.example";
+        page.navigate(url("/register"));
+        page.getByLabel("Full name").fill("Ines Carvalho");
+        page.getByLabel("Email").fill(email);
+        page.getByLabel("Password").fill(PASSWORD);
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Register")).click();
+        assertThat(page.getByRole(AriaRole.STATUS)).containsText(email);
+
+        logIn(email, PASSWORD);
+
+        assertThat(page).hasURL(url(homePath(Role.END_USER)));
+    }
+
+    @Test
+    @DisplayName("Registering with an email outside the allowed domains shows the rejection message")
+    void testRegisterForeignDomain() {
+        page.navigate(url("/register"));
+        page.getByLabel("Full name").fill("Someone");
+        page.getByLabel("Email").fill("someone." + UUID.randomUUID() + "@other.example");
+        page.getByLabel("Password").fill(PASSWORD);
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Register")).click();
+
+        assertThat(page.getByRole(AriaRole.ALERT)).containsText("email domain not allowed");
+    }
 }
