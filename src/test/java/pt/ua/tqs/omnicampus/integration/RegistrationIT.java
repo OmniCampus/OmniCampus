@@ -2,7 +2,9 @@ package pt.ua.tqs.omnicampus.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -142,5 +144,13 @@ class RegistrationIT extends AbstractOmniCampusIT {
             .isInstanceOf(DataIntegrityViolationException.class)
             .satisfies(e -> assertThat(NestedExceptionUtils.getMostSpecificCause(e).getMessage())
                 .contains("app_users_email_key"));
+    }
+
+    @Test
+    @DisplayName("A deep link to the registration page is answered with the SPA")
+    void testRegisterPageDeepLink() throws Exception {
+        mvc.perform(get("/register"))
+            .andExpect(status().isOk())
+            .andExpect(forwardedUrl("/index.html"));
     }
 }
