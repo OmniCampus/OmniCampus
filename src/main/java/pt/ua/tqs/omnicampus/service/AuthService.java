@@ -54,7 +54,7 @@ public class AuthService {
             throw new EmailAlreadyInUseException();
         }
 
-        String domain = email.substring(email.indexOf('@') + 1);
+        String domain = email.substring(email.lastIndexOf('@') + 1);
         if (!allowedDomains.contains(domain)) {
             throw new EmailDomainNotAllowedException();
         }
