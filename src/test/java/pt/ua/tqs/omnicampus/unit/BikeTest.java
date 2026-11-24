@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.BikeState;
@@ -38,5 +39,25 @@ class BikeTest {
     })
     void testFrameNumberIsNormalised(String raw, String expected) {
         assertThat(Bike.normaliseFrameNumber(raw)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "{0}, {1} -> offered={2}")
+    @DisplayName("Only an AVAILABLE bike of the short-reservation pool is offered for short use (BR-04)")
+    @CsvSource({
+        "AVAILABLE, SHORT, true",
+        "AVAILABLE, PLAN, false",
+        "RESERVED, SHORT, false",
+        "IN_USE, SHORT, false",
+        "MAINTENANCE, SHORT, false",
+        "RETIRED, SHORT, false",
+        "RESERVED, PLAN, false",
+        "MAINTENANCE, PLAN, false"
+    })
+    void testAvailableForShortUse(BikeState state, BikeUsage usage, boolean offered) {
+        Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, usage, library);
+        // The lifecycle commands that change the state are SCRUM-72.
+        ReflectionTestUtils.setField(bike, "state", state);
+
+        assertThat(bike.isAvailableForShortUse()).isEqualTo(offered);
     }
 }

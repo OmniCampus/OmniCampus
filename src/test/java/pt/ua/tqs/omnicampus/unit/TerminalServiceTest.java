@@ -2,6 +2,7 @@ package pt.ua.tqs.omnicampus.unit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -17,13 +18,18 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
+import pt.ua.tqs.omnicampus.domain.Bike;
+import pt.ua.tqs.omnicampus.domain.BikeState;
+import pt.ua.tqs.omnicampus.domain.BikeType;
+import pt.ua.tqs.omnicampus.domain.BikeUsage;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
+import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
-import pt.ua.tqs.omnicampus.repository.TerminalBikeCount;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 import pt.ua.tqs.omnicampus.service.TerminalService;
 
@@ -73,14 +79,48 @@ class TerminalServiceTest {
         }
     }
 
-    @Test
-    @DisplayName("Free docks are the docks minus the bikes docked at the terminal")
-    void testFreeDocks() {
-        Terminal terminal = new Terminal("t-1", "Library", 12, 40.6, -8.6);
-        when(repository.findAll()).thenReturn(List.of(terminal));
-        when(bikes.countDockedByTerminal()).thenReturn(
-            List.of(new TerminalBikeCount("t-1", 5L)));
+    private Bike docked(String id, BikeType type, BikeUsage usage, BikeState state, Terminal terminal) {
+        Bike bike = Bike.register(id, id, type, usage, terminal);
+        ReflectionTestUtils.setField(bike, "state", state);
+        return bike;
+    }
 
-        assertThat(service.list()).singleElement().extracting("freeDocks").isEqualTo(7);
+    private void fleet() {
+        Terminal library = new Terminal("t-1", "Library", 12, 40.6, -8.6);
+        Terminal residences = new Terminal("t-2", "Residences", 6, 40.6, -8.6);
+        when(repository.findAll()).thenReturn(List.of(library, residences));
+        when(bikes.findByTerminalIsNotNull()).thenReturn(List.of(
+            docked("b-1", BikeType.E_BIKE, BikeUsage.SHORT, BikeState.AVAILABLE, library),
+            docked("b-2", BikeType.E_BIKE, BikeUsage.SHORT, BikeState.AVAILABLE, library),
+            docked("b-3", BikeType.CARGO_BIKE, BikeUsage.SHORT, BikeState.AVAILABLE, library),
+            docked("b-4", BikeType.E_BIKE, BikeUsage.SHORT, BikeState.MAINTENANCE, library),
+            docked("b-5", BikeType.E_BIKE, BikeUsage.PLAN, BikeState.AVAILABLE, library)));
+    }
+
+    @Test
+    @DisplayName("Each terminal shows its free docks and its available bikes per type")
+    void testAvailabilityPerTerminal() {
+        fleet();
+
+        List<TerminalResponse> terminals = service.list(null);
+
+        TerminalResponse library = terminals.get(0);
+        assertThat(library.freeDocks()).isEqualTo(12 - 5);
+        assertThat(library.availableBikes()).isEqualTo(3);
+        assertThat(library.availableByType()).containsExactly(
+            entry(BikeType.E_BIKE, 2L), entry(BikeType.CARGO_BIKE, 1L), entry(BikeType.ADAPTED_BIKE, 0L));
+
+        TerminalResponse residences = terminals.get(1);
+        assertThat(residences.freeDocks()).isEqualTo(6);
+        assertThat(residences.availableBikes()).isZero();
+    }
+
+    @ParameterizedTest(name = "type={0} -> {1} available at Library")
+    @DisplayName("Filtering by type counts only the available bikes of that type")
+    @CsvSource({"E_BIKE, 2", "CARGO_BIKE, 1", "ADAPTED_BIKE, 0"})
+    void testFilterByType(BikeType type, long expected) {
+        fleet();
+
+        assertThat(service.list(type).get(0).availableBikes()).isEqualTo(expected);
     }
 }
