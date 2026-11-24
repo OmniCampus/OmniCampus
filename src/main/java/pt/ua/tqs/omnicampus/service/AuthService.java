@@ -7,12 +7,16 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import pt.ua.tqs.omnicampus.domain.AppUser;
+import pt.ua.tqs.omnicampus.domain.EmailAlreadyInUseException;
+import pt.ua.tqs.omnicampus.domain.EmailDomainNotAllowedException;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.dto.AuthResponse;
 import pt.ua.tqs.omnicampus.dto.LoginRequest;
@@ -47,12 +51,12 @@ public class AuthService {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
 
         if (userRepository.existsByEmail(email)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "email already in use");
+            throw new EmailAlreadyInUseException();
         }
 
         String domain = email.substring(email.indexOf('@') + 1);
         if (!allowedDomains.contains(domain)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "email domain not allowed");
+            throw new EmailDomainNotAllowedException();
         }
 
         AppUser user = new AppUser(
@@ -62,7 +66,16 @@ public class AuthService {
             request.fullName(),
             Role.END_USER
         );
-        userRepository.save(user);
+        try {
+            userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException e) {
+            String cause = NestedExceptionUtils.getMostSpecificCause(e).getMessage();
+            if (cause == null || !cause.contains("app_users_email_key")) {
+                throw e;
+            }
+            // Lost a race against a concurrent registration of the same email.
+            throw new EmailAlreadyInUseException();
+        }
 
         String token = tokenProvider.generateToken(user.getEmail(), user.getRole());
         return new AuthResponse(token, user.getId(), user.getEmail(), user.getFullName(), user.getRole());
