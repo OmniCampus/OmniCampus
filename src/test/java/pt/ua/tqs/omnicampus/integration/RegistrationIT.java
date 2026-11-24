@@ -99,10 +99,11 @@ class RegistrationIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("Registration of an existing account outside the allowed domain is reported as duplicate")
     void testDuplicateTakesPrecedenceOverDomain() throws Exception {
-        userRepository.save(new AppUser("legacy-1", "legacy@ua.pt", "hash", "Legacy User", Role.END_USER));
+        String email = "legacy." + UUID.randomUUID() + "@ua.pt";
+        userRepository.save(new AppUser(UUID.randomUUID().toString(), email, "hash", "Legacy User", Role.END_USER));
 
         String body = mapper.writeValueAsString(Map.of(
-            "email", "legacy@ua.pt",
+            "email", email,
             "fullName", "Legacy User",
             "password", "securepassword123"
         ));
