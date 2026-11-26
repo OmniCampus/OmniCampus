@@ -162,4 +162,20 @@ class AuthServiceTest {
         // The password is still hashed, so an unknown email takes as long as a wrong password.
         verify(encoder).matches(any(), any());
     }
+
+    @Test
+    @DisplayName("BR-01: a blank entry in the domain list (trailing comma) does not allow an empty domain")
+    void testBlankDomainEntryIgnored() {
+        AuthService trailingComma = new AuthService(users, encoder, tokens, "uvs.example,");
+
+        assertThatThrownBy(() -> trailingComma.register(request("ines@")))
+            .isInstanceOf(EmailDomainNotAllowedException.class);
+    }
+
+    @Test
+    @DisplayName("BR-01: a domain list with no domain fails at startup instead of rejecting every registration")
+    void testEmptyDomainListFailsFast() {
+        assertThatThrownBy(() -> new AuthService(users, encoder, tokens, " , "))
+            .isInstanceOf(IllegalStateException.class);
+    }
 }

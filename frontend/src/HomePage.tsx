@@ -14,9 +14,9 @@ export default function HomePage() {
     return <Navigate to={homePath(session.role)} replace />
   }
 
-  async function logout() {
-    // Stateless JWT: dropping the token is what logs out; the call only lets the server see it.
-    await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined)
+  function logout() {
+    // Stateless JWT: dropping the token is what logs out, so do not wait for the call (it reads the token first).
+    api('/api/auth/logout', { method: 'POST' }).catch(() => undefined)
     clearSession()
     navigate('/login', { replace: true })
   }
