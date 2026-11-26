@@ -44,7 +44,11 @@ public class AuthService {
         this.allowedDomains = Arrays.stream(allowedDomains.split(","))
             .map(String::trim)
             .map(domain -> domain.toLowerCase(Locale.ROOT))
+            .filter(domain -> !domain.isEmpty())
             .collect(Collectors.toSet());
+        if (this.allowedDomains.isEmpty()) {
+            throw new IllegalStateException("app.registration.allowed-domains lists no domain");
+        }
     }
 
     public AuthResponse register(RegisterRequest request) {
