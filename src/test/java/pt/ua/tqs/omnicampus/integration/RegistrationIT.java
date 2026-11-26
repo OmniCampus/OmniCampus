@@ -169,4 +169,30 @@ class RegistrationIT extends AbstractOmniCampusIT {
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.detail").value("password: must have at least 8 characters"));
     }
+
+    @Test
+    @DisplayName("A password longer than BCrypt's 72-byte limit is rejected as a validation error, not a 500")
+    void testLongPasswordRejected() throws Exception {
+        assertRegisterRejected("Long Password", "x".repeat(73), "password: must have at most 72 characters");
+    }
+
+    @Test
+    @DisplayName("A full name longer than its 255-character column is rejected as a validation error, not a 500")
+    void testLongFullNameRejected() throws Exception {
+        assertRegisterRejected("x".repeat(256), "securepassword123", "fullName: must have at most 255 characters");
+    }
+
+    private void assertRegisterRejected(String fullName, String password, String detail) throws Exception {
+        String body = mapper.writeValueAsString(Map.of(
+            "email", "long." + UUID.randomUUID() + "@uvs.example",
+            "fullName", fullName,
+            "password", password
+        ));
+
+        mvc.perform(post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value(detail));
+    }
 }

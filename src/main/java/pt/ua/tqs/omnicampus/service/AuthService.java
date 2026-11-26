@@ -14,6 +14,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import jakarta.annotation.PostConstruct;
+
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.EmailAlreadyInUseException;
 import pt.ua.tqs.omnicampus.domain.EmailDomainNotAllowedException;
@@ -46,7 +48,12 @@ public class AuthService {
             .map(domain -> domain.toLowerCase(Locale.ROOT))
             .filter(domain -> !domain.isEmpty())
             .collect(Collectors.toSet());
-        if (this.allowedDomains.isEmpty()) {
+    }
+
+    /** Fails at startup instead of rejecting every registration (not in the constructor: SpotBugs CT_CONSTRUCTOR_THROW). */
+    @PostConstruct
+    public void checkAllowedDomains() {
+        if (allowedDomains.isEmpty()) {
             throw new IllegalStateException("app.registration.allowed-domains lists no domain");
         }
     }
