@@ -316,6 +316,7 @@ The pipeline is one GitHub Actions workflow, [`.github/workflows/ci.yml`](../.gi
 | Build SPA | `npm ci --ignore-scripts` and `npm run build` (`tsc` strict type-check, then Vite) | Type error or build error |
 | Install Playwright browser | Chromium through the Playwright CLI (`exec-maven-plugin`) | Download fails |
 | Quality gate (tests, Checkstyle, SpotBugs, JaCoCo) | `mvn -B verify -Pquality`: Surefire unit tests, Failsafe integration and Cucumber tests with Testcontainers (Docker on the runner), then the three checks of 3.3 | A test fails, a style or bug check fails, or coverage is below the floor |
+| Fleet simulator (tests, Checkstyle, SpotBugs, JaCoCo) | `mvn -B -f simulator/pom.xml verify -Pquality`: the simulator is a separate Maven project; its unit tests, then its broker and Cucumber tests with Mosquitto in Testcontainers, and the same three checks | Same as the quality gate |
 | SonarQube Cloud analysis and blocking quality gate | `sonar-maven-plugin` with `SONAR_TOKEN`, waits for the gate (timeout 300 s) | `SONAR_TOKEN` missing, or the gate fails |
 | Report failing quality gate conditions | Only on failure: reads the failed conditions and the open issues from the SonarQube Cloud API into the log and the run summary | — |
 | Upload coverage report | JaCoCo HTML and XML report as the `jacoco-report` artifact, also when the job fails | — |
@@ -334,7 +335,7 @@ The pipeline is one GitHub Actions workflow, [`.github/workflows/ci.yml`](../.gi
 
 #### Continuous delivery
 
-**Containers.** The [Dockerfile](../Dockerfile) builds the platform in three stages: the React SPA with `node:22-alpine`, the Spring Boot jar with the SPA inside it with `maven:3.9-eclipse-temurin-21`, and a runtime image on `eclipse-temurin:21-jre`. The [docker-compose.yml](../docker-compose.yml) describes the services: `db` (PostgreSQL 16 with a named volume and a health check) and `app` (started when `db` is healthy). The `mqtt` (Eclipse Mosquitto) and `simulator` services are added with SCRUM-80 and SCRUM-81 in I2.
+**Containers.** The [Dockerfile](../Dockerfile) builds the platform in three stages: the React SPA with `node:22-alpine`, the Spring Boot jar with the SPA inside it with `maven:3.9-eclipse-temurin-21`, and a runtime image on `eclipse-temurin:21-jre`. The [docker-compose.yml](../docker-compose.yml) describes the services: `db` (PostgreSQL 16 with a named volume and a health check) `app` (started when `db` is healthy), `mqtt` (Eclipse Mosquitto 2 with a health check) and `simulator` (the fleet simulator, built from [simulator/Dockerfile](../simulator/Dockerfile) and started when `mqtt` is healthy). The platform does not depend on the simulator, so stopping it leaves the last known bike state in place; the platform subscribes to `mqtt` from SCRUM-81. The broker accepts anonymous clients, so the production override must not publish its port on the VM.
 
 **Production environment (planned for I3).** The application runs on the VM provided by the teaching staff, with Docker Compose. A production override file (`docker-compose.prod.yml`) sets the published image tags, takes the secrets from the environment (database password, JWT secret, Stripe test keys) and adds the observability services (4.3). On every merge to `main`, after the `build` job passes:
 
