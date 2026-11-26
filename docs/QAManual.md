@@ -54,7 +54,7 @@ By the end of the project no practice may remain *Planned*.
 | AI1 | Team AI policy and declaration of AI use | E | Partial | Policy in 6.1; declaration in 6.2, to be completed by each member |
 | AI2 | Versioned agent instructions | E | Planned | [AGENTS.md](../AGENTS.md) exists but is empty; content and maintenance rule in 6.3 (I2) |
 | AI3 | AI-assisted code review | E | Planned | Process in 3.2; findings and decisions recorded in the [PR template](../.github/pull_request_template.md); review tool to be chosen in I2 |
-| AI4 | Specification-driven generation (≥ 2 stories) | E | Planned | First story in I2 (SCRUM-14), second in I3; procedure in 6.4 |
+| AI4 | Specification-driven generation (≥ 2 stories) | E | Partial | OpenSpec 2 set up in the repository ([`openspec/`](../openspec/config.yaml), project context and rules from this manual); first story SCRUM-81 generated from its OpenSpec change (SCRUM-14); second in I3; procedure in 6.4 |
 | AI5 | Critical analysis of AI's contribution | E | Planned | Data collected on every PR from I2 (labels and review findings); analysis at the end (6.6) |
 | AI6 | Coordination of several agents | V | Not yet adopted | |
 | AI7 | Agents in the CI pipeline | V | Not yet adopted | |
@@ -511,14 +511,14 @@ At least two stories are generated from their specification (AI4): the first in 
 
 **Procedure**
 
-1. The story owner prepares the input: the Gherkin scenarios and business rules of the story, as in Jira, and `AGENTS.md`. Optionally, an OpenSpec change proposal describes the change.
+1. The story owner prepares the input: the Gherkin scenarios and business rules of the story, as in Jira, and `AGENTS.md`. The change is described as an [OpenSpec](https://openspec.dev) change in `openspec/changes/<change>/`: `proposal.md` (why, scope, business rules), one delta spec per capability with the story's scenarios, `design.md` (decisions and deviations from the architecture) and `tasks.md`. `openspec validate <change> --strict` must pass. The project context and the rules for each artifact are in [`openspec/config.yaml`](../openspec/config.yaml). After the pull request is approved, `openspec archive <change>` moves the specs to `openspec/specs/`.
 2. The agent works on the story's branch (`SCRUM-70-register-terminal`): it writes the `.feature` file first, then the steps, the unit and integration tests and the implementation, runs `mvn verify -Pquality`, and opens a pull request labelled `ai:generated`, with the prompt and the specification linked in the description.
 3. CI and the human review decide, as for any other pull request (3.2). The scenarios given to the agent must not be changed to fit the implementation; a scenario found to be wrong goes back to the Product Owner.
 4. The story owner records below what had to be corrected and why.
 
 | Story | Specification | Pull request | Corrections in review, and why |
 |---|---|---|---|
-| *SCRUM-14 (I2): story to be chosen* | | | |
+| SCRUM-81 Ingest telemetry through a single adapter (I2, SCRUM-14) | Jira scenarios and BR-32, as the OpenSpec change [`scrum-81-ingest-telemetry`](../openspec/changes/scrum-81-ingest-telemetry/) (proposal, specs, design, tasks) | *to be linked* | *to be filled in at review* |
 
 ### 6.5 Agents in the CI pipeline
 

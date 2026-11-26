@@ -28,6 +28,9 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/omnicampus
       SPRING_DATASOURCE_USERNAME: omnicampus
       SPRING_DATASOURCE_PASSWORD: omnicampus
+      # Telemetry from the simulator (SCRUM-81) and its demo fleet; the app starts without the broker.
+      MQTT_URL: tcp://mqtt:1883
+      SPRING_PROFILES_ACTIVE: demo
     ports:
       - "8080:8080"
 
