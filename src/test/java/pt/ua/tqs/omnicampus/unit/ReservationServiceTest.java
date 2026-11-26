@@ -1,0 +1,181 @@
+package pt.ua.tqs.omnicampus.unit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import pt.ua.tqs.omnicampus.domain.AppUser;
+import pt.ua.tqs.omnicampus.domain.Bike;
+import pt.ua.tqs.omnicampus.domain.BikeState;
+import pt.ua.tqs.omnicampus.domain.BikeType;
+import pt.ua.tqs.omnicampus.domain.BikeUsage;
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.Reservation;
+import pt.ua.tqs.omnicampus.domain.ReservationPeriod;
+import pt.ua.tqs.omnicampus.domain.ReservationStatus;
+import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
+import pt.ua.tqs.omnicampus.domain.Role;
+import pt.ua.tqs.omnicampus.domain.Terminal;
+import pt.ua.tqs.omnicampus.dto.ReservationRequest;
+import pt.ua.tqs.omnicampus.dto.ReservationResponse;
+import pt.ua.tqs.omnicampus.repository.AppUserRepository;
+import pt.ua.tqs.omnicampus.repository.BikeRepository;
+import pt.ua.tqs.omnicampus.repository.ReservationRepository;
+import pt.ua.tqs.omnicampus.service.ReservationRules;
+import pt.ua.tqs.omnicampus.service.ReservationService;
+
+class ReservationServiceTest {
+
+    private static final Instant NOW = Instant.parse("2026-11-26T13:00:00Z");
+    private static final String EMAIL = "ines.carvalho@uvs.example";
+    private static final Terminal LIBRARY = new Terminal("t-1", "Library", 12, 40.63, -8.65);
+
+    private final ReservationRepository reservations = mock(ReservationRepository.class);
+    private final BikeRepository bikes = mock(BikeRepository.class);
+    private final AppUserRepository users = mock(AppUserRepository.class);
+    private final ReservationService service = new ReservationService(reservations, bikes, users,
+        new ReservationRules(Duration.ofMinutes(120)), Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofMinutes(5));
+    private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);
+
+    private Bike availableBike() {
+        Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.SHORT, LIBRARY);
+        ReflectionTestUtils.setField(bike, "state", BikeState.AVAILABLE);
+        ReflectionTestUtils.setField(bike, "lastTelemetryAt", NOW.minusSeconds(30));
+        return bike;
+    }
+
+    private static ReservationRequest request(String bikeId) {
+        return new ReservationRequest(bikeId, NOW.plus(Duration.ofHours(1)), NOW.plus(Duration.ofMinutes(150)));
+    }
+
+    private Bike givenUserAndBike() {
+        Bike bike = availableBike();
+        when(users.findByEmail(EMAIL)).thenReturn(Optional.of(ines));
+        when(bikes.findById("b-1")).thenReturn(Optional.of(bike));
+        return bike;
+    }
+
+    @Test
+    @DisplayName("An available bike is reserved: the bike becomes RESERVED and the reservation is confirmed")
+    void testReserve() {
+        Bike bike = givenUserAndBike();
+
+        ReservationResponse response = service.reserve(EMAIL, request("b-1"));
+
+        assertThat(response.status()).isEqualTo(ReservationStatus.CONFIRMED);
+        assertThat(response.bikeId()).isEqualTo("b-1");
+        assertThat(response.frameNumber()).isEqualTo("UVS-0042");
+        assertThat(response.terminalId()).isEqualTo("t-1");
+        assertThat(bike.getState()).isEqualTo(BikeState.RESERVED);
+        verify(bikes).saveAndFlush(bike);
+        verify(reservations).saveAndFlush(any(Reservation.class));
+    }
+
+    @Test
+    @DisplayName("A user with an active reservation cannot reserve another bike (BR-07)")
+    void testOneActivePerUser() {
+        Bike bike = givenUserAndBike();
+        when(reservations.existsByUserIdAndStatus("u-1", ReservationStatus.CONFIRMED)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.reserve(EMAIL, request("b-1")))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("user already has an active reservation or ride");
+        assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
+        verify(reservations, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("The period is checked before the bike (BR-06)")
+    void testPeriodChecked() {
+        givenUserAndBike();
+        ReservationRequest tooLong = new ReservationRequest("b-1", NOW.plusSeconds(60), NOW.plus(Duration.ofHours(3)));
+
+        assertThatThrownBy(() -> service.reserve(EMAIL, tooLong)).hasMessage("maximum duration exceeded");
+        verify(bikes, never()).findById(any());
+    }
+
+    @Test
+    @DisplayName("A bike that is not available is not reserved (BR-04)")
+    void testBikeNotAvailable() {
+        Bike bike = givenUserAndBike();
+        ReflectionTestUtils.setField(bike, "state", BikeState.MAINTENANCE);
+
+        assertThatThrownBy(() -> service.reserve(EMAIL, request("b-1"))).hasMessage("bike is no longer available");
+        verify(bikes, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("Losing the race on the bike's version is a 409 'bike is no longer available' (BR-08)")
+    void testOptimisticLockLost() {
+        givenUserAndBike();
+        when(bikes.saveAndFlush(any())).thenThrow(new ObjectOptimisticLockingFailureException(Bike.class, "b-1"));
+
+        assertThatThrownBy(() -> service.reserve(EMAIL, request("b-1")))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("bike is no longer available");
+    }
+
+    @Test
+    @DisplayName("The active-bike and active-user indexes are reported as the rules they protect")
+    void testUniqueIndexes() {
+        givenUserAndBike();
+        when(reservations.saveAndFlush(any()))
+            .thenThrow(violation("duplicate key value violates unique constraint \"uq_reservations_active_bike\""))
+            .thenThrow(violation("duplicate key value violates unique constraint \"uq_reservations_active_user\""))
+            .thenThrow(violation("insert or update on table \"reservations\" violates foreign key constraint"));
+
+        assertThatThrownBy(() -> service.reserve(EMAIL, request("b-1"))).hasMessage("bike is no longer available");
+        ReflectionTestUtils.setField(bikes.findById("b-1").orElseThrow(), "state", BikeState.AVAILABLE);
+        assertThatThrownBy(() -> service.reserve(EMAIL, request("b-1")))
+            .hasMessage("user already has an active reservation or ride");
+        ReflectionTestUtils.setField(bikes.findById("b-1").orElseThrow(), "state", BikeState.AVAILABLE);
+        assertThatThrownBy(() -> service.reserve(EMAIL, request("b-1"))).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("An unknown bike or user is a 404")
+    void testNotFound() {
+        when(users.findByEmail(EMAIL)).thenReturn(Optional.of(ines));
+        when(bikes.findById("nope")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.reserve(EMAIL, request("nope")))
+            .isInstanceOf(ResourceNotFoundException.class).hasMessage("bike not found");
+        assertThatThrownBy(() -> service.reserve("ghost@uvs.example", request("b-1")))
+            .isInstanceOf(ResourceNotFoundException.class).hasMessage("user not found");
+    }
+
+    @Test
+    @DisplayName("A user's reservations are listed with their bikes")
+    void testListFor() {
+        Bike bike = availableBike();
+        bike.reserve(NOW.minus(Duration.ofMinutes(5)));
+        Reservation reservation = Reservation.confirm("r-1", "u-1", bike,
+            new ReservationPeriod(NOW.plusSeconds(3600), NOW.plusSeconds(7200)), NOW);
+        when(reservations.findByUserIdWithBike("u-1")).thenReturn(List.of(reservation));
+
+        assertThat(service.listFor("u-1")).singleElement()
+            .satisfies(r -> assertThat(r.id()).isEqualTo("r-1"))
+            .satisfies(r -> assertThat(r.start()).isEqualTo(NOW.plusSeconds(3600)));
+    }
+
+    private static DataIntegrityViolationException violation(String message) {
+        return new DataIntegrityViolationException("x", new RuntimeException(message));
+    }
+}
