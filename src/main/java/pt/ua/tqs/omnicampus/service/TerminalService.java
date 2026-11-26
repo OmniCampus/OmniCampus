@@ -7,6 +7,7 @@ import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import pt.ua.tqs.omnicampus.domain.Terminal;
@@ -43,17 +44,20 @@ public class TerminalService {
         }
     }
 
-    public List<TerminalResponse> list() {
-        return terminalRepository.findAll().stream().map(TerminalResponse::of).toList();
+    /** End users only see terminals they can use; staff also see deactivated ones. */
+    public List<TerminalResponse> list(boolean includeInactive) {
+        List<Terminal> terminals = includeInactive ? terminalRepository.findAll() : terminalRepository.findByActiveTrue();
+        return terminals.stream().map(TerminalResponse::of).toList();
     }
 
+    @Transactional
     public TerminalResponse deactivate(String id) {
+        boolean deactivated = terminalRepository.deactivateIfEmpty(id) == 1;
         Terminal terminal = terminalRepository.findById(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "terminal not found"));
-        if (terminal.getBikeCount() > 0) {
+        if (!deactivated) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "terminal still holds bikes");
         }
-        terminal.setActive(false);
-        return TerminalResponse.of(terminalRepository.save(terminal));
+        return TerminalResponse.of(terminal);
     }
 }

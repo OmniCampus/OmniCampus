@@ -131,6 +131,19 @@ class TerminalIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("A deactivated terminal is hidden from end users but still listed for operators")
+    void testDeactivatedTerminalHiddenFromEndUsers() throws Exception {
+        String id = registerAndGetId("Closed");
+        mvc.perform(patch("/api/terminals/" + id + "/deactivate").header("Authorization", bearer(Role.OPERATOR)))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/api/terminals").header("Authorization", bearer(Role.END_USER)))
+            .andExpect(jsonPath("$[?(@.id=='" + id + "')]").isEmpty());
+        mvc.perform(get("/api/terminals").header("Authorization", bearer(Role.OPERATOR)))
+            .andExpect(jsonPath("$[?(@.id=='" + id + "')]").isNotEmpty());
+    }
+
+    @Test
     @DisplayName("Deactivating an unknown terminal is not found")
     void testDeactivateUnknown() throws Exception {
         mvc.perform(patch("/api/terminals/nope/deactivate").header("Authorization", bearer(Role.OPERATOR)))

@@ -73,19 +73,20 @@ class TerminalServiceTest {
     void testDeactivateWithBikesRejected(int bikes) {
         Terminal terminal = new Terminal("t-1", "Library", 12, 40.6, -8.6);
         terminal.setBikeCount(bikes);
+        when(repository.deactivateIfEmpty("t-1")).thenReturn(0);
         when(repository.findById("t-1")).thenReturn(Optional.of(terminal));
 
         assertConflict(() -> service.deactivate("t-1"), "terminal still holds bikes");
         assertThat(terminal.isActive()).isTrue();
-        verify(repository, never()).save(any());
     }
 
     @Test
     @DisplayName("A terminal holding no bikes is deactivated")
     void testDeactivateEmpty() {
         Terminal terminal = new Terminal("t-1", "Library", 12, 40.6, -8.6);
+        terminal.setActive(false); // as reloaded after the conditional update
+        when(repository.deactivateIfEmpty("t-1")).thenReturn(1);
         when(repository.findById("t-1")).thenReturn(Optional.of(terminal));
-        when(repository.save(terminal)).thenReturn(terminal);
 
         assertThat(service.deactivate("t-1").active()).isFalse();
     }
