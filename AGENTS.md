@@ -26,7 +26,7 @@ OmniCampus is a campus e-bike service: an operator runs a fleet of e-bikes for a
 - **DTOs are records** with Bean Validation. Entities are never returned by the API.
 - **Constructor injection** into `private final` fields.
 - **Errors are RFC 9457 Problem Details.** Services throw a domain exception (preferred in new code) or, until the module packages exist, a `ResponseStatusException`; `ApiExceptionHandler` (`@RestControllerAdvice`) renders it. Controllers never build error responses. The message matches the acceptance-criteria wording exactly (`"email already in use"`, `"invalid credentials"`).
-- **Time** comes from an injected `java.time.Clock`. **Money** is `BigDecimal` EUR. **Rule values** come from the `policy` module (BR-33).
+- **Time** comes from an injected `java.time.Clock`. **Money** is `BigDecimal` EUR. **Rule values** are configuration, never literals in the code; they move to the `policy` module (BR-33) when it is created.
 - **Schema changes** only in a new Flyway migration `V<n>__<description>.sql`. A merged migration is never edited. Any database constraint a rule relies on (for example unique names) is a real constraint in the migration, tested against PostgreSQL.
 - **Secrets and personal data** never appear in code, tests, configuration or logs; secrets come from environment variables. Logs carry user ids, never emails, names or priority claims (QA Manual 3.1, 3.4).
 - Style: Google Java Style with 4-space indent and 140 columns; no wildcard imports, braces always, methods ≤ 80 lines. A new Checkstyle/SpotBugs/Sonar suppression needs a written reason the reviewer agrees with.
@@ -49,7 +49,7 @@ OmniCampus is a campus e-bike service: an operator runs a fleet of e-bikes for a
 - **Every Gherkin scenario of the story is automated with Cucumber.** Put a `.feature` file under `src/test/resources/pt/ua/tqs/omnicampus/bdd/<module>/` tagged `@SCRUM-<key>`, with steps in `pt.ua.tqs.omnicampus.bdd.steps`. The steps act only through the REST API (`CucumberSpringConfig`, random port). This is part of the definition of done; JUnit ITs alone do not satisfy it.
 - Integration tests extend `AbstractOmniCampusIT`. One PostgreSQL container is shared by the whole run and data persists between classes, so each test creates its own data with unique values and never depends on test order.
 - One behaviour per test, with a `@DisplayName`, given/when/then, and AssertJ. Rule tables become `@ParameterizedTest` + `@CsvSource` with the boundary values. Mock only at port or module boundaries.
-- Test data is synthetic and uses the `uvs.example` email domain (the default allowed registration domain).
+- Test data is synthetic and uses the `uvs.example` email domain (allowed for registration in the test profile).
 
 ## Git and pull requests (QA Manual 4.1)
 

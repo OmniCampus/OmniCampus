@@ -167,7 +167,7 @@ Every pull request to `main` needs **one approval from a team member other than 
 
 - The change does what the story asks, and only that; the business rules are enforced in the domain or application layer, not in the controller or the UI.
 - Every acceptance scenario of the story is automated, and the tests fail if the rule is broken (the reviewer may break the rule locally to check).
-- New endpoints have tests for the allowed roles, a forbidden role (403) and an anonymous request (401).
+- New endpoints have tests for the allowed roles, a forbidden role (403) and an anonymous request (401); endpoints with user-owned data also test that another user gets 403 (BR-02).
 - Names, structure and style follow the contributor guidelines (3.1); no dead or commented-out code.
 - Errors are handled and reported in a consistent way (Problem Details).
 - No secrets, credentials or personal data in code, tests or logs.
