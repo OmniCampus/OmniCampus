@@ -9,6 +9,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -37,7 +41,9 @@ class TerminalServiceTest {
 
     private final TerminalRepository repository = mock(TerminalRepository.class);
     private final BikeRepository bikes = mock(BikeRepository.class);
-    private final TerminalService service = new TerminalService(repository, bikes);
+    private static final Instant NOW = Instant.parse("2026-11-26T10:00:00Z");
+    private final TerminalService service = new TerminalService(repository, bikes, Clock.fixed(NOW, ZoneOffset.UTC),
+        Duration.ofMinutes(5));
     private final TerminalRequest request = new TerminalRequest("Library", 5, 40.6, -8.6);
 
     @Test
@@ -79,9 +85,18 @@ class TerminalServiceTest {
         }
     }
 
+    /** A docked bike that reported a minute ago, so only its state and pool decide (BR-04). */
     private Bike docked(String id, BikeType type, BikeUsage usage, BikeState state, Terminal terminal) {
         Bike bike = Bike.register(id, id, type, usage, terminal);
         ReflectionTestUtils.setField(bike, "state", state);
+        ReflectionTestUtils.setField(bike, "lastTelemetryAt", NOW.minus(Duration.ofMinutes(1)));
+        return bike;
+    }
+
+    /** An AVAILABLE short-use bike whose last telemetry is too old to count (BR-04, SCRUM-81). */
+    private Bike stale(String id, Terminal terminal) {
+        Bike bike = docked(id, BikeType.E_BIKE, BikeUsage.SHORT, BikeState.AVAILABLE, terminal);
+        ReflectionTestUtils.setField(bike, "lastTelemetryAt", NOW.minus(Duration.ofMinutes(6)));
         return bike;
     }
 
@@ -94,7 +109,8 @@ class TerminalServiceTest {
             docked("b-2", BikeType.E_BIKE, BikeUsage.SHORT, BikeState.AVAILABLE, library),
             docked("b-3", BikeType.CARGO_BIKE, BikeUsage.SHORT, BikeState.AVAILABLE, library),
             docked("b-4", BikeType.E_BIKE, BikeUsage.SHORT, BikeState.MAINTENANCE, library),
-            docked("b-5", BikeType.E_BIKE, BikeUsage.PLAN, BikeState.AVAILABLE, library)));
+            docked("b-5", BikeType.E_BIKE, BikeUsage.PLAN, BikeState.AVAILABLE, library),
+            stale("b-6", library)));
     }
 
     @Test
@@ -105,7 +121,7 @@ class TerminalServiceTest {
         List<TerminalResponse> terminals = service.list(null);
 
         TerminalResponse library = terminals.get(0);
-        assertThat(library.freeDocks()).isEqualTo(12 - 5);
+        assertThat(library.freeDocks()).isEqualTo(12 - 6);
         assertThat(library.availableBikes()).isEqualTo(3);
         assertThat(library.availableByType()).containsExactly(
             entry(BikeType.E_BIKE, 2L), entry(BikeType.CARGO_BIKE, 1L), entry(BikeType.ADAPTED_BIKE, 0L));

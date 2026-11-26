@@ -53,7 +53,10 @@ class AvailabilityIT extends AbstractOmniCampusIT {
         return JsonPath.read(json, "$.id");
     }
 
-    /** Registers a bike, then sets its state directly: the lifecycle commands are SCRUM-72. */
+    /**
+     * Registers a bike, then sets its state directly: the lifecycle commands are SCRUM-72. The bike also gets a
+     * fresh telemetry time, as if the simulator had just reported it (BR-04, SCRUM-81).
+     */
     private void bike(String terminalId, String type, String usage, String state) throws Exception {
         String body = """
             {"frameNumber":"%s","type":"%s","usage":"%s","terminalId":"%s"}"""
@@ -62,7 +65,8 @@ class AvailabilityIT extends AbstractOmniCampusIT {
                 .contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
-        jdbc.update("UPDATE bikes SET state = ? WHERE id = ?", state, JsonPath.read(json, "$.id"));
+        jdbc.update("UPDATE bikes SET state = ?, last_telemetry_at = now() WHERE id = ?", state,
+            JsonPath.read(json, "$.id"));
     }
 
     private String mixedTerminal() throws Exception {
@@ -108,6 +112,21 @@ class AvailabilityIT extends AbstractOmniCampusIT {
         mvc.perform(get("/api/terminals").param("type", "SCOOTER").header("Authorization", bearer(Role.END_USER)))
             .andExpect(status().isBadRequest())
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    @Test
+    @DisplayName("An AVAILABLE bike without fresh telemetry is not counted (BR-04)")
+    void testStaleTelemetryNotCounted() throws Exception {
+        String id = terminal();
+        bike(id, "E_BIKE", "SHORT", "AVAILABLE");
+        bike(id, "E_BIKE", "SHORT", "AVAILABLE");
+        jdbc.update("UPDATE bikes SET last_telemetry_at = now() - interval '5 minutes' WHERE terminal_id = ?"
+            + " AND id = (SELECT min(id) FROM bikes WHERE terminal_id = ?)", id, id);
+
+        mvc.perform(get("/api/terminals").header("Authorization", bearer(Role.END_USER)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.id=='" + id + "')].availableBikes").value(hasItem(1)))
+            .andExpect(jsonPath("$[?(@.id=='" + id + "')].freeDocks").value(hasItem(10 - 2)));
     }
 
     @Test

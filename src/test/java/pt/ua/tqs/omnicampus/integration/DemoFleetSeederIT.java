@@ -1,0 +1,43 @@
+package pt.ua.tqs.omnicampus.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+
+import javax.sql.DataSource;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+
+import pt.ua.tqs.omnicampus.config.DemoFleetSeeder;
+
+/** The demo fleet matches the simulator's and can be loaded on every start (rolled back after the test). */
+@Transactional
+class DemoFleetSeederIT extends AbstractOmniCampusIT {
+
+    @Autowired
+    private DataSource dataSource;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    @DisplayName("The demo fleet has the simulator's five terminals and bikes UVS-0001 to UVS-0020, and reloading it changes nothing")
+    void testSeedIsIdempotent() {
+        DemoFleetSeeder seeder = new DemoFleetSeeder(dataSource);
+
+        seeder.run(null);
+        seeder.run(null);
+
+        List<String> terminals = jdbc.queryForList(
+            "SELECT id FROM terminals WHERE id IN ('library', 'engineering', 'rectory', 'residences', 'sports-hall')",
+            String.class);
+        assertThat(terminals).hasSize(5);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM bikes WHERE id LIKE 'demo-%'", Long.class)).isEqualTo(20);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM bikes WHERE frame_number BETWEEN 'UVS-0001' AND 'UVS-0020'"
+            + " AND state = 'AVAILABLE' AND terminal_id = 'library'", Long.class)).isEqualTo(4);
+    }
+}

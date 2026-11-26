@@ -107,7 +107,9 @@ public class AvailabilitySteps {
             api.send("POST", "/api/bikes", Map.of("frameNumber", "AV-" + suffix + "-" + bikes++,
                 "type", type, "usage", usage, "terminalId", terminalIds.get(terminal)));
             assertThat(api.status()).isEqualTo(201);
-            jdbc.update("UPDATE bikes SET state = ? WHERE id = ?", state, api.json().get("id").asString());
+            // Fresh telemetry, as if the simulator had just reported the bike (BR-04, SCRUM-81).
+            jdbc.update("UPDATE bikes SET state = ?, last_telemetry_at = now() WHERE id = ?", state,
+                api.json().get("id").asString());
         }
     }
 
