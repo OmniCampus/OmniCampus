@@ -1,0 +1,38 @@
+schema: spec-driven
+
+# Project context given to the agent with every artifact (QA Manual 6.4, AI4).
+context: |
+  Language: en
+  All artifacts must be written in en.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  Project: OmniCampus, a campus e-bike service (TQS course project). Backlog and business rules (BR-xx):
+  docs/requirements/epics-and-user-stories.md; Jira project SCRUM (omni-campus.atlassian.net). Architecture:
+  docs/architecture/architecture-proposal.md. Practices and definition of done: docs/QAManual.md (4.1).
+  Stack: Spring Boot 4 on Java 21, PostgreSQL with Flyway, JWT security with roles END_USER, OPERATOR,
+  TECHNICIAN, CLIENT_MANAGER, ADMIN; React SPA; MQTT (Eclipse Mosquitto) between the fleet simulator
+  (simulator/) and the platform. Code is layered: controller, dto, service, domain, repository, security;
+  integration adapters live in their own package and are reached only through a port.
+  Errors are Problem Details (application/problem+json); business rule violations are 409, missing
+  resources 404, invalid input 400. Database changes only through new Flyway migrations.
+
+rules:
+  proposal:
+    - Name the Jira story (SCRUM-nn) and the business rules (BR-xx) it implements.
+    - State what is out of scope and which later story covers it.
+  specs:
+    - The scenarios of the Jira story are the acceptance criteria; keep one spec scenario per Gherkin
+      scenario, with the same name, and do not change their meaning. Extra scenarios are allowed.
+    - Requirements describe behaviour seen through the REST API or the MQTT contract, never class names.
+  design:
+    - Record every deviation from the architecture proposal and why.
+  tasks:
+    - Order the work as in QA Manual 6.4 - the .feature file first, then the step definitions, the unit and
+      integration tests, and the implementation.
+    - Every group ends with mvn verify -Pquality passing (Checkstyle, SpotBugs, JaCoCo 80 % line, 70 % branch).
+
+operations:
+  apply:
+    guidance:
+      - Never change a Gherkin scenario to fit the implementation; a wrong scenario goes back to the Product Owner.
+      - Commit messages start with the Jira key - SCRUM-nn imperative description in lower case.
