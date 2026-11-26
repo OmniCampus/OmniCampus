@@ -13,7 +13,8 @@ export function getSession(): Session | null {
   }
   try {
     const session = JSON.parse(raw) as Session
-    if (!isExpired(session.token)) {
+    // Also drop a session missing its role or email: the pages read both while rendering.
+    if (typeof session.role === 'string' && typeof session.email === 'string' && !isExpired(session.token)) {
       return session
     }
   } catch {

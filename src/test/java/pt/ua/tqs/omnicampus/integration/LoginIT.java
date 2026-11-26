@@ -65,6 +65,16 @@ class LoginIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("An email with surrounding spaces and upper case still logs in")
+    void testPaddedEmailLogsIn() throws Exception {
+        String email = registerUser("login.padded", true);
+
+        mvc.perform(login("  " + email.toUpperCase() + " ", PASSWORD))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.email").value(email));
+    }
+
+    @Test
     @DisplayName("A wrong password is rejected with a generic invalid credentials message")
     void testWrongPassword() throws Exception {
         String email = registerUser("login.wrong", true);
