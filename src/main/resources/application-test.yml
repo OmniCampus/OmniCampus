@@ -6,3 +6,9 @@ spring:
 logging:
   level:
     pt.ua.tqs.omnicampus: DEBUG
+
+# No broker in most tests; the telemetry tests enable the adapter with Mosquitto in Testcontainers.
+app:
+  telemetry:
+    mqtt:
+      enabled: false

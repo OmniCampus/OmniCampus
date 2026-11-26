@@ -30,6 +30,8 @@
         <jacoco.version>0.8.15</jacoco.version>
         <springdoc.version>3.0.0</springdoc.version>
         <jjwt.version>0.12.6</jjwt.version>
+        <paho.version>1.2.5</paho.version>
+        <archunit.version>1.5.1</archunit.version>
         <!-- Frontend build (profile "frontend") -->
         <frontend-maven-plugin.version>1.15.1</frontend-maven-plugin.version>
         <node.version>v22.11.0</node.version>
@@ -105,6 +107,12 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
+        <!-- MQTT client of the telemetry adapter (SCRUM-81) -->
+        <dependency>
+            <groupId>org.eclipse.paho</groupId>
+            <artifactId>org.eclipse.paho.client.mqttv3</artifactId>
+            <version>${paho.version}</version>
+        </dependency>
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
             <artifactId>jjwt-api</artifactId>
@@ -160,6 +168,13 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- architecture rules: only the adapter knows the broker (SCRUM-81) -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit</artifactId>
+            <version>${archunit.version}</version>
             <scope>test</scope>
         </dependency>
         <!-- standalone shades Jetty: the stub never collides with the app's Tomcat -->

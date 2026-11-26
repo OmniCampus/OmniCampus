@@ -1,6 +1,9 @@
 package pt.ua.tqs.omnicampus.domain;
 
+import java.time.Instant;
 import java.util.Locale;
+
+import org.hibernate.annotations.DynamicUpdate;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -15,6 +18,8 @@ import jakarta.persistence.Version;
 
 @Entity
 @Table(name = "bikes")
+// Saves write only the changed columns, so a reservation never overwrites fresher telemetry (SCRUM-81).
+@DynamicUpdate
 public class Bike {
 
     @Id
@@ -44,6 +49,23 @@ public class Bike {
     @Version
     private long version;
 
+    // Last known telemetry (SCRUM-81); written only by BikeRepository.applyTelemetry, which does not bump the version.
+    @Column(name = "battery_pct")
+    private Integer batteryPct;
+
+    @Column(nullable = false)
+    private boolean charging;
+
+    private Double latitude;
+
+    private Double longitude;
+
+    @Column(nullable = false)
+    private boolean locked = true;
+
+    @Column(name = "last_telemetry_at")
+    private Instant lastTelemetryAt;
+
     protected Bike() {
     }
 
@@ -54,6 +76,9 @@ public class Bike {
         this.usage = usage;
         this.terminal = terminal;
         this.state = BikeState.MAINTENANCE;
+        // Until its first telemetry, the bike is where it was registered.
+        this.latitude = terminal.getLatitude();
+        this.longitude = terminal.getLongitude();
     }
 
     /** A new bike starts in MAINTENANCE and is offered only after it is activated (BR-26). */
@@ -67,12 +92,14 @@ public class Bike {
     }
 
     /**
-     * Whether the bike is offered for a short reservation or ride (BR-04): it is AVAILABLE and belongs to the
-     * short-reservation pool, so it is not held for rental plans. The battery threshold and fresh telemetry
-     * (SCRUM-50, SCRUM-81) and the bike types allowed per user group (SCRUM-84) are added with those stories.
+     * Whether the bike is offered for a short reservation or ride (BR-04): it is AVAILABLE, belongs to the
+     * short-reservation pool (so it is not held for rental plans) and its last telemetry is later than
+     * {@code telemetrySince}, the oldest reading still fresh. The battery threshold (SCRUM-50) and the bike types
+     * allowed per user group (SCRUM-84) are added with those stories.
      */
-    public boolean isAvailableForShortUse() {
-        return state == BikeState.AVAILABLE && usage == BikeUsage.SHORT;
+    public boolean isAvailableForShortUse(Instant telemetrySince) {
+        return state == BikeState.AVAILABLE && usage == BikeUsage.SHORT
+            && lastTelemetryAt != null && lastTelemetryAt.isAfter(telemetrySince);
     }
 
     public String getId() {
@@ -97,5 +124,29 @@ public class Bike {
 
     public Terminal getTerminal() {
         return terminal;
+    }
+
+    public Integer getBatteryPct() {
+        return batteryPct;
+    }
+
+    public boolean isCharging() {
+        return charging;
+    }
+
+    public Double getLatitude() {
+        return latitude;
+    }
+
+    public Double getLongitude() {
+        return longitude;
+    }
+
+    public boolean isLocked() {
+        return locked;
+    }
+
+    public Instant getLastTelemetryAt() {
+        return lastTelemetryAt;
     }
 }

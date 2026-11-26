@@ -1,10 +1,14 @@
 package pt.ua.tqs.omnicampus.service;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -26,10 +30,15 @@ public class TerminalService {
 
     private final TerminalRepository terminalRepository;
     private final BikeRepository bikeRepository;
+    private final Clock clock;
+    private final Duration telemetryMaxAge;
 
-    public TerminalService(TerminalRepository terminalRepository, BikeRepository bikeRepository) {
+    public TerminalService(TerminalRepository terminalRepository, BikeRepository bikeRepository, Clock clock,
+                           @Value("${app.availability.telemetry-max-age:5m}") Duration telemetryMaxAge) {
         this.terminalRepository = terminalRepository;
         this.bikeRepository = bikeRepository;
+        this.clock = clock;
+        this.telemetryMaxAge = telemetryMaxAge;
     }
 
     public TerminalResponse register(TerminalRequest request) {
@@ -55,13 +64,15 @@ public class TerminalService {
     /** Lists the terminals with their free docks and the bikes available for short use (BR-04), of one type or all. */
     @Transactional(readOnly = true)
     public List<TerminalResponse> list(BikeType type) {
+        // Telemetry older than the maximum age no longer says where the bike is or that it works (BR-04).
+        Instant telemetrySince = clock.instant().minus(telemetryMaxAge);
         Map<String, List<Bike>> docked = bikeRepository.findByTerminalIsNotNull().stream()
             .collect(Collectors.groupingBy(bike -> bike.getTerminal().getId()));
         return terminalRepository.findAll().stream()
             .map(t -> {
                 List<Bike> bikes = docked.getOrDefault(t.getId(), List.of());
                 Map<BikeType, Long> available = bikes.stream()
-                    .filter(Bike::isAvailableForShortUse)
+                    .filter(bike -> bike.isAvailableForShortUse(telemetrySince))
                     .collect(Collectors.groupingBy(Bike::getType, Collectors.counting()));
                 return TerminalResponse.of(t, bikes.size(), available, type);
             })

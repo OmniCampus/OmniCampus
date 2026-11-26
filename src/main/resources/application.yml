@@ -34,6 +34,16 @@ logging:
 app:
   registration:
     allowed-domains: ${REGISTRATION_ALLOWED_DOMAINS:uvs.example}
+  # Telemetry from the fleet simulator over MQTT (SCRUM-81); the platform starts without the broker.
+  telemetry:
+    mqtt:
+      enabled: ${TELEMETRY_MQTT_ENABLED:true}
+      url: ${MQTT_URL:tcp://localhost:1883}
+      topic: fleet/+/telemetry
+      client-id: omnicampus-platform
+  # BR-04: a bike is offered only if its last telemetry is younger than this.
+  availability:
+    telemetry-max-age: ${AVAILABILITY_TELEMETRY_MAX_AGE:5m}
   jwt:
     secret: "omnicampus-super-secure-secret-key-that-is-at-least-256-bits-long!"
     expiration-ms: 86400000 # 24 hours
