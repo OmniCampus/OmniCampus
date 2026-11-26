@@ -54,7 +54,7 @@ By the end of the project no practice may remain *Planned*.
 | AI1 | Team AI policy and declaration of AI use | E | Partial | Policy in 6.1; declaration in 6.2, to be completed by each member |
 | AI2 | Versioned agent instructions | E | Planned | [AGENTS.md](../AGENTS.md) exists but is empty; content and maintenance rule in 6.3 (I2) |
 | AI3 | AI-assisted code review | E | Planned | Process in 3.2; findings and decisions recorded in the [PR template](../.github/pull_request_template.md); review tool to be chosen in I2 |
-| AI4 | Specification-driven generation (≥ 2 stories) | E | Partial | OpenSpec 2 set up in the repository ([`openspec/`](../openspec/config.yaml), project context and rules from this manual); first story SCRUM-81 generated from its OpenSpec change (SCRUM-14); second in I3; procedure in 6.4 |
+| AI4 | Specification-driven generation (≥ 2 stories) | E | Partial | OpenSpec 2 set up in the repository ([`openspec/`](../openspec/config.yaml), project context and rules from this manual); two stories generated from their OpenSpec changes in I2, SCRUM-81 (SCRUM-14) and SCRUM-45; corrections in review recorded in 6.4 |
 | AI5 | Critical analysis of AI's contribution | E | Planned | Data collected on every PR from I2 (labels and review findings); analysis at the end (6.6) |
 | AI6 | Coordination of several agents | V | Not yet adopted | |
 | AI7 | Agents in the CI pipeline | V | Not yet adopted | |
@@ -507,7 +507,7 @@ The agent instructions are versioned in [AGENTS.md](../AGENTS.md), at the root o
 
 ### 6.4 Specification-driven generation
 
-At least two stories are generated from their specification (AI4): the first in I2 (SCRUM-14), the second in I3. Candidates are *Must* stories with complete Gherkin scenarios and self-contained rules, such as SCRUM-70 (Register a terminal) or SCRUM-71 (Register a bike).
+At least two stories are generated from their specification (AI4): in I2, SCRUM-81 (task SCRUM-14) and SCRUM-45. Candidates are *Must* stories with complete Gherkin scenarios and self-contained rules, such as SCRUM-70 (Register a terminal) or SCRUM-71 (Register a bike).
 
 **Procedure**
 
@@ -519,6 +519,7 @@ At least two stories are generated from their specification (AI4): the first in 
 | Story | Specification | Pull request | Corrections in review, and why |
 |---|---|---|---|
 | SCRUM-81 Ingest telemetry through a single adapter (I2, SCRUM-14) | Jira scenarios and BR-32, as the OpenSpec change [`scrum-81-ingest-telemetry`](../openspec/changes/scrum-81-ingest-telemetry/) (proposal, specs, design, tasks) | *to be linked* | *to be filled in at review* |
+| SCRUM-45 Reserve a bike for a period (I2) | Jira scenarios and BR-04, BR-06, BR-07, BR-08, as the OpenSpec change [`scrum-45-reserve-a-bike`](../openspec/changes/scrum-45-reserve-a-bike/); one open question for the Product Owner in its design | *to be linked* | *to be filled in at review* |
 
 ### 6.5 Agents in the CI pipeline
 
