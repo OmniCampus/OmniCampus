@@ -1,9 +1,11 @@
 package pt.ua.tqs.omnicampus.security;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -43,8 +45,10 @@ public class SecurityConfig {
             .cors(AbstractHttpConfigurer::disable)
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .exceptionHandling(e -> e
-                .authenticationEntryPoint((request, response, ex) ->
-                    writeProblem(response, HttpStatus.UNAUTHORIZED, "Authentication required"))
+                .authenticationEntryPoint((request, response, ex) -> {
+                    response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer"); // RFC 7235: every 401 names its scheme
+                    writeProblem(response, HttpStatus.UNAUTHORIZED, "Authentication required");
+                })
                 .accessDeniedHandler((request, response, ex) ->
                     writeProblem(response, HttpStatus.FORBIDDEN, "Access denied")))
             .authorizeHttpRequests(auth -> auth
@@ -71,10 +75,12 @@ public class SecurityConfig {
         return http.build();
     }
 
+    // shortcut: detail is concatenated unescaped, so callers pass only fixed strings without quotes or backslashes
     private static void writeProblem(HttpServletResponse response, HttpStatus status, String detail)
         throws IOException {
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.getWriter().write("{\"title\":\"" + status.getReasonPhrase() + "\",\"status\":"
             + status.value() + ",\"detail\":\"" + detail + "\"}");
     }

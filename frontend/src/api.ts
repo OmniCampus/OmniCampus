@@ -13,7 +13,8 @@ export function getSession(): Session | null {
   }
   try {
     const session = JSON.parse(raw) as Session
-    if (!isExpired(session.token)) {
+    // Also drop a session missing its role or email: the pages read both while rendering.
+    if (typeof session.role === 'string' && typeof session.email === 'string' && !isExpired(session.token)) {
       return session
     }
   } catch {
@@ -52,6 +53,11 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set('Authorization', `Bearer ${session.token}`)
   }
   const response = await fetch(path, { ...init, headers })
+  if (response.status === 401 && session) {
+    // The server rejected the stored token (expired, or a role that no longer exists): start over at login.
+    clearSession()
+    window.location.assign('/login')
+  }
   if (!response.ok) {
     const problem = (await response.json().catch(() => null)) as { detail?: string } | null
     throw new Error(problem?.detail ?? `request failed (${response.status})`)
