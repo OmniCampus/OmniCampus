@@ -22,6 +22,9 @@ import jakarta.persistence.Version;
 @DynamicUpdate
 public class Bike {
 
+    /** The answer to any request for a bike that cannot be taken, also when another user just took it (BR-08). */
+    public static final String NOT_AVAILABLE = "bike is no longer available";
+
     @Id
     private String id;
 
@@ -100,6 +103,17 @@ public class Bike {
     public boolean isAvailableForShortUse(Instant telemetrySince) {
         return state == BikeState.AVAILABLE && usage == BikeUsage.SHORT
             && lastTelemetryAt != null && lastTelemetryAt.isAfter(telemetrySince);
+    }
+
+    /**
+     * Holds the bike for a short reservation (SCRUM-45): it must be available for short use (BR-04). The state change
+     * goes through the entity, so the version check rejects the second of two concurrent reservations (BR-08).
+     */
+    public void reserve(Instant telemetrySince) {
+        if (!isAvailableForShortUse(telemetrySince)) {
+            throw new BusinessRuleViolationException(NOT_AVAILABLE);
+        }
+        state = BikeState.RESERVED;
     }
 
     public String getId() {
