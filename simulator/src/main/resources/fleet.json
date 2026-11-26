@@ -1,0 +1,11 @@
+{
+  "bikePrefix": "UVS-",
+  "bikes": 20,
+  "terminals": [
+    { "id": "library", "name": "Library", "latitude": 40.6310, "longitude": -8.6592, "docks": 8 },
+    { "id": "engineering", "name": "Engineering", "latitude": 40.6332, "longitude": -8.6597, "docks": 6 },
+    { "id": "rectory", "name": "Rectory", "latitude": 40.6312, "longitude": -8.6573, "docks": 6 },
+    { "id": "residences", "name": "Residences", "latitude": 40.6286, "longitude": -8.6566, "docks": 6 },
+    { "id": "sports-hall", "name": "Sports Hall", "latitude": 40.6294, "longitude": -8.6552, "docks": 4 }
+  ]
+}
