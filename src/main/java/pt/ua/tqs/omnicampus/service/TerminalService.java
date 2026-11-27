@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
@@ -52,12 +53,16 @@ public class TerminalService {
         }
     }
 
-    /** Lists the terminals with their free docks and the bikes available for short use (BR-04), of one type or all. */
+    /**
+     * Lists the terminals with their free docks and the bikes available for short use (BR-04), of one type or
+     * all. End users only see terminals they can use; staff also see deactivated ones.
+     */
     @Transactional(readOnly = true)
-    public List<TerminalResponse> list(BikeType type) {
+    public List<TerminalResponse> list(boolean includeInactive, BikeType type) {
         Map<String, List<Bike>> docked = bikeRepository.findByTerminalIsNotNull().stream()
             .collect(Collectors.groupingBy(bike -> bike.getTerminal().getId()));
-        return terminalRepository.findAll().stream()
+        List<Terminal> terminals = includeInactive ? terminalRepository.findAll() : terminalRepository.findByActiveTrue();
+        return terminals.stream()
             .map(t -> {
                 List<Bike> bikes = docked.getOrDefault(t.getId(), List.of());
                 Map<BikeType, Long> available = bikes.stream()
@@ -68,12 +73,14 @@ public class TerminalService {
             .toList();
     }
 
-    /** A terminal holding bikes cannot be deactivated (BR-27). */
+    /**
+     * A terminal holding bikes cannot be deactivated (BR-27). The terminal row is locked first, as in bike
+     * registration, so a bike docked concurrently is either counted here or refused by the registration.
+     */
     @Transactional
     public TerminalResponse deactivate(String id) {
-        // Same lock as bike registration, so a bike cannot be docked while the terminal is being deactivated.
         Terminal terminal = terminalRepository.findByIdForUpdate(id)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "terminal not found"));
+            .orElseThrow(() -> new ResourceNotFoundException("terminal not found"));
         if (bikeRepository.countByTerminalId(id) > 0) {
             throw new BusinessRuleViolationException("terminal still holds bikes");
         }

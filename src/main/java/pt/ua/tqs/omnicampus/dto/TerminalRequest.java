@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
 
 public record TerminalRequest(
     @NotBlank @Size(max = 255) String name,
-    @Min(1) int docks,
+    @NotNull @Min(1) Integer docks,
     @NotNull @DecimalMin("-90") @DecimalMax("90") Double latitude,
     @NotNull @DecimalMin("-180") @DecimalMax("180") Double longitude
 ) {}

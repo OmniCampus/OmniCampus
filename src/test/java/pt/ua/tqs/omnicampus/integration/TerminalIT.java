@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.Locale;
 import java.util.UUID;
 
 import com.jayway.jsonpath.JsonPath;
@@ -78,7 +79,7 @@ class TerminalIT extends AbstractOmniCampusIT {
         String name = unique("Canteen");
         register(Role.OPERATOR, name, 8, 40.63, -8.65).andExpect(status().isCreated());
 
-        register(Role.OPERATOR, name.toLowerCase() + " ", 4, 40.64, -8.66)
+        register(Role.OPERATOR, name.toLowerCase(Locale.ROOT) + " ", 4, 40.64, -8.66)
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.detail").value("terminal name already in use"));
     }
@@ -105,7 +106,7 @@ class TerminalIT extends AbstractOmniCampusIT {
     }
 
     private String registerAndGetId(String name) throws Exception {
-        String json = register(Role.OPERATOR, name, 10, 40.6, -8.6).andReturn().getResponse().getContentAsString();
+        String json = register(Role.OPERATOR, unique(name), 10, 40.6, -8.6).andReturn().getResponse().getContentAsString();
         return JsonPath.read(json, "$.id");
     }
 
@@ -134,6 +135,19 @@ class TerminalIT extends AbstractOmniCampusIT {
         mvc.perform(patch("/api/terminals/" + id + "/deactivate").header("Authorization", bearer(Role.OPERATOR)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.active").value(false));
+    }
+
+    @Test
+    @DisplayName("A deactivated terminal is hidden from end users but still listed for operators")
+    void testDeactivatedTerminalHiddenFromEndUsers() throws Exception {
+        String id = registerAndGetId("Closed");
+        mvc.perform(patch("/api/terminals/" + id + "/deactivate").header("Authorization", bearer(Role.OPERATOR)))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/api/terminals").header("Authorization", bearer(Role.END_USER)))
+            .andExpect(jsonPath("$[?(@.id=='" + id + "')]").isEmpty());
+        mvc.perform(get("/api/terminals").header("Authorization", bearer(Role.OPERATOR)))
+            .andExpect(jsonPath("$[?(@.id=='" + id + "')]").isNotEmpty());
     }
 
     @Test
@@ -177,6 +191,15 @@ class TerminalIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("A missing number of docks is reported as missing, not as 0 docks")
+    void testMissingDocks() throws Exception {
+        mvc.perform(post("/api/terminals").header("Authorization", bearer(Role.OPERATOR))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"NoDocks\",\"latitude\":40.6,\"longitude\":-8.6}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("docks: must not be null"));
+    }
+
+    @Test
     @DisplayName("The database itself refuses two terminals whose names differ only by case")
     void testDuplicateNameConstraint() {
         String name = unique("Gym");
@@ -185,6 +208,6 @@ class TerminalIT extends AbstractOmniCampusIT {
         Assertions.assertThrows(
             DataIntegrityViolationException.class,
             () -> terminalRepository.saveAndFlush(
-                new Terminal(UUID.randomUUID().toString(), name.toUpperCase(), 5, 40.6, -8.6)));
+                new Terminal(UUID.randomUUID().toString(), name.toUpperCase(Locale.ROOT), 5, 40.6, -8.6)));
     }
 }
