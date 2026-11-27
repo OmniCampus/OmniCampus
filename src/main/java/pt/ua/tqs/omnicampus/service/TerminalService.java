@@ -20,6 +20,7 @@ import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
+import pt.ua.tqs.omnicampus.repository.TerminalBikeCount;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 
 @Service
@@ -59,16 +60,17 @@ public class TerminalService {
      */
     @Transactional(readOnly = true)
     public List<TerminalResponse> list(boolean includeInactive, BikeType type) {
-        Map<String, List<Bike>> docked = bikeRepository.findByTerminalIsNotNull().stream()
-            .collect(Collectors.groupingBy(bike -> bike.getTerminal().getId()));
+        Map<String, List<TerminalBikeCount>> counts = bikeRepository
+            .countDockedByTerminalAndType(Bike.OFFERED_STATE, Bike.OFFERED_USAGE).stream()
+            .collect(Collectors.groupingBy(TerminalBikeCount::terminalId));
         List<Terminal> terminals = includeInactive ? terminalRepository.findAll() : terminalRepository.findByActiveTrue();
         return terminals.stream()
             .map(t -> {
-                List<Bike> bikes = docked.getOrDefault(t.getId(), List.of());
-                Map<BikeType, Long> available = bikes.stream()
-                    .filter(Bike::isAvailableForShortUse)
-                    .collect(Collectors.groupingBy(Bike::getType, Collectors.counting()));
-                return TerminalResponse.of(t, bikes.size(), available, type);
+                List<TerminalBikeCount> rows = counts.getOrDefault(t.getId(), List.of());
+                long docked = rows.stream().mapToLong(TerminalBikeCount::docked).sum();
+                Map<BikeType, Long> available = rows.stream()
+                    .collect(Collectors.toMap(TerminalBikeCount::type, TerminalBikeCount::available));
+                return TerminalResponse.of(t, docked, available, type);
             })
             .toList();
     }

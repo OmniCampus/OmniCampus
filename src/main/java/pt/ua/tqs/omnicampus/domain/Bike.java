@@ -17,6 +17,10 @@ import jakarta.persistence.Version;
 @Table(name = "bikes")
 public class Bike {
 
+    /** The state and pool of a bike offered for short use (BR-04), shared with the availability query. */
+    public static final BikeState OFFERED_STATE = BikeState.AVAILABLE;
+    public static final BikeUsage OFFERED_USAGE = BikeUsage.SHORT;
+
     @Id
     private String id;
 
@@ -72,7 +76,7 @@ public class Bike {
      * (SCRUM-50, SCRUM-81) and the bike types allowed per user group (SCRUM-84) are added with those stories.
      */
     public boolean isAvailableForShortUse() {
-        return state == BikeState.AVAILABLE && usage == BikeUsage.SHORT;
+        return state == OFFERED_STATE && usage == OFFERED_USAGE;
     }
 
     public String getId() {
