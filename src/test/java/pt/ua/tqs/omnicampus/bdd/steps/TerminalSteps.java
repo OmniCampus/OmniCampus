@@ -46,6 +46,7 @@ public class TerminalSteps {
 
     @When("I register another terminal named {string}")
     public void iRegisterAnotherTerminalNamed(String name) {
+        api.expectRejection("terminal name already in use");
         register(name, 5);
     }
 

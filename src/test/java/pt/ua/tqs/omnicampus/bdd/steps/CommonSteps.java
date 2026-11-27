@@ -27,9 +27,10 @@ public class CommonSteps {
 
     @Then("the registration is rejected")
     public void theRegistrationIsRejected() {
+        assertThat(api.expectedRejection()).as("the rejection this scenario expects").isNotNull();
         assertThat(api.status()).isEqualTo(409);
         assertThat(api.contentType()).startsWith("application/problem+json");
-        assertThat(api.json().get("detail").asString()).isNotBlank();
+        assertThat(api.json().get("detail").asString()).isEqualTo(api.expectedRejection());
     }
 
     @Then("the registration is rejected with the message {string}")
