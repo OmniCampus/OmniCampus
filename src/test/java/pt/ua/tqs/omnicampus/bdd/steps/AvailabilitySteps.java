@@ -89,7 +89,8 @@ public class AvailabilitySteps {
     public void thatBikeIsNotCountedAsAvailable() {
         JsonNode listed = listed(DEPOT);
         assertThat(listed.get("availableBikes").asInt()).isZero();
-        assertThat(listed.get("freeDocks").asInt()).isEqualTo(12 - 5);
+        // Five bikes nobody can take, of which the one in use is out riding, not in a dock.
+        assertThat(listed.get("freeDocks").asInt()).isEqualTo(12 - 4);
     }
 
     private void terminal(String name) {
@@ -107,7 +108,9 @@ public class AvailabilitySteps {
             api.send("POST", "/api/bikes", Map.of("frameNumber", "AV-" + suffix + "-" + bikes++,
                 "type", type, "usage", usage, "terminalId", terminalIds.get(terminal)));
             assertThat(api.status()).isEqualTo(201);
-            jdbc.update("UPDATE bikes SET state = ? WHERE id = ?", state, api.json().get("id").asString());
+            // A ridden bike is not in a dock, so it has no terminal.
+            jdbc.update("UPDATE bikes SET state = ?, terminal_id = CASE WHEN ? = 'IN_USE' THEN NULL ELSE terminal_id END"
+                + " WHERE id = ?", state, state, api.json().get("id").asString());
         }
     }
 

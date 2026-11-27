@@ -18,10 +18,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
-import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
@@ -31,6 +29,7 @@ import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
+import pt.ua.tqs.omnicampus.repository.TerminalBikeCount;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 import pt.ua.tqs.omnicampus.service.TerminalService;
 
@@ -98,22 +97,15 @@ class TerminalServiceTest {
         }
     }
 
-    private Bike docked(String id, BikeType type, BikeUsage usage, BikeState state, Terminal terminal) {
-        Bike bike = Bike.register(id, id, type, usage, terminal);
-        ReflectionTestUtils.setField(bike, "state", state);
-        return bike;
-    }
-
     private void fleet() {
         Terminal library = new Terminal("t-1", "Library", 12, 40.6, -8.6);
         Terminal residences = new Terminal("t-2", "Residences", 6, 40.6, -8.6);
         when(repository.findByActiveTrue()).thenReturn(List.of(library, residences));
-        when(bikes.findByTerminalIsNotNull()).thenReturn(List.of(
-            docked("b-1", BikeType.E_BIKE, BikeUsage.SHORT, BikeState.AVAILABLE, library),
-            docked("b-2", BikeType.E_BIKE, BikeUsage.SHORT, BikeState.AVAILABLE, library),
-            docked("b-3", BikeType.CARGO_BIKE, BikeUsage.SHORT, BikeState.AVAILABLE, library),
-            docked("b-4", BikeType.E_BIKE, BikeUsage.SHORT, BikeState.MAINTENANCE, library),
-            docked("b-5", BikeType.E_BIKE, BikeUsage.PLAN, BikeState.AVAILABLE, library)));
+        // Library: 3 e-bikes docked (2 available), 1 cargo bike (available), 1 adapted bike (not available).
+        when(bikes.countDockedByTerminalAndType(BikeState.AVAILABLE, BikeUsage.SHORT)).thenReturn(List.of(
+            new TerminalBikeCount("t-1", BikeType.E_BIKE, 3L, 2L),
+            new TerminalBikeCount("t-1", BikeType.CARGO_BIKE, 1L, 1L),
+            new TerminalBikeCount("t-1", BikeType.ADAPTED_BIKE, 1L, 0L)));
     }
 
     @Test
