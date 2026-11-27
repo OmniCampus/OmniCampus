@@ -20,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
@@ -54,6 +55,24 @@ class TerminalServiceTest {
         assertThatThrownBy(() -> service.register(request)).isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    private static void assertConflict(Runnable call, String reason) {
+        assertThatThrownBy(call::run)
+            .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+                assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                assertThat(e.getReason()).isEqualTo(reason);
+            });
+    }
+
+    @Test
+    @DisplayName("A name already in use, ignoring case and surrounding spaces, is rejected before inserting")
+    void testDuplicateNameRejected() {
+        when(repository.existsByNameIgnoreCase("Library")).thenReturn(true);
+
+        assertConflict(() -> service.register(new TerminalRequest("  Library ", 5, 40.6, -8.6)),
+            "terminal name already in use");
+        verify(repository, never()).saveAndFlush(any());
+    }
+
     @ParameterizedTest(name = "{0} bikes docked -> deactivated={1}")
     @DisplayName("A terminal holding bikes cannot be deactivated (BR-27)")
     @CsvSource({"0, true", "1, false", "3, false"})
@@ -77,10 +96,32 @@ class TerminalServiceTest {
     @DisplayName("Free docks are the docks minus the bikes docked at the terminal")
     void testFreeDocks() {
         Terminal terminal = new Terminal("t-1", "Library", 12, 40.6, -8.6);
-        when(repository.findAll()).thenReturn(List.of(terminal));
-        when(bikes.countDockedByTerminal()).thenReturn(
-            List.of(new TerminalBikeCount("t-1", 5L)));
+        when(repository.findByActiveTrue()).thenReturn(List.of(terminal));
+        when(bikes.countDockedByTerminal()).thenReturn(List.of(new TerminalBikeCount("t-1", 5L)));
 
-        assertThat(service.list()).singleElement().extracting("freeDocks").isEqualTo(7);
+        assertThat(service.list(false)).singleElement().extracting("freeDocks").isEqualTo(7);
+    }
+
+    @Test
+    @DisplayName("End users get only active terminals; staff also get deactivated ones")
+    void testListVisibility() {
+        Terminal active = new Terminal("t-1", "Library", 12, 40.6, -8.6);
+        Terminal inactive = new Terminal("t-2", "Old Library", 12, 40.6, -8.6);
+        inactive.setActive(false);
+        when(repository.findByActiveTrue()).thenReturn(List.of(active));
+        when(repository.findAll()).thenReturn(List.of(active, inactive));
+
+        assertThat(service.list(false)).extracting("id").containsExactly("t-1");
+        assertThat(service.list(true)).extracting("id").containsExactly("t-1", "t-2");
+    }
+
+    @Test
+    @DisplayName("Deactivating an unknown terminal is reported as not found")
+    void testDeactivateUnknown() {
+        when(repository.findByIdForUpdate("nope")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.deactivate("nope"))
+            .isInstanceOf(ResourceNotFoundException.class)
+            .hasMessage("terminal not found");
     }
 }

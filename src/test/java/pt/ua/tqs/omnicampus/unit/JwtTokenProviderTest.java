@@ -62,4 +62,36 @@ class JwtTokenProviderTest {
 
         assertThat(tokenProvider.validateToken(token)).isFalse();
     }
+
+    @Test
+    @DisplayName("A signed token without a role claim is invalid")
+    void testMissingRoleIsInvalid() {
+        javax.crypto.SecretKey key = io.jsonwebtoken.security.Keys.hmacShaKeyFor(
+            SECRET.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String token = io.jsonwebtoken.Jwts.builder()
+            .subject("user@uvs.example")
+            .signWith(key)
+            .compact();
+
+        assertThat(tokenProvider.validateToken(token)).isFalse();
+    }
+
+    @Test
+    @DisplayName("authenticate builds the subject and authority from one parse of a valid token")
+    void testAuthenticateValidToken() {
+        String token = tokenProvider.generateToken("op@ua.pt", Role.OPERATOR);
+
+        assertThat(tokenProvider.authenticate(token)).hasValueSatisfying(authentication -> {
+            assertThat(authentication.getName()).isEqualTo("op@ua.pt");
+            assertThat(authentication.getAuthorities()).extracting("authority").containsExactly("ROLE_OPERATOR");
+        });
+    }
+
+    @Test
+    @DisplayName("authenticate returns nothing for an expired token instead of throwing")
+    void testAuthenticateExpiredToken() {
+        String expired = new JwtTokenProvider(SECRET, -1000L).generateToken("op@ua.pt", Role.OPERATOR);
+
+        assertThat(tokenProvider.authenticate(expired)).isEmpty();
+    }
 }

@@ -1,7 +1,9 @@
 package pt.ua.tqs.omnicampus.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -44,7 +46,7 @@ class LoginIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("A registered user with the correct password receives a token and their role")
     void testSuccessfulLogin() throws Exception {
-        String email = registerUser("login.ok@uvs.example", true);
+        String email = registerUser("login.ok", true);
 
         String response = mvc.perform(login(email, PASSWORD))
             .andExpect(status().isOk())
@@ -63,9 +65,19 @@ class LoginIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("An email with surrounding spaces and upper case still logs in")
+    void testPaddedEmailLogsIn() throws Exception {
+        String email = registerUser("login.padded", true);
+
+        mvc.perform(login("  " + email.toUpperCase() + " ", PASSWORD))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.email").value(email));
+    }
+
+    @Test
     @DisplayName("A wrong password is rejected with a generic invalid credentials message")
     void testWrongPassword() throws Exception {
-        String email = registerUser("login.wrong@uvs.example", true);
+        String email = registerUser("login.wrong", true);
 
         mvc.perform(login(email, "not-the-password"))
             .andExpect(status().isUnauthorized())
@@ -75,7 +87,7 @@ class LoginIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("An unknown email is rejected with the same generic message")
     void testUnknownEmail() throws Exception {
-        mvc.perform(login("nobody@uvs.example", PASSWORD))
+        mvc.perform(login("nobody." + UUID.randomUUID() + "@uvs.example", PASSWORD))
             .andExpect(status().isUnauthorized())
             .andExpect(jsonPath("$.detail").value("invalid credentials"));
     }
@@ -83,7 +95,7 @@ class LoginIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("A disabled account is rejected even with the correct password")
     void testDisabledAccount() throws Exception {
-        String email = registerUser("login.disabled@uvs.example", false);
+        String email = registerUser("login.disabled", false);
 
         mvc.perform(login(email, PASSWORD))
             .andExpect(status().isUnauthorized())
@@ -97,7 +109,24 @@ class LoginIT extends AbstractOmniCampusIT {
             .andExpect(status().isNoContent());
     }
 
-    private String registerUser(String email, boolean enabled) {
+    @Test
+    @DisplayName("A deep link to the login page is answered with the SPA")
+    void testLoginPageDeepLink() throws Exception {
+        mvc.perform(get("/login"))
+            .andExpect(status().isOk())
+            .andExpect(forwardedUrl("/index.html"));
+    }
+
+    @Test
+    @DisplayName("A deep link to a role home page is answered with the SPA")
+    void testHomePageDeepLink() throws Exception {
+        mvc.perform(get("/home/end-user"))
+            .andExpect(status().isOk())
+            .andExpect(forwardedUrl("/index.html"));
+    }
+
+    private String registerUser(String prefix, boolean enabled) {
+        String email = prefix + "." + UUID.randomUUID() + "@uvs.example";
         AppUser user = new AppUser(
             UUID.randomUUID().toString(),
             email,

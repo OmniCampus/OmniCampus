@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,8 +34,10 @@ public class TerminalController {
     }
 
     @GetMapping
-    public List<TerminalResponse> list() {
-        return terminalService.list();
+    public List<TerminalResponse> list(Authentication authentication) {
+        boolean staff = authentication.getAuthorities().stream()
+            .anyMatch(a -> "ROLE_OPERATOR".equals(a.getAuthority()) || "ROLE_ADMIN".equals(a.getAuthority()));
+        return terminalService.list(staff);
     }
 
     @PatchMapping("/{id}/deactivate")
