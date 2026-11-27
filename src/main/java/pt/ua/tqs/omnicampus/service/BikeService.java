@@ -44,6 +44,8 @@ public class BikeService {
         if (!terminal.isActive()) {
             throw new BusinessRuleViolationException("terminal is not active");
         }
+        // Every bike docked here takes a dock, whatever its state: a bike in MAINTENANCE still sits in it, and a
+        // bike leaves its dock (terminal cleared) when a ride starts or it is retired (SCRUM-72).
         if (bikeRepository.countByTerminalId(terminal.getId()) >= terminal.getDocks()) {
             throw new BusinessRuleViolationException("terminal is full");
         }
