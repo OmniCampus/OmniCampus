@@ -88,6 +88,11 @@ public class AppUser {
         this.role = role;
     }
 
+    /** BR-02: admins may read anyone's reservations, other users only their own. */
+    public boolean canReadReservationsOf(String userId) {
+        return userId == null || role == Role.ADMIN || id.equals(userId);
+    }
+
     public boolean isEnabled() {
         return enabled;
     }
