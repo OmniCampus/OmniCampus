@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.security.Keys;
 import pt.ua.tqs.omnicampus.domain.Role;
 
@@ -49,17 +50,21 @@ public final class JwtTokenProvider {
 
     public Role getRoleFromToken(String token) {
         String roleStr = parseClaims(token).get("role", String.class);
+        if (roleStr == null) {
+            throw new MalformedJwtException("token has no role claim");
+        }
         return Role.valueOf(roleStr);
     }
 
     public List<GrantedAuthority> getAuthoritiesFromToken(String token) {
         Role role = getRoleFromToken(token);
-        return List.of(new SimpleGrantedAuthority(role.name()));
+        String authority = role.name().startsWith("ROLE_") ? role.name() : "ROLE_" + role.name();
+        return List.of(new SimpleGrantedAuthority(authority));
     }
 
     public boolean validateToken(String token) {
         try {
-            parseClaims(token);
+            getRoleFromToken(token); // also rejects roles that no longer exist, e.g. tokens from before a rename
             return true;
         } catch (JwtException | IllegalArgumentException e) {
             return false;

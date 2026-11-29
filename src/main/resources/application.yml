@@ -29,6 +29,8 @@ logging:
     pt.ua.tqs.omnicampus: INFO
 
 app:
+  registration:
+    allowed-domains: ${REGISTRATION_ALLOWED_DOMAINS:uvs.example,ua.pt}
   jwt:
     secret: "omnicampus-super-secure-secret-key-that-is-at-least-256-bits-long!"
     expiration-ms: 86400000 # 24 hours

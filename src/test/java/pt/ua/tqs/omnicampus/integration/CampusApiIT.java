@@ -48,10 +48,9 @@ class CampusApiIT extends AbstractOmniCampusIT {
     @DisplayName("User registration and login flow generates valid JWT token")
     void testRegisterAndLoginFlow() throws Exception {
         RegisterRequest registerReq = new RegisterRequest(
-            "operator1@ua.pt",
+            "new.user@uvs.example",
             "securepassword123",
-            "Fleet Operator",
-            Role.ROLE_OPERATOR
+            "New User"
         );
 
         mvc.perform(post("/api/auth/register")
@@ -59,11 +58,11 @@ class CampusApiIT extends AbstractOmniCampusIT {
                 .content(mapper.writeValueAsString(registerReq)))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.token").isString())
-            .andExpect(jsonPath("$.email").value("operator1@ua.pt"))
-            .andExpect(jsonPath("$.role").value("ROLE_OPERATOR"));
+            .andExpect(jsonPath("$.email").value("new.user@uvs.example"))
+            .andExpect(jsonPath("$.role").value("END_USER"));
 
         // Login with correct credentials
-        LoginRequest loginReq = new LoginRequest("operator1@ua.pt", "securepassword123");
+        LoginRequest loginReq = new LoginRequest("new.user@uvs.example", "securepassword123");
         String loginResponse = mvc.perform(post("/api/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(loginReq)))
@@ -82,7 +81,7 @@ class CampusApiIT extends AbstractOmniCampusIT {
         // Login with wrong password -> 401 UNAUTHORIZED
         mvc.perform(post("/api/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(mapper.writeValueAsString(new LoginRequest("operator1@ua.pt", "wrongpassword"))))
+                .content(mapper.writeValueAsString(new LoginRequest("new.user@uvs.example", "wrongpassword"))))
             .andExpect(status().isUnauthorized());
 
         // Login with nonexistent email -> 401 UNAUTHORIZED
@@ -106,7 +105,7 @@ class CampusApiIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("RBAC: End user cannot access operator endpoint, but operator can")
     void testRbacEnforcement() throws Exception {
-        String userToken = jwtTokenProvider.generateToken("student@ua.pt", Role.ROLE_USER);
+        String userToken = jwtTokenProvider.generateToken("student@ua.pt", Role.END_USER);
         String operatorToken = jwtTokenProvider.generateToken("ops@ua.pt", Role.ROLE_OPERATOR);
         String adminToken = jwtTokenProvider.generateToken("admin@ua.pt", Role.ROLE_ADMIN);
 

@@ -1,0 +1,50 @@
+export interface Session {
+  token: string
+  email: string
+  role: string
+}
+
+const SESSION_KEY = 'omnicampus.session'
+
+export function getSession(): Session | null {
+  const raw = sessionStorage.getItem(SESSION_KEY)
+  if (!raw) {
+    return null
+  }
+  try {
+    return JSON.parse(raw) as Session
+  } catch {
+    // A corrupt value would otherwise break every API call, registration included.
+    sessionStorage.removeItem(SESSION_KEY)
+    return null
+  }
+}
+
+export function saveSession(session: Session): void {
+  sessionStorage.setItem(SESSION_KEY, JSON.stringify(session))
+}
+
+export function clearSession(): void {
+  sessionStorage.removeItem(SESSION_KEY)
+}
+
+/** END_USER -> /home/end-user */
+export function homePath(role: string): string {
+  return `/home/${role.toLowerCase().replace(/_/g, '-')}`
+}
+
+/** Every API call goes through here: adds the bearer token and turns Problem Details into an Error. */
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+  headers.set('Content-Type', 'application/json')
+  const session = getSession()
+  if (session) {
+    headers.set('Authorization', `Bearer ${session.token}`)
+  }
+  const response = await fetch(path, { ...init, headers })
+  if (!response.ok) {
+    const problem = (await response.json().catch(() => null)) as { detail?: string } | null
+    throw new Error(problem?.detail ?? `request failed (${response.status})`)
+  }
+  return (response.status === 204 ? undefined : await response.json()) as T
+}
