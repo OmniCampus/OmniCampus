@@ -16,6 +16,9 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 import pt.ua.tqs.omnicampus.domain.EmailAlreadyInUseException;
 import pt.ua.tqs.omnicampus.domain.EmailDomainNotAllowedException;
+import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
+import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
+import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
@@ -33,6 +36,21 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(EmailDomainNotAllowedException.class)
     public ResponseEntity<ProblemDetail> handleEmailDomainNotAllowed(EmailDomainNotAllowedException exception) {
         return problem(HttpStatus.BAD_REQUEST, exception.getMessage());
+    }
+
+    @ExceptionHandler(TerminalNameInUseException.class)
+    public ResponseEntity<ProblemDetail> handleTerminalNameInUse(TerminalNameInUseException exception) {
+        return problem(HttpStatus.CONFLICT, exception.getMessage());
+    }
+
+    @ExceptionHandler(TerminalNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleTerminalNotFound(TerminalNotFoundException exception) {
+        return problem(HttpStatus.NOT_FOUND, exception.getMessage());
+    }
+
+    @ExceptionHandler(TerminalNotEmptyException.class)
+    public ResponseEntity<ProblemDetail> handleTerminalNotEmpty(TerminalNotEmptyException exception) {
+        return problem(HttpStatus.CONFLICT, exception.getMessage());
     }
 
     /** Names each invalid field, so the SPA can show it instead of a bare 400. */

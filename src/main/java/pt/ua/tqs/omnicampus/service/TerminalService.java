@@ -5,12 +5,14 @@ import java.util.UUID;
 
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import pt.ua.tqs.omnicampus.domain.Terminal;
+import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
+import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
+import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
@@ -27,7 +29,7 @@ public class TerminalService {
     public TerminalResponse register(TerminalRequest request) {
         String name = request.name().trim();
         if (terminalRepository.existsByNameIgnoreCase(name)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "terminal name already in use");
+            throw new TerminalNameInUseException();
         }
 
         Terminal terminal = new Terminal(UUID.randomUUID().toString(), name, request.docks(),
@@ -40,23 +42,24 @@ public class TerminalService {
                 throw e;
             }
             // Lost a race against a concurrent registration of the same name.
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "terminal name already in use");
+            throw new TerminalNameInUseException();
         }
     }
 
     /** End users only see terminals they can use; staff also see deactivated ones. */
-    public List<TerminalResponse> list(boolean includeInactive) {
-        List<Terminal> terminals = includeInactive ? terminalRepository.findAll() : terminalRepository.findByActiveTrue();
+    public List<TerminalResponse> list(Authentication authentication) {
+        boolean staff = authentication.getAuthorities().stream()
+            .anyMatch(a -> "ROLE_OPERATOR".equals(a.getAuthority()) || "ROLE_ADMIN".equals(a.getAuthority()));
+        List<Terminal> terminals = staff ? terminalRepository.findAll() : terminalRepository.findByActiveTrue();
         return terminals.stream().map(TerminalResponse::of).toList();
     }
 
     @Transactional
     public TerminalResponse deactivate(String id) {
         boolean deactivated = terminalRepository.deactivateIfEmpty(id) == 1;
-        Terminal terminal = terminalRepository.findById(id)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "terminal not found"));
+        Terminal terminal = terminalRepository.findById(id).orElseThrow(TerminalNotFoundException::new);
         if (!deactivated) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "terminal still holds bikes");
+            throw new TerminalNotEmptyException();
         }
         return TerminalResponse.of(terminal);
     }
