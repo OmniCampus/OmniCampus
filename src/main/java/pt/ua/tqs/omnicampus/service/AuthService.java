@@ -10,16 +10,15 @@ import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.annotation.PostConstruct;
 
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.EmailAlreadyInUseException;
 import pt.ua.tqs.omnicampus.domain.EmailDomainNotAllowedException;
+import pt.ua.tqs.omnicampus.domain.InvalidCredentialsException;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.dto.AuthResponse;
 import pt.ua.tqs.omnicampus.dto.LoginRequest;
@@ -103,7 +102,7 @@ public class AuthService {
 
         // Same generic message for every failure: do not leak which one it was.
         if (found.isEmpty() || !passwordMatches || !found.get().isEnabled()) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "invalid credentials");
+            throw new InvalidCredentialsException();
         }
         AppUser user = found.get();
 

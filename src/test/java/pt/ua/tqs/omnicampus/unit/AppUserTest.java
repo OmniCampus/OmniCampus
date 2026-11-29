@@ -42,4 +42,16 @@ class AppUserTest {
         assertThat(user.isEnabled()).isFalse();
         assertThat(user.getCreatedAt()).isEqualTo(now);
     }
+
+    @Test
+    @DisplayName("BR-02: users see their own reservations, admins see any, and no id means the caller's own")
+    void testReservationAccess() {
+        AppUser endUser = new AppUser("u-1", "user@uvs.example", "hash", "Test User", Role.END_USER);
+        AppUser admin = new AppUser("a-1", "admin@uvs.example", "hash", "Admin", Role.ADMIN);
+
+        assertThat(endUser.canReadReservationsOf("u-1")).isTrue();
+        assertThat(endUser.canReadReservationsOf(null)).isTrue();
+        assertThat(endUser.canReadReservationsOf("u-2")).isFalse();
+        assertThat(admin.canReadReservationsOf("u-2")).isTrue();
+    }
 }

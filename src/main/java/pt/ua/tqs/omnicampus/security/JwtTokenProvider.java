@@ -76,11 +76,6 @@ public final class JwtTokenProvider {
         return Role.valueOf(roleStr);
     }
 
-    public List<GrantedAuthority> getAuthoritiesFromToken(String token) {
-        Role role = getRoleFromToken(token);
-        return List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
-    }
-
     public boolean validateToken(String token) {
         try {
             getRoleFromToken(token); // also rejects roles that no longer exist

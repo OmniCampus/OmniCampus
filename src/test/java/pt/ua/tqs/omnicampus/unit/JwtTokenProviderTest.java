@@ -28,9 +28,6 @@ class JwtTokenProviderTest {
         assertThat(tokenProvider.validateToken(token)).isTrue();
         assertThat(tokenProvider.getUsernameFromToken(token)).isEqualTo("user@ua.pt");
         assertThat(tokenProvider.getRoleFromToken(token)).isEqualTo(Role.ADMIN);
-        assertThat(tokenProvider.getAuthoritiesFromToken(token))
-            .extracting("authority")
-            .containsExactly("ROLE_ADMIN");
     }
 
     @Test
@@ -38,9 +35,9 @@ class JwtTokenProviderTest {
     void testEndUserAuthority() {
         String token = tokenProvider.generateToken("user@uvs.example", Role.END_USER);
 
-        assertThat(tokenProvider.getAuthoritiesFromToken(token))
-            .extracting("authority")
-            .containsExactly("ROLE_END_USER");
+        assertThat(tokenProvider.authenticate(token))
+            .hasValueSatisfying(auth -> assertThat(auth.getAuthorities())
+                .extracting("authority").containsExactly("ROLE_END_USER"));
     }
 
     @Test
