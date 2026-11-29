@@ -20,7 +20,7 @@ Status of each practice of the assignment guidelines (section 5). E = expected, 
 | T1 | BDD: Gherkin scenarios automated with Cucumber | E | Partial | Cucumber runs in the build (smoke scenario); story scenarios automated from I2 |
 | T2 | Unit tests for business logic | E | Partial | JUnit unit tests in the skeleton; required by the definition of done (4.1) |
 | T3 | Integration tests, run separately | E | Partial | Failsafe `*IT` tests with Testcontainers, separate from Surefire unit tests |
-| T4 | End-to-end tests of the web UI | E | Planned | Playwright |
+| T4 | End-to-end tests of the web UI | E | Done | Playwright for Java in `e2e/LoginJourneyIT`, run by Failsafe in `mvn verify`; a separate workflow is planned for I4 |
 | T5 | SLOs checked by a k6 load test | E | Planned | SLOs in the Product Specification report, section 4.2 |
 | T6 | Test-driven development | V | Not adopted yet | |
 | T7 | Pairwise testing | V | Not adopted yet | Candidate: reservation rules (bike type × user group × battery × telemetry age) |
@@ -180,7 +180,7 @@ A user story is done when all of the following hold:
 7. **Traced.** The tests are linked to the story in Xray, and the story's Jira key appears in the branch, the commits and the PR.
 8. **Delivered and accepted.** The change is merged to `main`, deployed, and accepted by the Product Owner.
 
-End-to-end tests (Playwright) are required for the stories of the core user flows (finding a bike, reserving, riding, subscribing to a plan, paying a fine); they run in a separate workflow, not on every build. Load tests (k6) are required for the stories behind an SLO.
+End-to-end tests (Playwright) are required for the stories of the core user flows (finding a bike, reserving, riding, subscribing to a plan, paying a fine); the login journey currently runs in `mvn verify`, and a separate workflow is planned for I4. Load tests (k6) are required for the stories behind an SLO.
 
 ### 4.2 CI/CD pipeline and tools
 
