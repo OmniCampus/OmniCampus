@@ -1,7 +1,6 @@
 package pt.ua.tqs.omnicampus.e2e;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -69,7 +68,9 @@ class LoginJourneyIT {
 
     @BeforeAll
     static void launchBrowser() {
-        assumeTrue(new ClassPathResource("static/index.html").exists(), "SPA not built: run npm run build in frontend/");
+        if (!new ClassPathResource("static/index.html").exists()) {
+            throw new IllegalStateException("SPA not built: run npm run build in frontend/");
+        }
         playwright = Playwright.create();
         BrowserType.LaunchOptions options = new BrowserType.LaunchOptions();
         // Machines where Playwright's bundled Chromium cannot run (NixOS) point at a system Chromium.
