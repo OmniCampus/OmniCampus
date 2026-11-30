@@ -17,6 +17,15 @@ public class UserService {
         this.userRepository = userRepository;
     }
 
+    /**
+     * Whether the account with this email exists and was disabled by an admin: its tokens are no longer accepted.
+     * Tokens are issued only to existing accounts, so an unknown email is not treated as disabled.
+     */
+    @Transactional(readOnly = true)
+    public boolean isDisabled(String email) {
+        return userRepository.findByEmail(email).map(user -> !user.isEnabled()).orElse(false);
+    }
+
     /** Whether the user with this id is a technician (BR-31); an unknown user is a 404. */
     @Transactional(readOnly = true)
     public boolean isTechnician(String userId) {

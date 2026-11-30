@@ -9,7 +9,6 @@ import java.util.stream.Collectors;
 
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +18,7 @@ import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.GeoDistance;
 import pt.ua.tqs.omnicampus.domain.NearbyTerminal;
+import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.domain.TerminalFullException;
 import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
@@ -73,12 +73,12 @@ public class TerminalService {
 
     /**
      * Lists the terminals with their free docks and the bikes available for short use (BR-04), of one type or
-     * all. End users only see terminals they can use; staff also see deactivated ones.
+     * all. End users only see terminals they can use; staff, technicians and client managers included, also see
+     * deactivated ones.
      */
     @Transactional(readOnly = true)
-    public List<TerminalResponse> list(Authentication authentication, BikeType type) {
-        boolean staff = authentication.getAuthorities().stream()
-            .anyMatch(a -> "ROLE_OPERATOR".equals(a.getAuthority()) || "ROLE_ADMIN".equals(a.getAuthority()));
+    public List<TerminalResponse> list(Role viewer, BikeType type) {
+        boolean staff = viewer.isStaff();
         // Telemetry older than the maximum age no longer says where the bike is or that it works, and a bike below
         // the battery threshold is left to charge (BR-04).
         AvailabilityCriteria criteria = availability.at(clock.instant());
