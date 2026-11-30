@@ -30,6 +30,7 @@ public class Bike {
     public static final String NOT_AVAILABLE = "bike is no longer available";
 
     public static final String RETIRED = "bike is retired";
+    public static final String OPEN_TICKET = "bike has an open ticket";
 
     /** The answer when a bike that is otherwise free reports less battery than the threshold (BR-04, SCRUM-50). */
     public static final String BATTERY_TOO_LOW = "battery too low";
@@ -162,6 +163,42 @@ public class Bike {
         }
         state = openTickets > 0 ? BikeState.MAINTENANCE : BikeState.AVAILABLE;
         terminal = at;
+    }
+
+    /**
+     * The operator puts a bike in MAINTENANCE back into service (SCRUM-72): only with no open ticket (BR-26).
+     */
+    public void activate() {
+        requireState(BikeState.AVAILABLE, BikeState.MAINTENANCE);
+        if (openTickets > 0) {
+            throw new BusinessRuleViolationException(OPEN_TICKET);
+        }
+        state = BikeState.AVAILABLE;
+    }
+
+    /** The operator takes an AVAILABLE bike out of service, into MAINTENANCE (SCRUM-72). */
+    public void deactivate() {
+        requireState(BikeState.MAINTENANCE, BikeState.AVAILABLE);
+        state = BikeState.MAINTENANCE;
+    }
+
+    /**
+     * The operator retires a bike for good (SCRUM-72, BR-26): only when it is AVAILABLE or in MAINTENANCE, so never
+     * while in use or reserved. It leaves its dock and never returns to service.
+     */
+    public void retire() {
+        requireState(BikeState.RETIRED, BikeState.AVAILABLE, BikeState.MAINTENANCE);
+        state = BikeState.RETIRED;
+        terminal = null;
+    }
+
+    private void requireState(BikeState target, BikeState... allowed) {
+        for (BikeState each : allowed) {
+            if (state == each) {
+                return;
+            }
+        }
+        throw new BusinessRuleViolationException("cannot move a bike from " + state + " to " + target);
     }
 
     /**

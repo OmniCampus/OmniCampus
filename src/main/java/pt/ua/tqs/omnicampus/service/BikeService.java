@@ -3,6 +3,7 @@ package pt.ua.tqs.omnicampus.service;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -87,8 +88,31 @@ public class BikeService {
      */
     @Transactional
     public BikeResponse ticketOpened(String id) {
+        return change(id, Bike::ticketOpened);
+    }
+
+    /** Puts a bike in MAINTENANCE with no open ticket back into service (SCRUM-72, BR-26). */
+    @Transactional
+    public BikeResponse activate(String id) {
+        return change(id, Bike::activate);
+    }
+
+    /** Takes an AVAILABLE bike out of service (SCRUM-72). */
+    @Transactional
+    public BikeResponse deactivate(String id) {
+        return change(id, Bike::deactivate);
+    }
+
+    /** Retires an AVAILABLE bike or one in MAINTENANCE for good; its dock is freed (SCRUM-72, BR-26). */
+    @Transactional
+    public BikeResponse retire(String id) {
+        return change(id, Bike::retire);
+    }
+
+    /** Applies a lifecycle change; a concurrent change of the same bike is refused to be retried. */
+    private BikeResponse change(String id, Consumer<Bike> transition) {
         Bike bike = bikeRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("bike not found"));
-        bike.ticketOpened();
+        transition.accept(bike);
         try {
             return BikeResponse.of(bikeRepository.saveAndFlush(bike));
         } catch (OptimisticLockingFailureException e) {

@@ -3,6 +3,7 @@ package pt.ua.tqs.omnicampus.controller;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -27,6 +28,22 @@ public class BikeController {
     @PostMapping
     public ResponseEntity<BikeResponse> register(@Valid @RequestBody BikeRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(bikeService.register(request));
+    }
+
+    /** Lifecycle commands of the operator (SCRUM-72, BR-26). */
+    @PatchMapping("/{id}/activate")
+    public BikeResponse activate(@PathVariable String id) {
+        return bikeService.activate(id);
+    }
+
+    @PatchMapping("/{id}/deactivate")
+    public BikeResponse deactivate(@PathVariable String id) {
+        return bikeService.deactivate(id);
+    }
+
+    @PatchMapping("/{id}/retire")
+    public BikeResponse retire(@PathVariable String id) {
+        return bikeService.retire(id);
     }
 
     @GetMapping("/{id}")
