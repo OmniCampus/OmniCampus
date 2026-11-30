@@ -47,6 +47,7 @@ public class FleetFixture {
     private final Map<String, Instant> lastReadings = new HashMap<>();
     private int created;
     private String bikeId;
+    private String rideId;
     private String me;
 
     public FleetFixture(ApiSession api, JwtTokenProvider tokens, JdbcTemplate jdbc, TelemetryPort telemetry,
@@ -131,6 +132,25 @@ public class FleetFixture {
         api.token(operatorToken());
         api.send("GET", "/api/bikes/" + id, null);
         assertThat(api.status()).isEqualTo(200);
+        return api.json();
+    }
+
+    // ---- rides
+
+    /** Starts a ride of the scenario's user on the current bike; returns the ride id. */
+    public String startMyRide() {
+        api.token(myToken());
+        api.send("POST", "/api/rides", Map.of("bikeId", bikeId));
+        assertThat(api.status()).as("ride started").isEqualTo(201);
+        rideId = api.json().get("id").asString();
+        return rideId;
+    }
+
+    /** Ends the scenario user's ride at the terminal. */
+    public JsonNode endMyRide(String terminal) {
+        api.token(myToken());
+        api.send("PATCH", "/api/rides/" + rideId, Map.of("terminalId", terminal(terminal)));
+        assertThat(api.status()).as("ride ended").isEqualTo(200);
         return api.json();
     }
 
