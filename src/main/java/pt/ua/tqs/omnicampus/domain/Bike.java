@@ -146,6 +146,18 @@ public class Bike {
         leaveDock();
     }
 
+    /**
+     * Docks the bike at the end of a ride (SCRUM-47): it is AVAILABLE again at that terminal. The terminal was
+     * checked for a free dock before (BR-05).
+     */
+    public void dock(Terminal at) {
+        if (state != BikeState.IN_USE) {
+            throw new IllegalStateException("only a bike in use is docked at the end of a ride");
+        }
+        state = BikeState.AVAILABLE;
+        terminal = at;
+    }
+
     private void leaveDock() {
         state = BikeState.IN_USE;
         terminal = null;

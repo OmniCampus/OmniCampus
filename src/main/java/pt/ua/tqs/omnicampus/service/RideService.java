@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -19,8 +20,11 @@ import pt.ua.tqs.omnicampus.domain.Reservation;
 import pt.ua.tqs.omnicampus.domain.ReservationStatus;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.Ride;
+import pt.ua.tqs.omnicampus.domain.RideAccessDeniedException;
+import pt.ua.tqs.omnicampus.domain.RideEnded;
 import pt.ua.tqs.omnicampus.domain.RideStatus;
 import pt.ua.tqs.omnicampus.domain.Terminal;
+import pt.ua.tqs.omnicampus.dto.EndRideRequest;
 import pt.ua.tqs.omnicampus.dto.RideRequest;
 import pt.ua.tqs.omnicampus.dto.RideResponse;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
@@ -41,17 +45,22 @@ public class RideService {
     private final AppUserRepository userRepository;
     private final ReservationRules rules;
     private final AvailabilityRules availability;
+    private final TerminalService terminalService;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     public RideService(RideRepository rideRepository, ReservationRepository reservationRepository,
                        BikeRepository bikeRepository, AppUserRepository userRepository, ReservationRules rules,
-                       AvailabilityRules availability, Clock clock) {
+                       AvailabilityRules availability, TerminalService terminalService,
+                       ApplicationEventPublisher events, Clock clock) {
         this.rideRepository = rideRepository;
         this.reservationRepository = reservationRepository;
         this.bikeRepository = bikeRepository;
         this.userRepository = userRepository;
         this.rules = rules;
         this.availability = availability;
+        this.terminalService = terminalService;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -113,6 +122,38 @@ public class RideService {
             }
             throw e;
         }
+    }
+
+    /**
+     * Ends the caller's ride by docking its bike at a terminal with a free dock (SCRUM-47, BR-05). The bike is
+     * AVAILABLE there again, and the ride's overtime is published with {@link RideEnded}, for the overtime fine of
+     * the payments module (BR-19), in the same transaction.
+     */
+    @Transactional
+    public RideResponse end(String email, String rideId, EndRideRequest request) {
+        AppUser user = userRepository.findByEmail(email)
+            .orElseThrow(() -> new ResourceNotFoundException("user not found"));
+        Ride ride = rideRepository.findById(rideId).orElseThrow(() -> new ResourceNotFoundException("ride not found"));
+        if (!ride.getUserId().equals(user.getId())) {
+            throw new RideAccessDeniedException();
+        }
+        if (ride.getStatus() != RideStatus.IN_PROGRESS) {
+            throw new BusinessRuleViolationException(Ride.ALREADY_ENDED);
+        }
+        Terminal terminal = terminalService.dockingTerminal(request.terminalId());
+        Instant now = clock.instant();
+        Bike bike = ride.getBike();
+        bike.dock(terminal);
+        ride.end(terminal, now);
+        try {
+            bikeRepository.saveAndFlush(bike);
+        } catch (OptimisticLockingFailureException e) {
+            // The same ride was ended by a concurrent request.
+            throw new BusinessRuleViolationException(Ride.ALREADY_ENDED);
+        }
+        rideRepository.saveAndFlush(ride);
+        events.publishEvent(new RideEnded(ride.getId(), ride.getUserId(), ride.getOvertimeMinutes(), now));
+        return RideResponse.of(ride);
     }
 
     /** The caller's rides, the latest first. */

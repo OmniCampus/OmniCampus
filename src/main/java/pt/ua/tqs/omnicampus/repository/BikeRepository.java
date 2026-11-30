@@ -37,6 +37,11 @@ public interface BikeRepository extends JpaRepository<Bike, String> {
         @Param("state") BikeState offeredState, @Param("usage") BikeUsage offeredUsage,
         @Param("telemetrySince") Instant telemetrySince, @Param("batteryThreshold") int batteryThreshold);
 
+    /** The bikes docked at each terminal that holds any, whatever their state: each one takes a dock (BR-05). */
+    @Query("select new pt.ua.tqs.omnicampus.repository.TerminalOccupancy(b.terminal.id, count(b)) "
+        + "from Bike b where b.terminal is not null group by b.terminal.id")
+    List<TerminalOccupancy> countDockedByTerminal();
+
     /**
      * The bike with this frame number, compared as stored (upper case, BR-27), with what a telemetry reading needs:
      * where it is docked, its battery and when the battery last rose (BR-10).

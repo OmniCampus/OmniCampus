@@ -17,9 +17,11 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.EmailAlreadyInUseException;
 import pt.ua.tqs.omnicampus.domain.EmailDomainNotAllowedException;
-import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.InvalidCredentialsException;
 import pt.ua.tqs.omnicampus.domain.ReservationAccessDeniedException;
+import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
+import pt.ua.tqs.omnicampus.domain.RideAccessDeniedException;
+import pt.ua.tqs.omnicampus.domain.TerminalFullException;
 import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
@@ -45,6 +47,19 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(BusinessRuleViolationException.class)
     public ResponseEntity<ProblemDetail> handleBusinessRule(BusinessRuleViolationException exception) {
         return problem(HttpStatus.CONFLICT, exception.getMessage());
+    }
+
+    /** A full terminal also names the nearest terminals with a free dock (SCRUM-47). */
+    @ExceptionHandler(TerminalFullException.class)
+    public ResponseEntity<ProblemDetail> handleTerminalFull(TerminalFullException exception) {
+        ResponseEntity<ProblemDetail> response = problem(HttpStatus.CONFLICT, exception.getMessage());
+        response.getBody().setProperty("nearestTerminals", exception.getNearest());
+        return response;
+    }
+
+    @ExceptionHandler(RideAccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleRideAccessDenied(RideAccessDeniedException exception) {
+        return problem(HttpStatus.FORBIDDEN, exception.getMessage());
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)

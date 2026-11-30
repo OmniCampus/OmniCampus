@@ -1,6 +1,7 @@
 package pt.ua.tqs.omnicampus.service;
 
 import java.time.Clock;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -15,7 +16,11 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.omnicampus.domain.AvailabilityCriteria;
 import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.BikeType;
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.GeoDistance;
+import pt.ua.tqs.omnicampus.domain.NearbyTerminal;
 import pt.ua.tqs.omnicampus.domain.Terminal;
+import pt.ua.tqs.omnicampus.domain.TerminalFullException;
 import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
@@ -23,10 +28,15 @@ import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.TerminalBikeCount;
+import pt.ua.tqs.omnicampus.repository.TerminalOccupancy;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 
 @Service
 public class TerminalService {
+
+    public static final String TERMINAL_NOT_ACTIVE = "terminal is not active";
+    /** How many nearby terminals are offered when a terminal is full. */
+    static final int NEAREST = 3;
 
     private final TerminalRepository terminalRepository;
     private final BikeRepository bikeRepository;
@@ -85,6 +95,38 @@ public class TerminalService {
                     .collect(Collectors.toMap(TerminalBikeCount::type, TerminalBikeCount::available));
                 return TerminalResponse.of(t, docked, available, type);
             })
+            .toList();
+    }
+
+    /**
+     * The terminal where a bike is about to be docked, locked until the transaction ends, as in bike registration: it
+     * must be active and have a free dock (BR-05). A full terminal is refused with the nearest ones that have a free
+     * dock.
+     */
+    @Transactional
+    public Terminal dockingTerminal(String id) {
+        Terminal terminal = terminalRepository.findByIdForUpdate(id).orElseThrow(TerminalNotFoundException::new);
+        if (!terminal.isActive()) {
+            throw new BusinessRuleViolationException(TERMINAL_NOT_ACTIVE);
+        }
+        if (bikeRepository.countByTerminalId(id) >= terminal.getDocks()) {
+            throw new TerminalFullException(nearestWithFreeDocks(terminal));
+        }
+        return terminal;
+    }
+
+    /** The active terminals with a free dock nearest to {@code from}, the nearest first. */
+    @Transactional(readOnly = true)
+    public List<NearbyTerminal> nearestWithFreeDocks(Terminal from) {
+        Map<String, Long> docked = bikeRepository.countDockedByTerminal().stream()
+            .collect(Collectors.toMap(TerminalOccupancy::terminalId, TerminalOccupancy::docked));
+        return terminalRepository.findByActiveTrue().stream()
+            .filter(t -> !t.getId().equals(from.getId()))
+            .map(t -> new NearbyTerminal(t.getId(), t.getName(), (int) (t.getDocks() - docked.getOrDefault(t.getId(), 0L)),
+                Math.round(GeoDistance.meters(from.getLatitude(), from.getLongitude(), t.getLatitude(), t.getLongitude()))))
+            .filter(t -> t.freeDocks() > 0)
+            .sorted(Comparator.comparingLong(NearbyTerminal::distanceMeters).thenComparing(NearbyTerminal::name))
+            .limit(NEAREST)
             .toList();
     }
 

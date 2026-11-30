@@ -1,5 +1,6 @@
 package pt.ua.tqs.omnicampus.domain;
 
+import java.time.Duration;
 import java.time.Instant;
 
 import jakarta.persistence.Column;
@@ -16,6 +17,9 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "rides")
 public class Ride {
+
+    public static final String ALREADY_ENDED = "ride already ended";
+    private static final long SECONDS_PER_MINUTE = 60;
 
     @Id
     private String id;
@@ -45,6 +49,17 @@ public class Ride {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private RideStatus status;
+
+    @Column(name = "ended_at")
+    private Instant endedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "to_terminal_id")
+    private Terminal toTerminal;
+
+    // Started minutes after dueAt, 0 for a ride ended in time (BR-19).
+    @Column(name = "overtime_minutes")
+    private Integer overtimeMinutes;
 
     protected Ride() {
     }
@@ -79,6 +94,26 @@ public class Ride {
         return new Ride(id, userId, bike, reservationId, fromTerminal, now, dueAt);
     }
 
+    /**
+     * Ends the ride at the terminal where its bike was docked (SCRUM-47). Overtime counts every started minute after
+     * {@code dueAt}, so a bike returned 10 seconds late has 1 minute of overtime.
+     */
+    public void end(Terminal at, Instant now) {
+        if (status != RideStatus.IN_PROGRESS) {
+            throw new BusinessRuleViolationException(ALREADY_ENDED);
+        }
+        long lateSeconds = Math.max(0, Duration.between(dueAt, now).getSeconds());
+        this.overtimeMinutes = (int) ((lateSeconds + SECONDS_PER_MINUTE - 1) / SECONDS_PER_MINUTE);
+        this.endedAt = now;
+        this.toTerminal = at;
+        this.status = RideStatus.ENDED;
+    }
+
+    /** Whole minutes from start to end, or null while the ride is in progress. */
+    public Long getDurationMinutes() {
+        return endedAt == null ? null : Duration.between(startedAt, endedAt).toMinutes();
+    }
+
     public String getId() {
         return id;
     }
@@ -109,5 +144,17 @@ public class Ride {
 
     public RideStatus getStatus() {
         return status;
+    }
+
+    public Instant getEndedAt() {
+        return endedAt;
+    }
+
+    public Terminal getToTerminal() {
+        return toTerminal;
+    }
+
+    public Integer getOvertimeMinutes() {
+        return overtimeMinutes;
     }
 }
