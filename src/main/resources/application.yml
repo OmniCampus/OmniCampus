@@ -41,9 +41,11 @@ app:
       url: ${MQTT_URL:tcp://localhost:1883}
       topic: fleet/+/telemetry
       client-id: omnicampus-platform
-  # BR-04: a bike is offered only if its last telemetry is younger than this.
+  # BR-04: a bike is offered only if its last telemetry is younger than this and its battery is at least the
+  # threshold (percentage, SCRUM-50).
   availability:
     telemetry-max-age: ${AVAILABILITY_TELEMETRY_MAX_AGE:5m}
+    battery-threshold: ${AVAILABILITY_BATTERY_THRESHOLD:20}
   # BR-06: the longest short reservation.
   reservations:
     max-duration: ${RESERVATION_MAX_DURATION:120m}

@@ -1,20 +1,18 @@
 package pt.ua.tqs.omnicampus.service;
 
 import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import pt.ua.tqs.omnicampus.domain.AvailabilityCriteria;
 import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.Terminal;
@@ -33,14 +31,14 @@ public class TerminalService {
     private final TerminalRepository terminalRepository;
     private final BikeRepository bikeRepository;
     private final Clock clock;
-    private final Duration telemetryMaxAge;
+    private final AvailabilityRules availability;
 
     public TerminalService(TerminalRepository terminalRepository, BikeRepository bikeRepository, Clock clock,
-                           @Value("${app.availability.telemetry-max-age:5m}") Duration telemetryMaxAge) {
+                           AvailabilityRules availability) {
         this.terminalRepository = terminalRepository;
         this.bikeRepository = bikeRepository;
         this.clock = clock;
-        this.telemetryMaxAge = telemetryMaxAge;
+        this.availability = availability;
     }
 
     public TerminalResponse register(TerminalRequest request) {
@@ -71,10 +69,12 @@ public class TerminalService {
     public List<TerminalResponse> list(Authentication authentication, BikeType type) {
         boolean staff = authentication.getAuthorities().stream()
             .anyMatch(a -> "ROLE_OPERATOR".equals(a.getAuthority()) || "ROLE_ADMIN".equals(a.getAuthority()));
-        // Telemetry older than the maximum age no longer says where the bike is or that it works (BR-04).
-        Instant telemetrySince = clock.instant().minus(telemetryMaxAge);
+        // Telemetry older than the maximum age no longer says where the bike is or that it works, and a bike below
+        // the battery threshold is left to charge (BR-04).
+        AvailabilityCriteria criteria = availability.at(clock.instant());
         Map<String, List<TerminalBikeCount>> counts = bikeRepository
-            .countDockedByTerminalAndType(Bike.OFFERED_STATE, Bike.OFFERED_USAGE, telemetrySince).stream()
+            .countDockedByTerminalAndType(Bike.OFFERED_STATE, Bike.OFFERED_USAGE, criteria.telemetrySince(),
+                criteria.batteryThreshold()).stream()
             .collect(Collectors.groupingBy(TerminalBikeCount::terminalId));
         List<Terminal> terminals = staff ? terminalRepository.findAll() : terminalRepository.findByActiveTrue();
         return terminals.stream()

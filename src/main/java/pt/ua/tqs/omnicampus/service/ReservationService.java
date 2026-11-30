@@ -1,12 +1,10 @@
 package pt.ua.tqs.omnicampus.service;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -39,18 +37,18 @@ public class ReservationService {
     private final BikeRepository bikeRepository;
     private final AppUserRepository userRepository;
     private final ReservationRules rules;
+    private final AvailabilityRules availability;
     private final Clock clock;
-    private final Duration telemetryMaxAge;
 
     public ReservationService(ReservationRepository reservationRepository, BikeRepository bikeRepository,
-                              AppUserRepository userRepository, ReservationRules rules, Clock clock,
-                              @Value("${app.availability.telemetry-max-age:5m}") Duration telemetryMaxAge) {
+                              AppUserRepository userRepository, ReservationRules rules, AvailabilityRules availability,
+                              Clock clock) {
         this.reservationRepository = reservationRepository;
         this.bikeRepository = bikeRepository;
         this.userRepository = userRepository;
         this.rules = rules;
+        this.availability = availability;
         this.clock = clock;
-        this.telemetryMaxAge = telemetryMaxAge;
     }
 
     /**
@@ -68,7 +66,7 @@ public class ReservationService {
         }
         Bike bike = bikeRepository.findById(request.bikeId())
             .orElseThrow(() -> new ResourceNotFoundException("bike not found"));
-        bike.reserve(now.minus(telemetryMaxAge));
+        bike.reserve(availability.at(now));
         Reservation reservation = Reservation.confirm(UUID.randomUUID().toString(), user.getId(), bike, period, now);
         try {
             bikeRepository.saveAndFlush(bike);
