@@ -29,6 +29,8 @@ public class Bike {
     /** The answer to any request for a bike that cannot be taken, also when another user just took it (BR-08). */
     public static final String NOT_AVAILABLE = "bike is no longer available";
 
+    public static final String RETIRED = "bike is retired";
+
     /** The answer when a bike that is otherwise free reports less battery than the threshold (BR-04, SCRUM-50). */
     public static final String BATTERY_TOO_LOW = "battery too low";
 
@@ -75,6 +77,10 @@ public class Bike {
 
     @Column(name = "last_telemetry_at")
     private Instant lastTelemetryAt;
+
+    // Tickets of this bike still open (SCRUM-76): while any is, the bike stays out of service (BR-26).
+    @Column(name = "open_tickets", nullable = false)
+    private int openTickets;
 
     // When the battery last rose while docked (SCRUM-49, BR-10); written with the telemetry.
     @Column(name = "battery_rose_at")
@@ -147,15 +153,29 @@ public class Bike {
     }
 
     /**
-     * Docks the bike at the end of a ride (SCRUM-47): it is AVAILABLE again at that terminal. The terminal was
-     * checked for a free dock before (BR-05).
+     * Docks the bike at the end of a ride (SCRUM-47): it is AVAILABLE again at that terminal, or in MAINTENANCE if a
+     * ticket was opened during the ride (SCRUM-76). The terminal was checked for a free dock before (BR-05).
      */
     public void dock(Terminal at) {
         if (state != BikeState.IN_USE) {
             throw new IllegalStateException("only a bike in use is docked at the end of a ride");
         }
-        state = BikeState.AVAILABLE;
+        state = openTickets > 0 ? BikeState.MAINTENANCE : BikeState.AVAILABLE;
         terminal = at;
+    }
+
+    /**
+     * A maintenance ticket was opened for the bike (SCRUM-76, BR-26): an AVAILABLE bike leaves service at once; a
+     * bike in use or reserved leaves it when its ride ends; a retired bike gets no ticket.
+     */
+    public void ticketOpened() {
+        if (state == BikeState.RETIRED) {
+            throw new BusinessRuleViolationException(RETIRED);
+        }
+        openTickets++;
+        if (state == BikeState.AVAILABLE) {
+            state = BikeState.MAINTENANCE;
+        }
     }
 
     private void leaveDock() {
@@ -219,6 +239,10 @@ public class Bike {
 
     public Instant getLastTelemetryAt() {
         return lastTelemetryAt;
+    }
+
+    public int getOpenTickets() {
+        return openTickets;
     }
 
     public Instant getBatteryRoseAt() {

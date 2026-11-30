@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +24,7 @@ import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 public class BikeService {
 
     static final String DUPLICATE_FRAME = "frame number already in use";
+    public static final String CHANGED = "bike was changed by another request, try again";
     private static final String FRAME_INDEX = "uq_bikes_frame_number";
 
     private final BikeRepository bikeRepository;
@@ -77,6 +79,21 @@ public class BikeService {
         return bikeRepository.findNotCharging(clock.instant().minus(charging.notChargingAfter())).stream()
             .map(NotChargingDockResponse::of)
             .toList();
+    }
+
+    /**
+     * Records a maintenance ticket opened for the bike (SCRUM-76): the bike leaves service now, or when its ride ends.
+     * A concurrent change of the bike, such as its ride ending, is refused to be retried.
+     */
+    @Transactional
+    public BikeResponse ticketOpened(String id) {
+        Bike bike = bikeRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("bike not found"));
+        bike.ticketOpened();
+        try {
+            return BikeResponse.of(bikeRepository.saveAndFlush(bike));
+        } catch (OptimisticLockingFailureException e) {
+            throw new BusinessRuleViolationException(CHANGED);
+        }
     }
 
     @Transactional(readOnly = true)

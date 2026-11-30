@@ -57,6 +57,11 @@ app:
     overtime-per-block: ${FINES_OVERTIME_PER_BLOCK:0.50}
     overtime-block: ${FINES_OVERTIME_BLOCK:15m}
     overtime-cap: ${FINES_OVERTIME_CAP:10.00}
+  # BR-29: the time to repair a maintenance ticket, by severity.
+  maintenance:
+    sla:
+      high: ${MAINTENANCE_SLA_HIGH:8h}
+      normal: ${MAINTENANCE_SLA_NORMAL:48h}
   jwt:
     secret: "omnicampus-super-secure-secret-key-that-is-at-least-256-bits-long!"
     expiration-ms: 86400000 # 24 hours
