@@ -57,6 +57,8 @@ public class TerminalSteps {
 
     @When("I deactivate it")
     public void iDeactivateIt() {
+        api.expectRejection("terminal still holds bikes");
+        api.afterRejection(() -> assertThat(listed().get("active").asBoolean()).isTrue());
         api.send("PATCH", "/api/terminals/" + terminalId + "/deactivate", null);
     }
 
@@ -70,13 +72,6 @@ public class TerminalSteps {
     public void theRegistrationIsRejectedWithAValidationError() {
         assertThat(api.status()).isEqualTo(400);
         assertThat(api.contentType()).startsWith("application/problem+json");
-    }
-
-    @Then("the operation is rejected")
-    public void theOperationIsRejected() {
-        assertThat(api.status()).isEqualTo(409);
-        assertThat(api.json().get("detail").asString()).isEqualTo("terminal still holds bikes");
-        assertThat(listed().get("active").asBoolean()).isTrue();
     }
 
     private void register(String name, int docks) {

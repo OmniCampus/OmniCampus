@@ -7,7 +7,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -16,7 +15,6 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -30,10 +28,8 @@ import io.cucumber.java.ParameterType;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
-import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.integration.MutableClock;
-import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 import pt.ua.tqs.omnicampus.service.ReservationRules;
 import tools.jackson.databind.JsonNode;
@@ -55,23 +51,18 @@ public class ReservationSteps {
     private final JdbcTemplate jdbc;
     private final MutableClock clock;
     private final ReservationRules rules;
-    private final AppUserRepository users;
+    private final FleetFixture fleet;
 
-    // Terminal names, frame numbers and emails are unique and the database is shared by the run.
-    private final String suffix = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-    private int created;
-    private String me;
-    private String bikeId;
     private final List<HttpResponse<String>> concurrent = new ArrayList<>();
 
     public ReservationSteps(ApiSession api, JwtTokenProvider tokens, JdbcTemplate jdbc, MutableClock clock,
-                            ReservationRules rules, AppUserRepository users) {
+                            ReservationRules rules, FleetFixture fleet) {
         this.api = api;
         this.tokens = tokens;
         this.jdbc = jdbc;
         this.clock = clock;
         this.rules = rules;
-        this.users = users;
+        this.fleet = fleet;
     }
 
     @ParameterType("\\d{2}:\\d{2}")
@@ -93,12 +84,12 @@ public class ReservationSteps {
 
     @Given("an available e-bike at the terminal {string}")
     public void anAvailableEBikeAtTheTerminal(String terminal) {
-        bikeId = availableBike(terminal);
+        fleet.availableBike(terminal);
     }
 
     @Given("a single available e-bike at the terminal {string}")
     public void aSingleAvailableEBikeAtTheTerminal(String terminal) {
-        bikeId = availableBike(terminal);
+        fleet.availableBike(terminal);
     }
 
     @Given("the maximum short reservation is {int} minutes")
@@ -108,7 +99,7 @@ public class ReservationSteps {
 
     @When("I reserve it from {hourMinute} to {hourMinute} today")
     public void iReserveItFromToToday(LocalTime start, LocalTime end) {
-        reserve(myToken(), bikeId, today(start), today(end));
+        reserve(fleet.myToken(), fleet.bike(), today(start), today(end));
     }
 
     @Then("the reservation is confirmed")
@@ -116,24 +107,21 @@ public class ReservationSteps {
         assertThat(api.status()).isEqualTo(201);
         JsonNode reservation = api.json();
         assertThat(reservation.get("status").asString()).isEqualTo("CONFIRMED");
-        assertThat(reservation.get("bikeId").asString()).isEqualTo(bikeId);
+        assertThat(reservation.get("bikeId").asString()).isEqualTo(fleet.bike());
         assertThat(reservation.get("id").asString()).isNotBlank();
     }
 
+    /** The state of the bike the scenario is about; also used by the ride and plan scenarios. */
     @Then("the bike state is {string}")
     public void theBikeStateIs(String state) {
-        api.token(operatorToken());
-        api.send("GET", "/api/bikes/" + bikeId, null);
-        assertThat(api.status()).isEqualTo(200);
-        assertThat(api.json().get("state").asString()).isEqualTo(state);
+        assertThat(fleet.bikeAsOperator(fleet.bike()).get("state").asString()).isEqualTo(state);
     }
 
     // ---- Period longer than the maximum
 
     @When("I reserve a bike from {hourMinute} to {hourMinute}")
     public void iReserveABikeFromTo(LocalTime start, LocalTime end) {
-        bikeId = availableBike("Library");
-        reserve(myToken(), bikeId, today(start), today(end));
+        reserve(fleet.myToken(), fleet.availableBike("Library"), today(start), today(end));
     }
 
     @Then("the reservation is rejected with the message {string}")
@@ -146,9 +134,9 @@ public class ReservationSteps {
 
     @When("two users reserve it concurrently")
     public void twoUsersReserveItConcurrently() throws Exception {
-        List<String> riders = List.of(newEndUser(), newEndUser());
+        List<String> riders = List.of(fleet.newEndUser(), fleet.newEndUser());
         CountDownLatch start = new CountDownLatch(1);
-        String body = body(bikeId, today(LocalTime.of(14, 0)), today(LocalTime.of(15, 0)));
+        String body = body(fleet.bike(), today(LocalTime.of(14, 0)), today(LocalTime.of(15, 0)));
         // The scenario-scoped session cannot be used from the request threads.
         String baseUrl = api.baseUrl();
         try (ExecutorService pool = Executors.newFixedThreadPool(riders.size())) {
@@ -169,7 +157,7 @@ public class ReservationSteps {
     public void exactlyOneReservationIsConfirmed() {
         assertThat(concurrent).filteredOn(r -> r.statusCode() == 201).hasSize(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM reservations WHERE bike_id = ? AND status = 'CONFIRMED'",
-            Long.class, bikeId)).isEqualTo(1);
+            Long.class, fleet.bike())).isEqualTo(1);
     }
 
     @Then("the other user is told the bike is no longer available")
@@ -184,14 +172,14 @@ public class ReservationSteps {
 
     @Given("I already have an active reservation or ride")
     public void iAlreadyHaveAnActiveReservationOrRide() {
-        reserve(myToken(), availableBike("Library"), today(LocalTime.of(14, 0)), today(LocalTime.of(15, 0)));
+        reserve(fleet.myToken(), fleet.availableBike("Library"), today(LocalTime.of(14, 0)), today(LocalTime.of(15, 0)));
         assertThat(api.status()).isEqualTo(201);
     }
 
     @When("I reserve another bike")
     public void iReserveAnotherBike() {
-        bikeId = availableBike("Residences");
-        reserve(myToken(), bikeId, today(LocalTime.of(14, 30)), today(LocalTime.of(15, 30)));
+        reserve(fleet.myToken(), fleet.availableBike("Residences"), today(LocalTime.of(14, 30)),
+            today(LocalTime.of(15, 30)));
     }
 
     @Then("the reservation is rejected")
@@ -205,35 +193,15 @@ public class ReservationSteps {
 
     @When("I reserve a bike for a period that starts in the past")
     public void iReserveABikeForAPeriodThatStartsInThePast() {
-        bikeId = availableBike("Library");
         Instant now = clock.instant();
-        reserve(myToken(), bikeId, now.minus(Duration.ofHours(1)), now.plus(Duration.ofMinutes(30)));
+        reserve(fleet.myToken(), fleet.availableBike("Library"), now.minus(Duration.ofHours(1)),
+            now.plus(Duration.ofMinutes(30)));
     }
 
     // ---- helpers
 
     private Instant today(LocalTime time) {
         return LocalDate.ofInstant(clock.instant(), CAMPUS).atTime(time).atZone(CAMPUS).toInstant();
-    }
-
-    /**
-     * Registers a terminal and a bike through the API, then makes the bike AVAILABLE with telemetry from now and a
-     * charged battery: the lifecycle commands are SCRUM-72, and only bikes with fresh telemetry and enough battery
-     * are available (BR-04).
-     */
-    private String availableBike(String terminal) {
-        api.token(operatorToken());
-        api.send("POST", "/api/terminals", Map.of("name", terminal + " " + suffix + " " + created++, "docks", 12,
-            "latitude", 40.6310, "longitude", -8.6592));
-        assertThat(api.status()).isEqualTo(201);
-        String terminalId = api.json().get("id").asString();
-        api.send("POST", "/api/bikes", Map.of("frameNumber", "RES-" + suffix + "-" + created++, "type", "E_BIKE",
-            "usage", "SHORT", "terminalId", terminalId));
-        assertThat(api.status()).isEqualTo(201);
-        String id = api.json().get("id").asString();
-        jdbc.update("UPDATE bikes SET state = 'AVAILABLE', last_telemetry_at = ?, battery_pct = 80 WHERE id = ?",
-            Timestamp.from(clock.instant()), id);
-        return id;
     }
 
     private void reserve(String token, String bike, Instant start, Instant end) {
@@ -267,23 +235,5 @@ public class ReservationSteps {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-    }
-
-    /** The end user of the scenario, created on first use. */
-    private String myToken() {
-        if (me == null) {
-            me = newEndUser();
-        }
-        return tokens.generateToken(me, Role.END_USER);
-    }
-
-    private String newEndUser() {
-        String email = "rider." + suffix.toLowerCase() + "." + created++ + "@uvs.example";
-        users.save(new AppUser(UUID.randomUUID().toString(), email, "hash", "Rider " + suffix, Role.END_USER));
-        return email;
-    }
-
-    private String operatorToken() {
-        return tokens.generateToken("operator@uvs.example", Role.OPERATOR);
     }
 }

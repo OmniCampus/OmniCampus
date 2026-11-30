@@ -1,0 +1,120 @@
+package pt.ua.tqs.omnicampus.integration;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+import com.jayway.jsonpath.JsonPath;
+
+import pt.ua.tqs.omnicampus.domain.AppUser;
+import pt.ua.tqs.omnicampus.domain.Role;
+import pt.ua.tqs.omnicampus.repository.AppUserRepository;
+import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
+
+/**
+ * The fleet and users of the integration tests from SCRUM-46 on, created through the API like a client would, with
+ * unique names because the database is shared by the whole run. Bikes are made AVAILABLE with fresh telemetry and a
+ * charged battery directly in the database until the lifecycle commands of SCRUM-72 exist.
+ */
+public final class ApiFixture {
+
+    private final MockMvc mvc;
+    private final JwtTokenProvider tokens;
+    private final JdbcTemplate jdbc;
+    private final AppUserRepository users;
+
+    public ApiFixture(MockMvc mvc, JwtTokenProvider tokens, JdbcTemplate jdbc, AppUserRepository users) {
+        this.mvc = mvc;
+        this.tokens = tokens;
+        this.jdbc = jdbc;
+        this.users = users;
+    }
+
+    public static String unique(String prefix) {
+        return prefix + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+    }
+
+    /** The start of a minute from now, as reservation periods are chosen. */
+    public static Instant inMinutes(long minutes) {
+        return Instant.now().truncatedTo(ChronoUnit.MINUTES).plus(Duration.ofMinutes(minutes));
+    }
+
+    public String bearer(String email, Role role) {
+        return "Bearer " + tokens.generateToken(email, role);
+    }
+
+    public String bearer(AppUser user) {
+        return bearer(user.getEmail(), user.getRole());
+    }
+
+    public String operator() {
+        return bearer("operator@uvs.example", Role.OPERATOR);
+    }
+
+    public AppUser user(Role role) {
+        String email = unique(role.name().toLowerCase()).toLowerCase() + "@uvs.example";
+        return users.save(new AppUser(UUID.randomUUID().toString(), email, "hash", "Test " + role, role));
+    }
+
+    public AppUser endUser() {
+        return user(Role.END_USER);
+    }
+
+    public String terminal(int docks) throws Exception {
+        return id(mvc.perform(post("/api/terminals").header("Authorization", operator())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"name\":\"%s\",\"docks\":%d,\"latitude\":40.63,\"longitude\":-8.65}"
+                .formatted(unique("T"), docks))));
+    }
+
+    /** A bike registered at the terminal: MAINTENANCE until activated (BR-26). */
+    public String bike(String terminalId, String usage) throws Exception {
+        return id(mvc.perform(post("/api/bikes").header("Authorization", operator())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"frameNumber\":\"%s\",\"type\":\"E_BIKE\",\"usage\":\"%s\",\"terminalId\":\"%s\"}"
+                .formatted(unique("IT"), usage, terminalId))));
+    }
+
+    /** A short-use bike AVAILABLE at the terminal, with fresh telemetry and a charged battery (BR-04). */
+    public String availableBike(String terminalId) throws Exception {
+        String bike = bike(terminalId, "SHORT");
+        jdbc.update("UPDATE bikes SET state = 'AVAILABLE', last_telemetry_at = now(), battery_pct = 80 WHERE id = ?",
+            bike);
+        return bike;
+    }
+
+    public String availableBike() throws Exception {
+        return availableBike(terminal(10));
+    }
+
+    public ResultActions reserve(AppUser user, String bikeId, Instant start, Instant end) throws Exception {
+        return mvc.perform(post("/api/reservations").header("Authorization", bearer(user))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"bikeId\":\"%s\",\"start\":\"%s\",\"end\":\"%s\"}".formatted(bikeId, start, end)));
+    }
+
+    public ResultActions startRide(AppUser user, String bikeId) throws Exception {
+        return mvc.perform(post("/api/rides").header("Authorization", bearer(user))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"bikeId\":\"%s\"}".formatted(bikeId)));
+    }
+
+    public String bikeState(String bikeId) throws Exception {
+        return JsonPath.read(mvc.perform(get("/api/bikes/" + bikeId).header("Authorization", operator()))
+            .andReturn().getResponse().getContentAsString(), "$.state");
+    }
+
+    public static String id(ResultActions created) throws Exception {
+        return JsonPath.read(created.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(),
+            "$.id");
+    }
+}

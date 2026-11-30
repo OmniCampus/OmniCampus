@@ -5,6 +5,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.stereotype.Component;
@@ -30,6 +32,7 @@ public class ApiSession {
     private String password;
     private String token;
     private String expectedRejection;
+    private final List<Runnable> rejectionChecks = new ArrayList<>();
 
     public String baseUrl() {
         return "http://localhost:" + port;
@@ -96,5 +99,14 @@ public class ApiSession {
 
     public String expectedRejection() {
         return expectedRejection;
+    }
+
+    /** A check that a rejected operation changed nothing, run by the generic rejection step after its own checks. */
+    public void afterRejection(Runnable check) {
+        rejectionChecks.add(check);
+    }
+
+    public List<Runnable> rejectionChecks() {
+        return List.copyOf(rejectionChecks);
     }
 }

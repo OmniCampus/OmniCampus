@@ -33,6 +33,20 @@ public class CommonSteps {
         assertThat(api.json().get("detail").asString()).isEqualTo(api.expectedRejection());
     }
 
+    /**
+     * A business rule refused the operation: 409 with Problem Details, the message the When step expects if it set
+     * one, and the checks it registered that nothing changed.
+     */
+    @Then("the operation is rejected")
+    public void theOperationIsRejected() {
+        assertThat(api.status()).isEqualTo(409);
+        assertThat(api.contentType()).startsWith("application/problem+json");
+        if (api.expectedRejection() != null) {
+            assertThat(api.json().get("detail").asString()).isEqualTo(api.expectedRejection());
+        }
+        api.rejectionChecks().forEach(Runnable::run);
+    }
+
     @Then("the registration is rejected with the message {string}")
     public void theRegistrationIsRejectedWithTheMessage(String message) {
         assertThat(REJECTION_STATUS).as("known rejection message").containsKey(message);

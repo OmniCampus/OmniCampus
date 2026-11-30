@@ -33,6 +33,7 @@ import pt.ua.tqs.omnicampus.domain.ReservationAccessDeniedException;
 import pt.ua.tqs.omnicampus.domain.ReservationPeriod;
 import pt.ua.tqs.omnicampus.domain.ReservationStatus;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
+import pt.ua.tqs.omnicampus.domain.RideStatus;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.ReservationRequest;
@@ -40,6 +41,7 @@ import pt.ua.tqs.omnicampus.dto.ReservationResponse;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.ReservationRepository;
+import pt.ua.tqs.omnicampus.repository.RideRepository;
 import pt.ua.tqs.omnicampus.service.AvailabilityRules;
 import pt.ua.tqs.omnicampus.service.ReservationRules;
 import pt.ua.tqs.omnicampus.service.ReservationService;
@@ -51,9 +53,10 @@ class ReservationServiceTest {
     private static final Terminal LIBRARY = new Terminal("t-1", "Library", 12, 40.63, -8.65);
 
     private final ReservationRepository reservations = mock(ReservationRepository.class);
+    private final RideRepository rides = mock(RideRepository.class);
     private final BikeRepository bikes = mock(BikeRepository.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
-    private final ReservationService service = new ReservationService(reservations, bikes, users,
+    private final ReservationService service = new ReservationService(reservations, rides, bikes, users,
         new ReservationRules(Duration.ofMinutes(120)), new AvailabilityRules(Duration.ofMinutes(5), 20),
         Clock.fixed(NOW, ZoneOffset.UTC));
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);
@@ -72,7 +75,7 @@ class ReservationServiceTest {
 
     private Bike givenUserAndBike() {
         Bike bike = availableBike();
-        when(users.findByEmail(EMAIL)).thenReturn(Optional.of(ines));
+        when(users.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(ines));
         when(bikes.findById("b-1")).thenReturn(Optional.of(bike));
         return bike;
     }
@@ -104,6 +107,18 @@ class ReservationServiceTest {
             .hasMessage("user already has an active reservation or ride");
         assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
         verify(reservations, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("A user with a ride in progress cannot reserve a bike (BR-07, SCRUM-46)")
+    void testRideInProgressBlocksReservation() {
+        Bike bike = givenUserAndBike();
+        when(rides.existsByUserIdAndStatus("u-1", RideStatus.IN_PROGRESS)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.reserve(EMAIL, request("b-1")))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("user already has an active reservation or ride");
+        assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
     }
 
     @Test
@@ -157,7 +172,7 @@ class ReservationServiceTest {
     @Test
     @DisplayName("An unknown bike or user is a 404")
     void testNotFound() {
-        when(users.findByEmail(EMAIL)).thenReturn(Optional.of(ines));
+        when(users.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(ines));
         when(bikes.findById("nope")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.reserve(EMAIL, request("nope")))
