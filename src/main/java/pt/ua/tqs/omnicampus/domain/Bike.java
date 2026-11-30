@@ -22,6 +22,10 @@ import jakarta.persistence.Version;
 @DynamicUpdate
 public class Bike {
 
+    /** The state and pool of a bike offered for short use (BR-04), shared with the availability query. */
+    public static final BikeState OFFERED_STATE = BikeState.AVAILABLE;
+    public static final BikeUsage OFFERED_USAGE = BikeUsage.SHORT;
+
     /** The answer to any request for a bike that cannot be taken, also when another user just took it (BR-08). */
     public static final String NOT_AVAILABLE = "bike is no longer available";
 
@@ -101,7 +105,7 @@ public class Bike {
      * allowed per user group (SCRUM-84) are added with those stories.
      */
     public boolean isAvailableForShortUse(Instant telemetrySince) {
-        return state == BikeState.AVAILABLE && usage == BikeUsage.SHORT
+        return state == OFFERED_STATE && usage == OFFERED_USAGE
             && lastTelemetryAt != null && lastTelemetryAt.isAfter(telemetrySince);
     }
 

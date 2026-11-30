@@ -53,6 +53,7 @@ public class BikeSteps {
 
     @When("I register another bike with that frame number")
     public void iRegisterAnotherBikeWithThatFrameNumber() {
+        api.expectRejection("frame number already in use");
         registerBike("CARGO_BIKE", frameNumber, "PLAN", "Depot");
     }
 

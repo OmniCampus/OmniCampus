@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -28,6 +29,7 @@ import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.Reservation;
+import pt.ua.tqs.omnicampus.domain.ReservationAccessDeniedException;
 import pt.ua.tqs.omnicampus.domain.ReservationPeriod;
 import pt.ua.tqs.omnicampus.domain.ReservationStatus;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
@@ -173,6 +175,45 @@ class ReservationServiceTest {
         assertThat(service.listFor("u-1")).singleElement()
             .satisfies(r -> assertThat(r.id()).isEqualTo("r-1"))
             .satisfies(r -> assertThat(r.start()).isEqualTo(NOW.plusSeconds(3600)));
+    }
+
+    @Test
+    @DisplayName("An end user can list their own reservations")
+    void testOwnReservations() {
+        when(users.findByEmail(EMAIL)).thenReturn(Optional.of(ines));
+
+        assertThat(service.list(EMAIL, "u-1")).isEmpty();
+        assertThat(service.list(EMAIL, null)).isEmpty();
+        verify(reservations, times(2)).findByUserIdWithBike("u-1");
+    }
+
+    @Test
+    @DisplayName("Reading another user's reservations is refused in the service (BR-02)")
+    void testOtherUsersReservationsRejected() {
+        when(users.findByEmail(EMAIL)).thenReturn(Optional.of(ines));
+
+        assertThatThrownBy(() -> service.list(EMAIL, "other"))
+            .isInstanceOf(ReservationAccessDeniedException.class)
+            .hasMessage("cannot access another user's reservations");
+    }
+
+    @Test
+    @DisplayName("An admin can list any user's reservations")
+    void testAdminReadsAnyone() {
+        when(users.findByEmail("admin@uvs.example"))
+            .thenReturn(Optional.of(new AppUser("a-1", "admin@uvs.example", "hash", "Admin", Role.ADMIN)));
+
+        assertThat(service.list("admin@uvs.example", "u-1")).isEmpty();
+        verify(reservations).findByUserIdWithBike("u-1");
+    }
+
+    @Test
+    @DisplayName("An unknown caller is refused rather than served someone else's data")
+    void testUnknownCallerRejected() {
+        when(users.findByEmail("missing@uvs.example")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.list("missing@uvs.example", null))
+            .isInstanceOf(ReservationAccessDeniedException.class);
     }
 
     private static DataIntegrityViolationException violation(String message) {

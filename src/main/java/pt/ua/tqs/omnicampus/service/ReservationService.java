@@ -17,6 +17,7 @@ import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.Reservation;
+import pt.ua.tqs.omnicampus.domain.ReservationAccessDeniedException;
 import pt.ua.tqs.omnicampus.domain.ReservationPeriod;
 import pt.ua.tqs.omnicampus.domain.ReservationStatus;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
@@ -86,6 +87,19 @@ public class ReservationService {
             throw e;
         }
         return ReservationResponse.of(reservation);
+    }
+
+    /**
+     * The caller's reservations, or those of {@code userId}: users read only their own, admins anyone's (BR-02). An
+     * unknown caller is refused rather than served someone else's data.
+     */
+    @Transactional(readOnly = true)
+    public List<ReservationResponse> list(String callerEmail, String userId) {
+        AppUser caller = userRepository.findByEmail(callerEmail).orElseThrow(ReservationAccessDeniedException::new);
+        if (!caller.canReadReservationsOf(userId)) {
+            throw new ReservationAccessDeniedException();
+        }
+        return listFor(userId == null ? caller.getId() : userId);
     }
 
     /** The reservations of one user, the latest first. */

@@ -1,6 +1,7 @@
 package pt.ua.tqs.omnicampus.integration;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.DisplayName;
@@ -53,7 +54,8 @@ class RoleAccessIT extends AbstractOmniCampusIT {
     })
     void testAnonymousRequest(String path) throws Exception {
         mvc.perform(get(path))
-            .andExpect(status().isUnauthorized());
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string("WWW-Authenticate", "Bearer"));
     }
 
     private static String endpointOf(String area) {

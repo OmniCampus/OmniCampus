@@ -187,6 +187,22 @@ class BikeIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("A frame number that grows past 64 characters when upper-cased is rejected, not a 500")
+    void testFrameNumberThatGrowsWhenNormalised() throws Exception {
+        // 'ß' upper-cases to 'SS': 63 characters plus 'ß' would become 65 and overflow the column.
+        register(Role.OPERATOR, "X".repeat(63) + "ß", terminal(5)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("A 64-character frame number with surrounding spaces is accepted and stored trimmed")
+    void testFrameNumberWithSurroundingSpaces() throws Exception {
+        String frame = unique("UVS") + "X".repeat(64 - 12);
+        register(Role.OPERATOR, "  " + frame.toLowerCase() + " ", terminal(5))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.frameNumber").value(frame));
+    }
+
+    @Test
     @DisplayName("An admin may register a bike")
     void testAdminMayRegister() throws Exception {
         register(Role.ADMIN, unique("UVS"), terminal(5)).andExpect(status().isCreated());

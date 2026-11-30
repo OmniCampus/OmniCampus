@@ -3,6 +3,7 @@ package pt.ua.tqs.omnicampus.bdd.steps;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Map;
+import java.util.UUID;
 
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
@@ -25,11 +26,12 @@ public class LoginSteps {
 
     @Given("I am registered with {string}")
     public void iAmRegisteredWith(String email) {
-        // The DB is shared across the run: start from a clean slate, then register via the API.
-        users.findByEmail(email).ifPresent(users::delete);
-        api.credentials(email, PASSWORD);
+        // The DB is shared across the run: each scenario needs its own account.
+        String uniqueEmail = email.substring(0, email.indexOf('@')) + "." + UUID.randomUUID()
+            + email.substring(email.indexOf('@'));
+        api.credentials(uniqueEmail, PASSWORD);
         api.send("POST", "/api/auth/register",
-            Map.of("email", email, "fullName", FULL_NAME, "password", PASSWORD));
+            Map.of("email", uniqueEmail, "fullName", FULL_NAME, "password", PASSWORD));
         assertThat(api.status()).isEqualTo(201);
     }
 
@@ -59,7 +61,7 @@ public class LoginSteps {
 
     @Then("I am taken to the home page for my role")
     public void iAmTakenToTheHomePageForMyRole() {
-        // Frontend is a stub: the backend obligation is that the response carries the role.
+        // Over HTTP only the role the client routes on can be checked; the redirect itself is e2e/LoginJourneyIT.
         assertThat(api.json().get("role").asString()).isEqualTo("END_USER");
     }
 

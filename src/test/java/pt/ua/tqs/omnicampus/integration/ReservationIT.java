@@ -117,8 +117,10 @@ class ReservationIT extends AbstractOmniCampusIT {
             .andExpect(jsonPath("$.length()").value(1))
             .andExpect(jsonPath("$[0].bikeId").value(bike))
             .andExpect(jsonPath("$[0].status").value("CONFIRMED"));
+        AppUser admin = users.save(new AppUser(UUID.randomUUID().toString(),
+            unique("admin").toLowerCase() + "@uvs.example", "hash", "Admin", Role.ADMIN));
         mvc.perform(get("/api/reservations").param("userId", rider.getId())
-                .header("Authorization", bearer("admin@uvs.example", Role.ADMIN)))
+                .header("Authorization", bearer(admin.getEmail(), Role.ADMIN)))
             .andExpect(jsonPath("$.length()").value(1));
     }
 
