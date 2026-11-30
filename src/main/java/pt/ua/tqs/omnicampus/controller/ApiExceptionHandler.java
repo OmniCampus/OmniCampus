@@ -1,22 +1,45 @@
 package pt.ua.tqs.omnicampus.controller;
 
+import java.util.stream.Collectors;
+
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.EmailAlreadyInUseException;
+import pt.ua.tqs.omnicampus.domain.EmailDomainNotAllowedException;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
+import pt.ua.tqs.omnicampus.domain.InvalidCredentialsException;
+import pt.ua.tqs.omnicampus.domain.ReservationAccessDeniedException;
+import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
+import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
+import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
 
 @RestControllerAdvice
-public class ApiExceptionHandler {
+public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ProblemDetail> handleResponseStatus(ResponseStatusException exception) {
         return problem(exception.getStatusCode(), exception.getReason());
+    }
+
+    @ExceptionHandler(EmailAlreadyInUseException.class)
+    public ResponseEntity<ProblemDetail> handleEmailAlreadyInUse(EmailAlreadyInUseException exception) {
+        return problem(HttpStatus.CONFLICT, exception.getMessage());
+    }
+
+    @ExceptionHandler(EmailDomainNotAllowedException.class)
+    public ResponseEntity<ProblemDetail> handleEmailDomainNotAllowed(EmailDomainNotAllowedException exception) {
+        return problem(HttpStatus.BAD_REQUEST, exception.getMessage());
     }
 
     @ExceptionHandler(BusinessRuleViolationException.class)
@@ -27,6 +50,44 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ProblemDetail> handleNotFound(ResourceNotFoundException exception) {
         return problem(HttpStatus.NOT_FOUND, exception.getMessage());
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidCredentials(InvalidCredentialsException exception) {
+        return problem(HttpStatus.UNAUTHORIZED, exception.getMessage());
+    }
+
+    @ExceptionHandler(ReservationAccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleReservationAccessDenied(ReservationAccessDeniedException exception) {
+        return problem(HttpStatus.FORBIDDEN, exception.getMessage());
+    }
+
+    @ExceptionHandler(TerminalNameInUseException.class)
+    public ResponseEntity<ProblemDetail> handleTerminalNameInUse(TerminalNameInUseException exception) {
+        return problem(HttpStatus.CONFLICT, exception.getMessage());
+    }
+
+    @ExceptionHandler(TerminalNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleTerminalNotFound(TerminalNotFoundException exception) {
+        return problem(HttpStatus.NOT_FOUND, exception.getMessage());
+    }
+
+    @ExceptionHandler(TerminalNotEmptyException.class)
+    public ResponseEntity<ProblemDetail> handleTerminalNotEmpty(TerminalNotEmptyException exception) {
+        return problem(HttpStatus.CONFLICT, exception.getMessage());
+    }
+
+    /** Names each invalid field, so the SPA can show it instead of a bare 400. */
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(
+        MethodArgumentNotValidException exception, HttpHeaders headers, HttpStatusCode status, WebRequest request
+    ) {
+        ProblemDetail body = exception.getBody();
+        body.setDetail(exception.getBindingResult().getFieldErrors().stream()
+            .map(error -> error.getField() + ": " + error.getDefaultMessage())
+            .sorted()
+            .collect(Collectors.joining("; ")));
+        return handleExceptionInternal(exception, body, headers, status, request);
     }
 
     private static ResponseEntity<ProblemDetail> problem(HttpStatusCode status, String detail) {

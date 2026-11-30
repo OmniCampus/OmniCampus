@@ -33,7 +33,7 @@ logging:
 
 app:
   registration:
-    allowed-domains: ${REGISTRATION_ALLOWED_DOMAINS:uvs.example}
+    allowed-domains: ${REGISTRATION_ALLOWED_DOMAINS:uvs.example,ua.pt}
   # Telemetry from the fleet simulator over MQTT (SCRUM-81); the platform starts without the broker.
   telemetry:
     mqtt:

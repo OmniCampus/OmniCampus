@@ -29,6 +29,7 @@ public class ApiSession {
     private String email;
     private String password;
     private String token;
+    private String expectedRejection;
 
     public String baseUrl() {
         return "http://localhost:" + port;
@@ -86,5 +87,14 @@ public class ApiSession {
 
     public void token(String newToken) {
         this.token = newToken;
+    }
+
+    /** The rejection message the current scenario expects, set by the step that sends the rejected request. */
+    public void expectRejection(String message) {
+        this.expectedRejection = message;
+    }
+
+    public String expectedRejection() {
+        return expectedRejection;
     }
 }
