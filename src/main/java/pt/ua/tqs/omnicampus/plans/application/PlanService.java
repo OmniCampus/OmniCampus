@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.dto.BikeResponse;
+import pt.ua.tqs.omnicampus.payments.application.FineService;
 import pt.ua.tqs.omnicampus.plans.api.PlanResponse;
 import pt.ua.tqs.omnicampus.plans.api.SubscribeRequest;
 import pt.ua.tqs.omnicampus.plans.api.SubscriptionResponse;
@@ -42,23 +43,25 @@ public class PlanService {
     private final WaitingListRepository waitingList;
     private final BikeService bikes;
     private final UserService users;
+    private final FineService fines;
     private final PlanRules rules;
     private final Clock clock;
 
     public PlanService(RentalPlanRepository planRepository, WaitingListRepository waitingList, BikeService bikes,
-                       UserService users, PlanRules rules, Clock clock) {
+                       UserService users, FineService fines, PlanRules rules, Clock clock) {
         this.planRepository = planRepository;
         this.waitingList = waitingList;
         this.bikes = bikes;
         this.users = users;
+        this.fines = fines;
         this.rules = rules;
         this.clock = clock;
     }
 
     /**
      * Subscribes the caller to a plan from today, with a free plan bike of the type held for them (BR-13); when none
-     * is free, the request joins the waiting list instead. The user's row is locked, so concurrent requests of one
-     * user cannot give them two plans or requests (BR-12).
+     * is free, the request joins the waiting list instead. A user with an unpaid fine is refused (BR-23). The user's
+     * row is locked, so concurrent requests of one user cannot give them two plans or requests (BR-12).
      */
     @Transactional
     public SubscriptionResponse subscribe(String email, SubscribeRequest request) {
@@ -66,6 +69,9 @@ public class PlanService {
         if (planRepository.existsByUserIdAndStatus(userId, PlanStatus.ACTIVE)
             || waitingList.existsByUserIdAndStatusIn(userId, OPEN_REQUESTS)) {
             throw new BusinessRuleViolationException(ACTIVE_PLAN);
+        }
+        if (fines.hasUnpaidFines(userId)) {
+            throw new BusinessRuleViolationException(FineService.UNPAID_FINES);
         }
         Instant now = clock.instant();
         LocalDate today = LocalDate.ofInstant(now, rules.timeZone());
@@ -76,7 +82,7 @@ public class PlanService {
             WaitingListRequest waiting = waitingList.save(WaitingListRequest.join(UUID.randomUUID().toString(), userId,
                 request.planType(), request.bikeType(), now));
             LOG.info("no free {} plan bike: user {} joins the waiting list", request.bikeType(), userId);
-            return SubscriptionResponse.waiting(WaitingRequestResponse.of(waiting));
+            return SubscriptionResponse.waiting(WaitingRequestResponse.of(waiting, positionOf(waiting)));
         }
         RentalPlan plan = planRepository.save(RentalPlan.subscribe(UUID.randomUUID().toString(), userId,
             bike.get().id(), request.planType(), today, rules.calendar(), rules.priceOf(request.planType()), now));
@@ -90,6 +96,20 @@ public class PlanService {
         return planRepository.findByUserIdAndBikeIdAndStatus(userId, bikeId, PlanStatus.ACTIVE)
             .map(plan -> new ActivePlan(plan.getId(),
                 plan.getEndDate().plusDays(1).atStartOfDay(rules.timeZone()).toInstant()));
+    }
+
+    /** The caller's waiting-list requests, the latest first, with the position of the one still waiting. */
+    @Transactional(readOnly = true)
+    public List<WaitingRequestResponse> listOwnRequests(String email) {
+        return waitingList.findByUserIdOrderByRequestedAtDesc(users.idOf(email)).stream()
+            .map(request -> WaitingRequestResponse.of(request,
+                request.getStatus() == WaitingStatus.WAITING ? positionOf(request) : null))
+            .toList();
+    }
+
+    /** The place of a waiting request among those for the same bike type, from 1 (BR-17). */
+    private long positionOf(WaitingListRequest request) {
+        return waitingList.countAhead(request.getBikeType(), request.getRequestedAt(), request.getId()) + 1;
     }
 
     /** The caller's plans, the latest first. */

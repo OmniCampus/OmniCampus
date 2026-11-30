@@ -15,12 +15,16 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import pt.ua.tqs.omnicampus.domain.RideEnded;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
+import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
 import pt.ua.tqs.omnicampus.payments.infrastructure.FineRepository;
 import pt.ua.tqs.omnicampus.service.UserService;
 
 /** Fines (payments module): the overtime fine of a ride (BR-19), and each user's fines. */
 @Service
 public class FineService {
+
+    /** BR-23: the answer to a user with an unpaid fine (SCRUM-62). */
+    public static final String UNPAID_FINES = "unpaid fines";
 
     private static final Logger LOG = LoggerFactory.getLogger(FineService.class);
 
@@ -49,6 +53,12 @@ public class FineService {
         fineRepository.save(Fine.overtime(UUID.randomUUID().toString(), event.userId(), event.rideId(),
             event.overtimeMinutes(), amount, clock.instant()));
         LOG.info("overtime fine of {} EUR for ride {} of user {}", amount, event.rideId(), event.userId());
+    }
+
+    /** Whether the user has a fine still to pay: it blocks new plans and waiting-list requests (BR-23). */
+    @Transactional(readOnly = true)
+    public boolean hasUnpaidFines(String userId) {
+        return fineRepository.existsByUserIdAndStatus(userId, FineStatus.UNPAID);
     }
 
     /** The caller's fines, the latest first. */
