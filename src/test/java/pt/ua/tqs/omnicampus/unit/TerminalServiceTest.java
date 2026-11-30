@@ -21,16 +21,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.NearbyTerminal;
+import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.domain.TerminalFullException;
 import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
@@ -50,7 +49,7 @@ class TerminalServiceTest {
     private static final Instant NOW = Instant.parse("2026-11-26T10:00:00Z");
     /** BR-04: telemetry is fresh while it is less than 5 minutes old. */
     private static final Instant FRESH_SINCE = NOW.minus(Duration.ofMinutes(5));
-    private static final Authentication END_USER = auth("ROLE_END_USER");
+    private static final Role END_USER = Role.END_USER;
 
     private final TerminalRepository repository = mock(TerminalRepository.class);
     private final BikeRepository bikes = mock(BikeRepository.class);
@@ -60,11 +59,6 @@ class TerminalServiceTest {
 
     private static void assertDomainFailure(Runnable call, Class<? extends RuntimeException> type, String reason) {
         assertThatThrownBy(call::run).isInstanceOf(type).hasMessage(reason);
-    }
-
-    private static Authentication auth(String authority) {
-        return new UsernamePasswordAuthenticationToken("user@uvs.example", null,
-            List.of(new SimpleGrantedAuthority(authority)));
     }
 
     @Test
@@ -162,9 +156,10 @@ class TerminalServiceTest {
         assertThat(service.list(END_USER, type).get(0).availableBikes()).isEqualTo(expected);
     }
 
-    @Test
-    @DisplayName("End users get only active terminals; operators and admins also get deactivated ones")
-    void testListVisibility() {
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("End users get only active terminals; all staff, technicians and client managers included, get all")
+    @EnumSource(value = Role.class, names = "END_USER", mode = EnumSource.Mode.EXCLUDE)
+    void testListVisibility(Role staff) {
         Terminal active = new Terminal("t-1", "Library", 12, 40.6, -8.6);
         Terminal inactive = new Terminal("t-2", "Old Library", 12, 40.6, -8.6);
         inactive.setActive(false);
@@ -172,8 +167,7 @@ class TerminalServiceTest {
         when(repository.findAll()).thenReturn(List.of(active, inactive));
 
         assertThat(service.list(END_USER, null)).extracting("id").containsExactly("t-1");
-        assertThat(service.list(auth("ROLE_OPERATOR"), null)).extracting("id").containsExactly("t-1", "t-2");
-        assertThat(service.list(auth("ROLE_ADMIN"), null)).extracting("id").containsExactly("t-1", "t-2");
+        assertThat(service.list(staff, null)).extracting("id").containsExactly("t-1", "t-2");
     }
 
     // ---- docking at the end of a ride (SCRUM-47, BR-05)

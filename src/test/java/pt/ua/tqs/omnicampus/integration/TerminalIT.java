@@ -150,6 +150,18 @@ class TerminalIT extends AbstractOmniCampusIT {
             .andExpect(jsonPath("$[?(@.id=='" + id + "')]").isNotEmpty());
     }
 
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("Technicians, client managers and admins also see deactivated terminals")
+    @EnumSource(value = Role.class, names = {"TECHNICIAN", "CLIENT_MANAGER", "ADMIN"})
+    void testDeactivatedTerminalListedForStaff(Role role) throws Exception {
+        String id = registerAndGetId(unique("Closed"));
+        mvc.perform(patch("/api/terminals/" + id + "/deactivate").header("Authorization", bearer(Role.OPERATOR)))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/api/terminals").header("Authorization", bearer(role)))
+            .andExpect(jsonPath("$[?(@.id=='" + id + "')].active").value(org.hamcrest.Matchers.hasItem(false)));
+    }
+
     @Test
     @DisplayName("Deactivating an unknown terminal is not found")
     void testDeactivateUnknown() throws Exception {
