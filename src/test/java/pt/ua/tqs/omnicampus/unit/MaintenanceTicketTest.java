@@ -51,4 +51,19 @@ class MaintenanceTicketTest {
         assertThatThrownBy(() -> MaintenanceTicket.open("k", "b", TicketSeverity.HIGH, null, now, Duration.ZERO))
             .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    @DisplayName("Assigning an open ticket makes it ASSIGNED to that technician; it can be reassigned")
+    void testAssign() {
+        MaintenanceTicket ticket = MaintenanceTicket.open("k-1", "b-1", TicketSeverity.NORMAL, null,
+            Instant.parse("2026-11-24T10:00:00Z"), Duration.ofHours(48));
+        assertThat(ticket.getAssignedTechnicianId()).isNull();
+
+        ticket.assignTo("tech-1");
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.ASSIGNED);
+        assertThat(ticket.getAssignedTechnicianId()).isEqualTo("tech-1");
+
+        ticket.assignTo("tech-2");
+        assertThat(ticket.getAssignedTechnicianId()).isEqualTo("tech-2");
+    }
 }
