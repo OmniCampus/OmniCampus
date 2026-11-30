@@ -27,6 +27,7 @@ import pt.ua.tqs.omnicampus.domain.TelemetryReading;
 import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.TelemetryStatsResponse;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
+import pt.ua.tqs.omnicampus.repository.BikeTelemetryState;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 import pt.ua.tqs.omnicampus.service.TelemetryService;
 
@@ -44,7 +45,8 @@ class TelemetryServiceTest {
     }
 
     private void registered(String frame, String id) {
-        when(bikes.findIdByFrameNumber(frame)).thenReturn(Optional.of(id));
+        when(bikes.findTelemetryStateByFrameNumber(frame))
+            .thenReturn(Optional.of(new BikeTelemetryState(id, "t-1", 64, NOW.minusSeconds(600))));
     }
 
     @Test
@@ -52,7 +54,8 @@ class TelemetryServiceTest {
     void testApplied() {
         registered("UVS-0042", "b-1");
         when(terminals.findById("t-1")).thenReturn(Optional.of(LIBRARY));
-        when(bikes.applyTelemetry("b-1", 64, true, 40.631, -8.659, true, LIBRARY, NOW)).thenReturn(1);
+        when(bikes.applyTelemetry("b-1", 64, true, 40.631, -8.659, true, LIBRARY, NOW, NOW.minusSeconds(600)))
+            .thenReturn(1);
 
         assertThat(service.accept(docked("UVS-0042", NOW))).isEqualTo(TelemetryOutcome.APPLIED);
         assertThat(service.stats().applied()).isEqualTo(1);
@@ -63,7 +66,7 @@ class TelemetryServiceTest {
     void testFrameNumberNormalised() {
         registered("UVS-0042", "b-1");
         when(terminals.findById("t-1")).thenReturn(Optional.of(LIBRARY));
-        when(bikes.applyTelemetry(eq("b-1"), anyInt(), anyBoolean(), any(), any(), anyBoolean(), any(), any()))
+        when(bikes.applyTelemetry(eq("b-1"), anyInt(), anyBoolean(), any(), any(), anyBoolean(), any(), any(), any()))
             .thenReturn(1);
 
         assertThat(service.accept(docked(" uvs-0042 ", NOW))).isEqualTo(TelemetryOutcome.APPLIED);
@@ -73,7 +76,7 @@ class TelemetryServiceTest {
     @DisplayName("A riding bike is stored without a terminal")
     void testRidingWithoutTerminal() {
         registered("UVS-0042", "b-1");
-        when(bikes.applyTelemetry("b-1", 58, false, 40.632, -8.658, false, null, NOW)).thenReturn(1);
+        when(bikes.applyTelemetry("b-1", 58, false, 40.632, -8.658, false, null, NOW, null)).thenReturn(1);
 
         TelemetryReading riding = new TelemetryReading("UVS-0042", NOW, 58, false, 40.632, -8.658, null, false);
 
@@ -82,13 +85,24 @@ class TelemetryServiceTest {
     }
 
     @Test
+    @DisplayName("A docked reading with a higher battery restarts the charging watch of the dock (BR-10)")
+    void testBatteryRoseRestartsTheWatch() {
+        registered("UVS-0042", "b-1");
+        when(terminals.findById("t-1")).thenReturn(Optional.of(LIBRARY));
+        TelemetryReading higher = new TelemetryReading("UVS-0042", NOW, 70, true, 40.631, -8.659, "t-1", true);
+        when(bikes.applyTelemetry("b-1", 70, true, 40.631, -8.659, true, LIBRARY, NOW, NOW)).thenReturn(1);
+
+        assertThat(service.accept(higher)).isEqualTo(TelemetryOutcome.APPLIED);
+    }
+
+    @Test
     @DisplayName("A reading of an unregistered bike is discarded and counted (BR-32)")
     void testUnknownBike() {
-        when(bikes.findIdByFrameNumber("GHOST")).thenReturn(Optional.empty());
+        when(bikes.findTelemetryStateByFrameNumber("GHOST")).thenReturn(Optional.empty());
 
         assertThat(service.accept(docked("GHOST", NOW))).isEqualTo(TelemetryOutcome.UNKNOWN_BIKE);
         assertThat(service.stats().discarded()).contains(entry(TelemetryOutcome.UNKNOWN_BIKE, 1L));
-        verify(bikes, never()).applyTelemetry(any(), anyInt(), anyBoolean(), any(), any(), anyBoolean(), any(), any());
+        verify(bikes, never()).applyTelemetry(any(), anyInt(), anyBoolean(), any(), any(), anyBoolean(), any(), any(), any());
     }
 
     @Test
@@ -98,7 +112,7 @@ class TelemetryServiceTest {
         when(terminals.findById("t-1")).thenReturn(Optional.empty());
 
         assertThat(service.accept(docked("UVS-0042", NOW))).isEqualTo(TelemetryOutcome.INVALID);
-        verify(bikes, never()).applyTelemetry(any(), anyInt(), anyBoolean(), any(), any(), anyBoolean(), any(), any());
+        verify(bikes, never()).applyTelemetry(any(), anyInt(), anyBoolean(), any(), any(), anyBoolean(), any(), any(), any());
     }
 
     @Test
@@ -106,7 +120,7 @@ class TelemetryServiceTest {
     void testOutOfOrder() {
         registered("UVS-0042", "b-1");
         when(terminals.findById("t-1")).thenReturn(Optional.of(LIBRARY));
-        when(bikes.applyTelemetry(eq("b-1"), anyInt(), anyBoolean(), any(), any(), anyBoolean(), any(), any()))
+        when(bikes.applyTelemetry(eq("b-1"), anyInt(), anyBoolean(), any(), any(), anyBoolean(), any(), any(), any()))
             .thenReturn(0);
 
         assertThat(service.accept(docked("UVS-0042", NOW.minusSeconds(20)))).isEqualTo(TelemetryOutcome.OUT_OF_ORDER);
@@ -119,7 +133,7 @@ class TelemetryServiceTest {
     void testClockSkew(long secondsAhead, TelemetryOutcome expected) {
         registered("UVS-0042", "b-1");
         when(terminals.findById("t-1")).thenReturn(Optional.of(LIBRARY));
-        when(bikes.applyTelemetry(eq("b-1"), anyInt(), anyBoolean(), any(), any(), anyBoolean(), any(), any()))
+        when(bikes.applyTelemetry(eq("b-1"), anyInt(), anyBoolean(), any(), any(), anyBoolean(), any(), any(), any()))
             .thenReturn(1);
 
         assertThat(service.accept(docked("UVS-0042", NOW.plusSeconds(secondsAhead)))).isEqualTo(expected);
@@ -132,7 +146,7 @@ class TelemetryServiceTest {
         when(terminals.findById("t-1")).thenReturn(Optional.of(LIBRARY));
         Instant withNanos = NOW.minusSeconds(1).plusNanos(123_456_789);
         when(bikes.applyTelemetry("b-1", 64, true, 40.631, -8.659, true, LIBRARY,
-            NOW.minusSeconds(1).plusNanos(123_456_000))).thenReturn(1);
+            NOW.minusSeconds(1).plusNanos(123_456_000), NOW.minusSeconds(600))).thenReturn(1);
 
         assertThat(service.accept(docked("UVS-0042", withNanos))).isEqualTo(TelemetryOutcome.APPLIED);
     }

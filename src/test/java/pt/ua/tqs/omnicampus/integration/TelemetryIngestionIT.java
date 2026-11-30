@@ -158,14 +158,17 @@ class TelemetryIngestionIT extends AbstractOmniCampusIT {
         Bike bike = bikes.saveAndFlush(Bike.register(UUID.randomUUID().toString(), frame.toLowerCase(),
             BikeType.E_BIKE, BikeUsage.SHORT, depot));
 
-        assertThat(bikes.findIdByFrameNumber(frame)).contains(bike.getId());
-        assertThat(bikes.findIdByFrameNumber("NO-SUCH-BIKE")).isEmpty();
+        assertThat(bikes.findTelemetryStateByFrameNumber(frame)).get()
+            .satisfies(state -> assertThat(state.id()).isEqualTo(bike.getId()))
+            .satisfies(state -> assertThat(state.terminalId()).isEqualTo(depot.getId()))
+            .satisfies(state -> assertThat(state.batteryPct()).isNull());
+        assertThat(bikes.findTelemetryStateByFrameNumber("NO-SUCH-BIKE")).isEmpty();
     }
 
     private int update(String id, int battery, boolean charging, double lat, double lon, boolean locked,
                        Terminal terminal, Instant at) {
         Integer updated = transactions.execute(status ->
-            bikes.applyTelemetry(id, battery, charging, lat, lon, locked, terminal, at));
+            bikes.applyTelemetry(id, battery, charging, lat, lon, locked, terminal, at, terminal == null ? null : at));
         return updated == null ? -1 : updated;
     }
 

@@ -8,6 +8,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.BikeState;
@@ -26,17 +32,21 @@ import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.BikeRequest;
 import pt.ua.tqs.omnicampus.dto.BikeResponse;
+import pt.ua.tqs.omnicampus.dto.NotChargingDockResponse;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 import pt.ua.tqs.omnicampus.service.BikeService;
+import pt.ua.tqs.omnicampus.service.ChargingRules;
 
 class BikeServiceTest {
 
     private static final int DOCKS = 12;
+    private static final Instant NOW = Instant.parse("2026-11-30T10:00:00Z");
 
     private final BikeRepository bikes = mock(BikeRepository.class);
     private final TerminalRepository terminals = mock(TerminalRepository.class);
-    private final BikeService service = new BikeService(bikes, terminals);
+    private final BikeService service = new BikeService(bikes, terminals, new ChargingRules(Duration.ofMinutes(60)),
+        Clock.fixed(NOW, ZoneOffset.UTC));
 
     private Terminal library;
 
@@ -138,5 +148,25 @@ class BikeServiceTest {
         assertThatThrownBy(() -> service.get("nope"))
             .isInstanceOf(ResourceNotFoundException.class)
             .hasMessage("bike not found");
+    }
+
+    @Test
+    @DisplayName("The docks not charging are the bikes whose battery has not risen for 60 minutes (BR-10)")
+    void testNotChargingDocks() {
+        Bike flat = Bike.register("b-9", "UVS-0099", BikeType.E_BIKE, BikeUsage.SHORT, library);
+        ReflectionTestUtils.setField(flat, "batteryPct", 40);
+        ReflectionTestUtils.setField(flat, "batteryRoseAt", NOW.minus(Duration.ofMinutes(75)));
+        when(bikes.findNotCharging(NOW.minus(Duration.ofMinutes(60)))).thenReturn(List.of(flat));
+
+        List<NotChargingDockResponse> docks = service.notChargingDocks();
+
+        assertThat(docks).singleElement().satisfies(dock -> {
+            assertThat(dock.terminalId()).isEqualTo("t-1");
+            assertThat(dock.terminalName()).isEqualTo("Library");
+            assertThat(dock.bikeId()).isEqualTo("b-9");
+            assertThat(dock.frameNumber()).isEqualTo("UVS-0099");
+            assertThat(dock.batteryPct()).isEqualTo(40);
+            assertThat(dock.batteryUnchangedSince()).isEqualTo(NOW.minus(Duration.ofMinutes(75)));
+        });
     }
 }
