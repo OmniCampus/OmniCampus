@@ -9,8 +9,6 @@ import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 
-import org.springframework.jdbc.core.JdbcTemplate;
-
 import io.cucumber.java.After;
 import io.cucumber.java.ParameterType;
 import io.cucumber.java.en.Given;
@@ -22,7 +20,7 @@ import pt.ua.tqs.omnicampus.plans.application.PlanRules;
 import pt.ua.tqs.omnicampus.plans.domain.PlanType;
 import tools.jackson.databind.JsonNode;
 
-/** Steps of SCRUM-51 (and the waiting list of SCRUM-54). Dates are campus days. */
+/** Steps of SCRUM-51. Dates are campus days. */
 public class PlanSteps {
 
     private static final String DOCK = "Plans";
@@ -31,15 +29,13 @@ public class PlanSteps {
     private final FleetFixture fleet;
     private final MutableClock clock;
     private final PlanRules rules;
-    private final JdbcTemplate jdbc;
     private JsonNode subscription;
 
-    public PlanSteps(ApiSession api, FleetFixture fleet, MutableClock clock, PlanRules rules, JdbcTemplate jdbc) {
+    public PlanSteps(ApiSession api, FleetFixture fleet, MutableClock clock, PlanRules rules) {
         this.api = api;
         this.fleet = fleet;
         this.clock = clock;
         this.rules = rules;
-        this.jdbc = jdbc;
     }
 
     @ParameterType("\\d{4}-\\d{2}-\\d{2}")
@@ -79,7 +75,7 @@ public class PlanSteps {
 
     @Given("I have an active plan with the bike {string}")
     public void iHaveAnActivePlanWithTheBike(String frame) {
-        noFreePlanBike("E_BIKE");
+        fleet.noFreePlanBike("E_BIKE");
         String bike = fleet.registerBike(DOCK, "E_BIKE", "PLAN", frame + "-" + fleet.suffix());
         fleet.activate(bike);
         subscribe(PlanType.MONTH.name(), "E_BIKE");
@@ -137,7 +133,7 @@ public class PlanSteps {
 
     @Given("no plan bike of type {string} is free")
     public void noPlanBikeOfTypeIsFree(String type) {
-        noFreePlanBike(type);
+        fleet.noFreePlanBike(type);
     }
 
     @When("I subscribe to a plan for an {string}")
@@ -156,14 +152,5 @@ public class PlanSteps {
         api.token(fleet.myToken());
         api.send("POST", "/api/plans", Map.of("planType", plan, "bikeType", bikeType));
         subscription = api.json();
-    }
-
-    /**
-     * Makes every free plan bike of the type busy, as the scenario needs. The database is shared by the whole run, so
-     * other scenarios and tests may have left free plan bikes behind; none of them needs one later.
-     */
-    private void noFreePlanBike(String type) {
-        jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE bike_usage = 'PLAN' AND type = ? AND state = 'AVAILABLE'",
-            type);
     }
 }

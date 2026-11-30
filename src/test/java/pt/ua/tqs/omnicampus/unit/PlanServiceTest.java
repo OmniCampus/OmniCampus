@@ -26,6 +26,7 @@ import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.dto.BikeResponse;
+import pt.ua.tqs.omnicampus.payments.application.FineService;
 import pt.ua.tqs.omnicampus.plans.api.PlanResponse;
 import pt.ua.tqs.omnicampus.plans.api.SubscribeRequest;
 import pt.ua.tqs.omnicampus.plans.api.SubscriptionResponse;
@@ -52,9 +53,10 @@ class PlanServiceTest {
     private final WaitingListRepository waiting = mock(WaitingListRepository.class);
     private final BikeService bikes = mock(BikeService.class);
     private final UserService users = mock(UserService.class);
+    private final FineService fines = mock(FineService.class);
     private final PlanRules rules = new PlanRules(CAMPUS, 30, new BigDecimal("15.00"), new BigDecimal("60.00"),
         new BigDecimal("100.00"), List.of(LocalDate.parse("2027-02-05")), List.of(LocalDate.parse("2027-07-31")));
-    private final PlanService service = new PlanService(plans, waiting, bikes, users, rules,
+    private final PlanService service = new PlanService(plans, waiting, bikes, users, fines, rules,
         Clock.fixed(NOW, ZoneOffset.UTC));
     private final BikeResponse bike = new BikeResponse("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.PLAN,
         BikeState.RESERVED, "t-1", 80, true, 40.6, -8.6, true, NOW);
@@ -85,9 +87,10 @@ class PlanServiceTest {
     }
 
     @Test
-    @DisplayName("With no free plan bike of the type, the request joins the waiting list")
+    @DisplayName("With no free plan bike of the type, the request joins the waiting list after those ahead of it")
     void testWaitingList() {
         when(bikes.holdFreePlanBike(BikeType.CARGO_BIKE)).thenReturn(Optional.empty());
+        when(waiting.countAhead(any(), any(), any())).thenReturn(2L);
 
         SubscriptionResponse response = service.subscribe(EMAIL,
             new SubscribeRequest(PlanType.SEMESTER, BikeType.CARGO_BIKE));
@@ -96,7 +99,33 @@ class PlanServiceTest {
         assertThat(response.waitingRequest().status()).isEqualTo(WaitingStatus.WAITING);
         assertThat(response.waitingRequest().bikeType()).isEqualTo(BikeType.CARGO_BIKE);
         assertThat(response.waitingRequest().requestedAt()).isEqualTo(NOW);
+        assertThat(response.waitingRequest().position()).isEqualTo(3);
         verify(plans, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("A user with an unpaid fine cannot ask for a plan (BR-23)")
+    void testUnpaidFines() {
+        when(fines.hasUnpaidFines("u-1")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.subscribe(EMAIL, new SubscribeRequest(PlanType.MONTH, BikeType.E_BIKE)))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("unpaid fines");
+        verify(bikes, never()).holdFreePlanBike(any());
+        verify(waiting, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("A user's requests show the position of the one still waiting")
+    void testOwnRequests() {
+        WaitingListRequest request = WaitingListRequest.join("w-1", "u-1", PlanType.YEAR, BikeType.E_BIKE, NOW);
+        when(users.idOf(EMAIL)).thenReturn("u-1");
+        when(waiting.findByUserIdOrderByRequestedAtDesc("u-1")).thenReturn(List.of(request));
+        when(waiting.countAhead(BikeType.E_BIKE, NOW, "w-1")).thenReturn(0L);
+
+        assertThat(service.listOwnRequests(EMAIL)).singleElement()
+            .satisfies(r -> assertThat(r.position()).isEqualTo(1))
+            .satisfies(r -> assertThat(r.planType()).isEqualTo(PlanType.YEAR));
     }
 
     @Test

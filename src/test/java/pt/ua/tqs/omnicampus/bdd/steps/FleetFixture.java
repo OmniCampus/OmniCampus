@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import io.cucumber.spring.ScenarioScope;
@@ -35,6 +36,7 @@ public class FleetFixture {
 
     private final ApiSession api;
     private final JwtTokenProvider tokens;
+    private final JdbcTemplate jdbc;
     private final TelemetryPort telemetry;
     private final AppUserRepository users;
     private final Clock clock;
@@ -49,10 +51,11 @@ public class FleetFixture {
     private String me;
     private Runnable deactivation;
 
-    public FleetFixture(ApiSession api, JwtTokenProvider tokens, TelemetryPort telemetry,
+    public FleetFixture(ApiSession api, JwtTokenProvider tokens, JdbcTemplate jdbc, TelemetryPort telemetry,
                         AppUserRepository users, Clock clock) {
         this.api = api;
         this.tokens = tokens;
+        this.jdbc = jdbc;
         this.telemetry = telemetry;
         this.users = users;
         this.clock = clock;
@@ -157,6 +160,16 @@ public class FleetFixture {
         api.send("GET", "/api/bikes/" + id, null);
         assertThat(api.status()).isEqualTo(200);
         return api.json();
+    }
+
+    /**
+     * Makes every free plan bike of the type busy, as a scenario about a scarce type needs (SCRUM-51, SCRUM-54). The
+     * database is shared by the whole run, so other scenarios and tests may have left free plan bikes behind; none of
+     * them needs one later.
+     */
+    public void noFreePlanBike(String type) {
+        jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE bike_usage = 'PLAN' AND type = ? AND state = 'AVAILABLE'",
+            type);
     }
 
     // ---- rides
