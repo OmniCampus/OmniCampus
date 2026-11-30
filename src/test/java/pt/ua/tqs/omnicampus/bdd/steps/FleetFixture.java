@@ -92,7 +92,11 @@ public class FleetFixture {
 
     /** Registers a bike of this type and pool at the terminal; it starts in MAINTENANCE (BR-26). */
     public String registerBike(String terminal, String type, String usage) {
-        String frame = "FX-" + suffix + "-" + created++;
+        return registerBike(terminal, type, usage, "FX-" + suffix + "-" + created++);
+    }
+
+    /** Registers a bike with this frame number; the Gherkin's frame numbers get the scenario suffix. */
+    public String registerBike(String terminal, String type, String usage, String frame) {
         String terminalId = terminal(terminal);
         bikeId = asOperator(() -> {
             api.send("POST", "/api/bikes", Map.of("frameNumber", frame, "type", type, "usage", usage,
@@ -136,6 +140,10 @@ public class FleetFixture {
     public void deactivateIt() {
         assertThat(deactivation).as("something to deactivate").isNotNull();
         deactivation.run();
+    }
+
+    public String frameNumberOf(String id) {
+        return frameNumbers.get(id);
     }
 
     /** The bike the scenario is about: the last one registered. */

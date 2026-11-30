@@ -202,4 +202,35 @@ class RideTest {
         bike.startRide(CRITERIA);
         return Ride.start("ride-1", "u-1", bike, library, null, NOW, NOW.plus(Duration.ofMinutes(120)));
     }
+
+    @Test
+    @DisplayName("A plan bike is held for its holder: RESERVED when the plan starts and again when docked (BR-13)")
+    void testPlanBike() {
+        Bike bike = bike(BikeState.AVAILABLE);
+        ReflectionTestUtils.setField(bike, "usage", BikeUsage.PLAN);
+
+        bike.holdForPlan();
+        assertThat(bike.getState()).isEqualTo(BikeState.RESERVED);
+        bike.startReservedRide();
+        bike.dock(engineering);
+
+        assertThat(bike.getState()).isEqualTo(BikeState.RESERVED);
+        assertThatThrownBy(bike::holdForPlan).hasMessage("bike is no longer available");
+        Bike shortBike = bike(BikeState.AVAILABLE);
+        assertThatThrownBy(shortBike::holdForPlan).hasMessage("bike is no longer available");
+    }
+
+    @Test
+    @DisplayName("A plan ride is due when the plan ends and is never fined for overtime (BR-19 is for short rides)")
+    void testPlanRideHasNoOvertime() {
+        Bike bike = bike(BikeState.RESERVED);
+        ReflectionTestUtils.setField(bike, "usage", BikeUsage.PLAN);
+        bike.startReservedRide();
+        Ride ride = Ride.startPlanRide("ride-1", "u-1", bike, library, "p-1", NOW, NOW.plus(Duration.ofHours(1)));
+
+        ride.end(engineering, NOW.plus(Duration.ofHours(3)));
+
+        assertThat(ride.getPlanId()).isEqualTo("p-1");
+        assertThat(ride.getOvertimeMinutes()).isZero();
+    }
 }

@@ -47,6 +47,8 @@ import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.ReservationRepository;
 import pt.ua.tqs.omnicampus.repository.RideRepository;
+import pt.ua.tqs.omnicampus.plans.application.ActivePlan;
+import pt.ua.tqs.omnicampus.plans.application.PlanService;
 import pt.ua.tqs.omnicampus.service.AvailabilityRules;
 import pt.ua.tqs.omnicampus.service.ReservationRules;
 import pt.ua.tqs.omnicampus.service.RideService;
@@ -64,9 +66,10 @@ class RideServiceTest {
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final TerminalService terminals = mock(TerminalService.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final PlanService plans = mock(PlanService.class);
     private final RideService service = new RideService(rides, reservations, bikes, users,
         new ReservationRules(Duration.ofMinutes(120)), new AvailabilityRules(Duration.ofMinutes(5), 20), terminals,
-        events, Clock.fixed(NOW, ZoneOffset.UTC));
+        plans, events, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);
 
     private Bike bike(String id, BikeState state) {
@@ -120,6 +123,23 @@ class RideServiceTest {
         assertThat(ride.reservationId()).isEqualTo("r-1");
         assertThat(ride.dueAt()).isEqualTo(reservation.getEndAt());
         assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.STARTED);
+        assertThat(bike.getState()).isEqualTo(BikeState.IN_USE);
+    }
+
+    @Test
+    @DisplayName("The holder of a plan rides its bike without a reservation, until the plan ends (BR-13)")
+    void testPlanRide() {
+        signedIn();
+        Bike bike = bike("b-1", BikeState.RESERVED);
+        ReflectionTestUtils.setField(bike, "usage", BikeUsage.PLAN);
+        Instant planEnds = NOW.plus(Duration.ofDays(20));
+        when(plans.activePlanOf("u-1", "b-1")).thenReturn(Optional.of(new ActivePlan("p-1", planEnds)));
+
+        RideResponse ride = service.start(EMAIL, new RideRequest("b-1"));
+
+        assertThat(ride.planId()).isEqualTo("p-1");
+        assertThat(ride.reservationId()).isNull();
+        assertThat(ride.dueAt()).isEqualTo(planEnds);
         assertThat(bike.getState()).isEqualTo(BikeState.IN_USE);
     }
 

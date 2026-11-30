@@ -80,10 +80,37 @@ public final class ApiFixture {
 
     /** A bike registered at the terminal: MAINTENANCE until activated (BR-26). */
     public String bike(String terminalId, String usage) throws Exception {
+        return bike(terminalId, usage, "E_BIKE");
+    }
+
+    public String bike(String terminalId, String usage, String type) throws Exception {
         return id(mvc.perform(post("/api/bikes").header("Authorization", operator())
             .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"frameNumber\":\"%s\",\"type\":\"E_BIKE\",\"usage\":\"%s\",\"terminalId\":\"%s\"}"
-                .formatted(unique("IT"), usage, terminalId))));
+            .content("{\"frameNumber\":\"%s\",\"type\":\"%s\",\"usage\":\"%s\",\"terminalId\":\"%s\"}"
+                .formatted(unique("IT"), type, usage, terminalId))));
+    }
+
+    /** A plan bike of this type, docked and activated: free for a new plan (SCRUM-51). */
+    public String freePlanBike(String type) throws Exception {
+        String bike = bike(terminal(10), "PLAN", type);
+        mvc.perform(patch("/api/bikes/" + bike + "/activate").header("Authorization", operator()))
+            .andExpect(status().isOk());
+        return bike;
+    }
+
+    /**
+     * Makes every free plan bike of this type busy, so that the next subscription for it finds none (SCRUM-51). The
+     * database is shared by the run, so other tests may have left free plan bikes behind.
+     */
+    public void noFreePlanBike(String type) {
+        jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE bike_usage = 'PLAN' AND type = ? AND state = 'AVAILABLE'",
+            type);
+    }
+
+    public ResultActions subscribe(AppUser user, String planType, String bikeType) throws Exception {
+        return mvc.perform(post("/api/plans").header("Authorization", bearer(user))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"planType\":\"%s\",\"bikeType\":\"%s\"}".formatted(planType, bikeType)));
     }
 
     /** A short-use bike AVAILABLE at the terminal, with fresh telemetry and a charged battery (BR-04). */
