@@ -7,16 +7,16 @@ import java.util.stream.Collectors;
 
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.BikeType;
-import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
-import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.Terminal;
+import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
+import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
+import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
@@ -37,7 +37,7 @@ public class TerminalService {
     public TerminalResponse register(TerminalRequest request) {
         String name = request.name().trim();
         if (terminalRepository.existsByNameIgnoreCase(name)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "terminal name already in use");
+            throw new TerminalNameInUseException();
         }
 
         Terminal terminal = new Terminal(UUID.randomUUID().toString(), name, request.docks(),
@@ -50,7 +50,7 @@ public class TerminalService {
                 throw e;
             }
             // Lost a race against a concurrent registration of the same name.
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "terminal name already in use");
+            throw new TerminalNameInUseException();
         }
     }
 
@@ -59,11 +59,13 @@ public class TerminalService {
      * all. End users only see terminals they can use; staff also see deactivated ones.
      */
     @Transactional(readOnly = true)
-    public List<TerminalResponse> list(boolean includeInactive, BikeType type) {
+    public List<TerminalResponse> list(Authentication authentication, BikeType type) {
+        boolean staff = authentication.getAuthorities().stream()
+            .anyMatch(a -> "ROLE_OPERATOR".equals(a.getAuthority()) || "ROLE_ADMIN".equals(a.getAuthority()));
         Map<String, List<TerminalBikeCount>> counts = bikeRepository
             .countDockedByTerminalAndType(Bike.OFFERED_STATE, Bike.OFFERED_USAGE).stream()
             .collect(Collectors.groupingBy(TerminalBikeCount::terminalId));
-        List<Terminal> terminals = includeInactive ? terminalRepository.findAll() : terminalRepository.findByActiveTrue();
+        List<Terminal> terminals = staff ? terminalRepository.findAll() : terminalRepository.findByActiveTrue();
         return terminals.stream()
             .map(t -> {
                 List<TerminalBikeCount> rows = counts.getOrDefault(t.getId(), List.of());
@@ -81,10 +83,9 @@ public class TerminalService {
      */
     @Transactional
     public TerminalResponse deactivate(String id) {
-        Terminal terminal = terminalRepository.findByIdForUpdate(id)
-            .orElseThrow(() -> new ResourceNotFoundException("terminal not found"));
+        Terminal terminal = terminalRepository.findByIdForUpdate(id).orElseThrow(TerminalNotFoundException::new);
         if (bikeRepository.countByTerminalId(id) > 0) {
-            throw new BusinessRuleViolationException("terminal still holds bikes");
+            throw new TerminalNotEmptyException();
         }
         terminal.setActive(false);
         return TerminalResponse.empty(terminalRepository.save(terminal));

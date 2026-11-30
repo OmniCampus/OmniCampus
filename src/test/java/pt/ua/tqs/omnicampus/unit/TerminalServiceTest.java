@@ -17,15 +17,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
-import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
-import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.Terminal;
+import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
+import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
+import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
@@ -35,10 +37,21 @@ import pt.ua.tqs.omnicampus.service.TerminalService;
 
 class TerminalServiceTest {
 
+    private static final Authentication END_USER = auth("ROLE_END_USER");
+
     private final TerminalRepository repository = mock(TerminalRepository.class);
     private final BikeRepository bikes = mock(BikeRepository.class);
     private final TerminalService service = new TerminalService(repository, bikes);
     private final TerminalRequest request = new TerminalRequest("Library", 5, 40.6, -8.6);
+
+    private static void assertDomainFailure(Runnable call, Class<? extends RuntimeException> type, String reason) {
+        assertThatThrownBy(call::run).isInstanceOf(type).hasMessage(reason);
+    }
+
+    private static Authentication auth(String authority) {
+        return new UsernamePasswordAuthenticationToken("user@uvs.example", null,
+            List.of(new SimpleGrantedAuthority(authority)));
+    }
 
     @Test
     @DisplayName("A name-index violation on insert is a 409")
@@ -46,9 +59,7 @@ class TerminalServiceTest {
         when(repository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("x",
             new RuntimeException("duplicate key value violates unique constraint \"uq_terminals_name\"")));
 
-        assertThatThrownBy(() -> service.register(request))
-            .isInstanceOfSatisfying(ResponseStatusException.class,
-                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        assertThatThrownBy(() -> service.register(request)).isInstanceOf(TerminalNameInUseException.class);
     }
 
     @Test
@@ -60,21 +71,13 @@ class TerminalServiceTest {
         assertThatThrownBy(() -> service.register(request)).isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    private static void assertConflict(Runnable call, String reason) {
-        assertThatThrownBy(call::run)
-            .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
-                assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-                assertThat(e.getReason()).isEqualTo(reason);
-            });
-    }
-
     @Test
     @DisplayName("A name already in use, ignoring case and surrounding spaces, is rejected before inserting")
     void testDuplicateNameRejected() {
         when(repository.existsByNameIgnoreCase("Library")).thenReturn(true);
 
-        assertConflict(() -> service.register(new TerminalRequest("  Library ", 5, 40.6, -8.6)),
-            "terminal name already in use");
+        assertDomainFailure(() -> service.register(new TerminalRequest("  Library ", 5, 40.6, -8.6)),
+            TerminalNameInUseException.class, "terminal name already in use");
         verify(repository, never()).saveAndFlush(any());
     }
 
@@ -90,11 +93,19 @@ class TerminalServiceTest {
         if (deactivated) {
             assertThat(service.deactivate("t-1").active()).isFalse();
         } else {
-            assertThatThrownBy(() -> service.deactivate("t-1"))
-                .isInstanceOf(BusinessRuleViolationException.class)
-                .hasMessage("terminal still holds bikes");
+            assertDomainFailure(() -> service.deactivate("t-1"), TerminalNotEmptyException.class,
+                "terminal still holds bikes");
+            assertThat(terminal.isActive()).isTrue();
             verify(repository, never()).save(any());
         }
+    }
+
+    @Test
+    @DisplayName("Deactivating a terminal that does not exist reports it as missing")
+    void testDeactivateUnknown() {
+        when(repository.findByIdForUpdate("missing")).thenReturn(Optional.empty());
+
+        assertDomainFailure(() -> service.deactivate("missing"), TerminalNotFoundException.class, "terminal not found");
     }
 
     private void fleet() {
@@ -113,7 +124,7 @@ class TerminalServiceTest {
     void testAvailabilityPerTerminal() {
         fleet();
 
-        List<TerminalResponse> terminals = service.list(false, null);
+        List<TerminalResponse> terminals = service.list(END_USER, null);
 
         TerminalResponse library = terminals.get(0);
         assertThat(library.freeDocks()).isEqualTo(12 - 5);
@@ -132,11 +143,11 @@ class TerminalServiceTest {
     void testFilterByType(BikeType type, long expected) {
         fleet();
 
-        assertThat(service.list(false, type).get(0).availableBikes()).isEqualTo(expected);
+        assertThat(service.list(END_USER, type).get(0).availableBikes()).isEqualTo(expected);
     }
 
     @Test
-    @DisplayName("End users get only active terminals; staff also get deactivated ones")
+    @DisplayName("End users get only active terminals; operators and admins also get deactivated ones")
     void testListVisibility() {
         Terminal active = new Terminal("t-1", "Library", 12, 40.6, -8.6);
         Terminal inactive = new Terminal("t-2", "Old Library", 12, 40.6, -8.6);
@@ -144,17 +155,8 @@ class TerminalServiceTest {
         when(repository.findByActiveTrue()).thenReturn(List.of(active));
         when(repository.findAll()).thenReturn(List.of(active, inactive));
 
-        assertThat(service.list(false, null)).extracting("id").containsExactly("t-1");
-        assertThat(service.list(true, null)).extracting("id").containsExactly("t-1", "t-2");
-    }
-
-    @Test
-    @DisplayName("Deactivating an unknown terminal is reported as not found")
-    void testDeactivateUnknown() {
-        when(repository.findByIdForUpdate("nope")).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.deactivate("nope"))
-            .isInstanceOf(ResourceNotFoundException.class)
-            .hasMessage("terminal not found");
+        assertThat(service.list(END_USER, null)).extracting("id").containsExactly("t-1");
+        assertThat(service.list(auth("ROLE_OPERATOR"), null)).extracting("id").containsExactly("t-1", "t-2");
+        assertThat(service.list(auth("ROLE_ADMIN"), null)).extracting("id").containsExactly("t-1", "t-2");
     }
 }

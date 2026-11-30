@@ -41,7 +41,11 @@ jobs:
  
       - name: Quality gate (tests + Checkstyle, SpotBugs, JaCoCo)
         run: mvn -B verify -Pquality
- 
+
+      # The simulator is a separate Maven project (own container), with the same checks.
+      - name: Fleet simulator (tests + Checkstyle, SpotBugs, JaCoCo)
+        run: mvn -B -f simulator/pom.xml verify -Pquality
+
       - name: SonarCloud analysis and blocking quality gate
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

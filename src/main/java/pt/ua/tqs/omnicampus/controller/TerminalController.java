@@ -38,9 +38,7 @@ public class TerminalController {
     @GetMapping
     public List<TerminalResponse> list(Authentication authentication,
             @RequestParam(required = false) BikeType type) {
-        boolean staff = authentication.getAuthorities().stream()
-            .anyMatch(a -> "ROLE_OPERATOR".equals(a.getAuthority()) || "ROLE_ADMIN".equals(a.getAuthority()));
-        return terminalService.list(staff, type);
+        return terminalService.list(authentication, type);
     }
 
     @PatchMapping("/{id}/deactivate")
