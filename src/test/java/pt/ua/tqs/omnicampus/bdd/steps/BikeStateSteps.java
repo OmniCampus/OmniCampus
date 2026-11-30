@@ -7,8 +7,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 
-import org.springframework.jdbc.core.JdbcTemplate;
-
 import io.cucumber.java.en.Given;
 
 /** A bike in a given lifecycle state, reached through the API as users and operators do (SCRUM-76, SCRUM-72). */
@@ -18,12 +16,10 @@ public class BikeStateSteps {
 
     private final ApiSession api;
     private final FleetFixture fleet;
-    private final JdbcTemplate jdbc;
 
-    public BikeStateSteps(ApiSession api, FleetFixture fleet, JdbcTemplate jdbc) {
+    public BikeStateSteps(ApiSession api, FleetFixture fleet) {
         this.api = api;
         this.fleet = fleet;
-        this.jdbc = jdbc;
     }
 
     @Given("a bike in the state {string}")
@@ -44,12 +40,13 @@ public class BikeStateSteps {
                 assertThat(api.status()).isEqualTo(201);
             }
             case "RETIRED" -> {
-                // Retiring is SCRUM-72; until then the state is set directly.
                 fleet.registerBike(DEPOT, "E_BIKE", "SHORT");
-                jdbc.update("UPDATE bikes SET state = 'RETIRED', terminal_id = NULL WHERE id = ?", fleet.bike());
+                assertThat(fleet.command(fleet.bike(), "retire")).isEqualTo(200);
             }
             default -> throw new IllegalArgumentException("unknown bike state " + state);
         }
         assertThat(fleet.bikeAsOperator(fleet.bike()).get("state").asString()).isEqualTo(state);
+        String bike = fleet.bike();
+        fleet.onDeactivate(() -> fleet.command(bike, "deactivate"));
     }
 }

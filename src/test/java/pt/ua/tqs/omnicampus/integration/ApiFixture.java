@@ -24,8 +24,8 @@ import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 
 /**
  * The fleet and users of the integration tests from SCRUM-46 on, created through the API like a client would, with
- * unique names because the database is shared by the whole run. Bikes are made AVAILABLE with fresh telemetry and a
- * charged battery directly in the database until the lifecycle commands of SCRUM-72 exist.
+ * unique names because the database is shared by the whole run. Bikes are activated by the operator (SCRUM-72) and get
+ * fresh telemetry and a charged battery directly in the database, as if the simulator had reported them.
  */
 public final class ApiFixture {
 
@@ -89,8 +89,10 @@ public final class ApiFixture {
     /** A short-use bike AVAILABLE at the terminal, with fresh telemetry and a charged battery (BR-04). */
     public String availableBike(String terminalId) throws Exception {
         String bike = bike(terminalId, "SHORT");
-        jdbc.update("UPDATE bikes SET state = 'AVAILABLE', last_telemetry_at = now(), battery_pct = 80 WHERE id = ?",
-            bike);
+        mvc.perform(patch("/api/bikes/" + bike + "/activate").header("Authorization", operator()))
+            .andExpect(status().isOk());
+        // As if the simulator had just reported the bike (SCRUM-81).
+        jdbc.update("UPDATE bikes SET last_telemetry_at = now(), battery_pct = 80 WHERE id = ?", bike);
         return bike;
     }
 

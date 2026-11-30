@@ -186,4 +186,17 @@ class BikeServiceTest {
             .isInstanceOf(BusinessRuleViolationException.class)
             .hasMessage("bike was changed by another request, try again");
     }
+
+    @Test
+    @DisplayName("The operator's lifecycle commands change the stored bike (SCRUM-72)")
+    void testLifecycleCommands() {
+        Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.SHORT, library);
+        when(bikes.findById("b-1")).thenReturn(Optional.of(bike));
+
+        assertThat(service.activate("b-1").state()).isEqualTo(BikeState.AVAILABLE);
+        assertThat(service.deactivate("b-1").state()).isEqualTo(BikeState.MAINTENANCE);
+        assertThat(service.retire("b-1").state()).isEqualTo(BikeState.RETIRED);
+        assertThatThrownBy(() -> service.activate("b-1")).isInstanceOf(BusinessRuleViolationException.class);
+        assertThatThrownBy(() -> service.retire("nope")).isInstanceOf(ResourceNotFoundException.class);
+    }
 }

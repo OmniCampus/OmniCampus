@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.Map;
 
 import io.cucumber.java.en.Then;
+import io.cucumber.java.en.When;
 
 public class CommonSteps {
 
@@ -15,9 +16,17 @@ public class CommonSteps {
         "terminal is full", 409);
 
     private final ApiSession api;
+    private final FleetFixture fleet;
 
-    public CommonSteps(ApiSession api) {
+    public CommonSteps(ApiSession api, FleetFixture fleet) {
         this.api = api;
+        this.fleet = fleet;
+    }
+
+    /** Deactivates what the scenario is about: a terminal (SCRUM-70) or a bike (SCRUM-72). */
+    @When("I deactivate it")
+    public void iDeactivateIt() {
+        fleet.deactivateIt();
     }
 
     @Then("the response status is {int}")

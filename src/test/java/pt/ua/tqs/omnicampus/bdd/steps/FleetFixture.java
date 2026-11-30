@@ -9,7 +9,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import io.cucumber.spring.ScenarioScope;
@@ -36,7 +35,6 @@ public class FleetFixture {
 
     private final ApiSession api;
     private final JwtTokenProvider tokens;
-    private final JdbcTemplate jdbc;
     private final TelemetryPort telemetry;
     private final AppUserRepository users;
     private final Clock clock;
@@ -49,12 +47,12 @@ public class FleetFixture {
     private String bikeId;
     private String rideId;
     private String me;
+    private Runnable deactivation;
 
-    public FleetFixture(ApiSession api, JwtTokenProvider tokens, JdbcTemplate jdbc, TelemetryPort telemetry,
+    public FleetFixture(ApiSession api, JwtTokenProvider tokens, TelemetryPort telemetry,
                         AppUserRepository users, Clock clock) {
         this.api = api;
         this.tokens = tokens;
-        this.jdbc = jdbc;
         this.telemetry = telemetry;
         this.users = users;
         this.clock = clock;
@@ -117,9 +115,27 @@ public class FleetFixture {
         return id;
     }
 
-    /** Moves a bike from MAINTENANCE to AVAILABLE. */
+    /** Activates a bike, as the operator does (SCRUM-72): from MAINTENANCE to AVAILABLE. */
     public void activate(String id) {
-        jdbc.update("UPDATE bikes SET state = 'AVAILABLE' WHERE id = ?", id);
+        command(id, "activate");
+    }
+
+    /** Sends a lifecycle command of the operator for the bike and returns the response status. */
+    public int command(String id, String command) {
+        return asOperator(() -> {
+            api.send("PATCH", "/api/bikes/" + id + "/" + command, null);
+            return api.status();
+        });
+    }
+
+    /** What "it" is in "When I deactivate it": the terminal or bike the scenario is about. */
+    public void onDeactivate(Runnable deactivation) {
+        this.deactivation = deactivation;
+    }
+
+    public void deactivateIt() {
+        assertThat(deactivation).as("something to deactivate").isNotNull();
+        deactivation.run();
     }
 
     /** The bike the scenario is about: the last one registered. */
