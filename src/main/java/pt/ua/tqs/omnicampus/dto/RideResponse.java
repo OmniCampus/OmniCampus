@@ -10,13 +10,14 @@ import pt.ua.tqs.omnicampus.domain.RideStatus;
  * it took and its overtime, in started minutes (SCRUM-47).
  */
 public record RideResponse(
-    String id, String bikeId, String frameNumber, String reservationId, String fromTerminalId, Instant startedAt,
-    Instant dueAt, RideStatus status, Instant endedAt, String toTerminalId, Long durationMinutes, Integer overtimeMinutes
+    String id, String bikeId, String frameNumber, String reservationId, String planId, String fromTerminalId,
+    Instant startedAt, Instant dueAt, RideStatus status, Instant endedAt, String toTerminalId, Long durationMinutes,
+    Integer overtimeMinutes
 ) {
     public static RideResponse of(Ride ride) {
         String to = ride.getToTerminal() == null ? null : ride.getToTerminal().getId();
         return new RideResponse(ride.getId(), ride.getBike().getId(), ride.getBike().getFrameNumber(),
-            ride.getReservationId(), ride.getFromTerminal().getId(), ride.getStartedAt(), ride.getDueAt(),
+            ride.getReservationId(), ride.getPlanId(), ride.getFromTerminal().getId(), ride.getStartedAt(), ride.getDueAt(),
             ride.getStatus(), ride.getEndedAt(), to, ride.getDurationMinutes(), ride.getOvertimeMinutes());
     }
 }

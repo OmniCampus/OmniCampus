@@ -35,6 +35,10 @@ public class Ride {
     @Column(name = "reservation_id")
     private String reservationId;
 
+    // The plan whose holder rides its bike (SCRUM-51), empty for a short ride.
+    @Column(name = "plan_id")
+    private String planId;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "from_terminal_id", nullable = false)
     private Terminal fromTerminal;
@@ -82,6 +86,19 @@ public class Ride {
      */
     public static Ride start(String id, String userId, Bike bike, Terminal fromTerminal, String reservationId,
                              Instant now, Instant dueAt) {
+        return create(id, userId, bike, fromTerminal, reservationId, now, dueAt);
+    }
+
+    /** A ride of a plan holder on their bike (SCRUM-51, BR-13), due when the plan ends. */
+    public static Ride startPlanRide(String id, String userId, Bike bike, Terminal fromTerminal, String planId,
+                                     Instant now, Instant planEndsAt) {
+        Ride ride = create(id, userId, bike, fromTerminal, null, now, planEndsAt);
+        ride.planId = planId;
+        return ride;
+    }
+
+    private static Ride create(String id, String userId, Bike bike, Terminal fromTerminal, String reservationId,
+                               Instant now, Instant dueAt) {
         if (bike.getState() != BikeState.IN_USE) {
             throw new IllegalStateException("the bike must be in use before the ride starts");
         }
@@ -102,7 +119,8 @@ public class Ride {
         if (status != RideStatus.IN_PROGRESS) {
             throw new BusinessRuleViolationException(ALREADY_ENDED);
         }
-        long lateSeconds = Math.max(0, Duration.between(dueAt, now).getSeconds());
+        // Overtime is fined on short rides only (BR-19); a plan bike returned late is SCRUM-58 (BR-20).
+        long lateSeconds = planId != null ? 0 : Math.max(0, Duration.between(dueAt, now).getSeconds());
         this.overtimeMinutes = (int) ((lateSeconds + SECONDS_PER_MINUTE - 1) / SECONDS_PER_MINUTE);
         this.endedAt = now;
         this.toTerminal = at;
@@ -128,6 +146,10 @@ public class Ride {
 
     public String getReservationId() {
         return reservationId;
+    }
+
+    public String getPlanId() {
+        return planId;
     }
 
     public Terminal getFromTerminal() {

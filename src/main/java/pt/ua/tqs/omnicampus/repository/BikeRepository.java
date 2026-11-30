@@ -37,6 +37,15 @@ public interface BikeRepository extends JpaRepository<Bike, String> {
         @Param("state") BikeState offeredState, @Param("usage") BikeUsage offeredUsage,
         @Param("telemetrySince") Instant telemetrySince, @Param("batteryThreshold") int batteryThreshold);
 
+    /**
+     * A free plan bike of this type, docked, locked until the transaction ends (SCRUM-51); bikes locked by a concurrent
+     * subscription are skipped, so two subscribers never get the same bike.
+     */
+    @Query(value = "SELECT * FROM bikes WHERE bike_usage = 'PLAN' AND type = :type AND state = 'AVAILABLE'"
+        + " AND open_tickets = 0 AND terminal_id IS NOT NULL ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED",
+        nativeQuery = true)
+    Optional<Bike> findFreePlanBikeForUpdate(@Param("type") String type);
+
     /** The bikes docked at each terminal that holds any, whatever their state: each one takes a dock (BR-05). */
     @Query("select new pt.ua.tqs.omnicampus.repository.TerminalOccupancy(b.terminal.id, count(b)) "
         + "from Bike b where b.terminal is not null group by b.terminal.id")

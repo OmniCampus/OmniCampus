@@ -27,6 +27,8 @@ import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.EndRideRequest;
 import pt.ua.tqs.omnicampus.dto.RideRequest;
 import pt.ua.tqs.omnicampus.dto.RideResponse;
+import pt.ua.tqs.omnicampus.plans.application.ActivePlan;
+import pt.ua.tqs.omnicampus.plans.application.PlanService;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.ReservationRepository;
@@ -46,12 +48,13 @@ public class RideService {
     private final ReservationRules rules;
     private final AvailabilityRules availability;
     private final TerminalService terminalService;
+    private final PlanService plans;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
     public RideService(RideRepository rideRepository, ReservationRepository reservationRepository,
                        BikeRepository bikeRepository, AppUserRepository userRepository, ReservationRules rules,
-                       AvailabilityRules availability, TerminalService terminalService,
+                       AvailabilityRules availability, TerminalService terminalService, PlanService plans,
                        ApplicationEventPublisher events, Clock clock) {
         this.rideRepository = rideRepository;
         this.reservationRepository = reservationRepository;
@@ -60,14 +63,16 @@ public class RideService {
         this.rules = rules;
         this.availability = availability;
         this.terminalService = terminalService;
+        this.plans = plans;
         this.events = events;
         this.clock = clock;
     }
 
     /**
      * Starts a ride for the caller. With a confirmed reservation of this bike, the ride is that reservation and must
-     * end by the end of its period; otherwise it is an immediate use of an available bike, due after the maximum
-     * duration of a short reservation (BR-06). A user with another reservation or a ride in progress is refused.
+     * end by the end of its period; the holder of a plan of this bike rides it until the plan ends (BR-13);
+     * otherwise it is an immediate use of an available bike, due after the maximum duration of a short reservation
+     * (BR-06). A user with another reservation or a ride in progress is refused.
      */
     @Transactional
     public RideResponse start(String email, RideRequest request) {
@@ -83,8 +88,14 @@ public class RideService {
         Optional<Reservation> reservation = reservationRepository.findByUserIdAndStatus(user.getId(),
             ReservationStatus.CONFIRMED);
         Ride ride;
+        Optional<ActivePlan> plan = plans.activePlanOf(user.getId(), bike.getId());
         if (reservation.isPresent()) {
             ride = startReserved(user, bike, from, reservation.get(), now);
+        } else if (plan.isPresent()) {
+            // A plan holder rides their bike without a reservation (BR-13).
+            bike.startReservedRide();
+            ride = Ride.startPlanRide(UUID.randomUUID().toString(), user.getId(), bike, from, plan.get().planId(), now,
+                plan.get().endsAt());
         } else {
             bike.startRide(availability.at(now));
             ride = Ride.start(UUID.randomUUID().toString(), user.getId(), bike, from, null, now,

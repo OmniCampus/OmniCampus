@@ -24,6 +24,16 @@ public class UserService {
             .orElseThrow(() -> new ResourceNotFoundException("user not found"));
     }
 
+    /**
+     * The id of the user signed in with this email, with their row locked until the caller's transaction ends: one
+     * user's concurrent requests for a plan are serialised (BR-12).
+     */
+    @Transactional
+    public String lockedIdOf(String email) {
+        return userRepository.findByEmailForUpdate(email).map(user -> user.getId())
+            .orElseThrow(() -> new ResourceNotFoundException("user not found"));
+    }
+
     /** The id of the user signed in with this email (the subject of the JWT). */
     @Transactional(readOnly = true)
     public String idOf(String email) {

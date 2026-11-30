@@ -2,6 +2,7 @@ package pt.ua.tqs.omnicampus.service;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import pt.ua.tqs.omnicampus.domain.Bike;
+import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.Terminal;
@@ -89,6 +91,15 @@ public class BikeService {
     @Transactional
     public BikeResponse ticketOpened(String id) {
         return change(id, Bike::ticketOpened);
+    }
+
+    /** Holds a free plan bike of this type for a new plan, if there is one (SCRUM-51, BR-13). */
+    @Transactional
+    public Optional<BikeResponse> holdFreePlanBike(BikeType type) {
+        return bikeRepository.findFreePlanBikeForUpdate(type.name()).map(bike -> {
+            bike.holdForPlan();
+            return BikeResponse.of(bikeRepository.saveAndFlush(bike));
+        });
     }
 
     /** Puts a bike in MAINTENANCE with no open ticket back into service (SCRUM-72, BR-26). */

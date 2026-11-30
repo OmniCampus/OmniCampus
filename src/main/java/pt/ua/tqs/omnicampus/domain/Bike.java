@@ -145,7 +145,10 @@ public class Bike {
         leaveDock();
     }
 
-    /** Starts the ride of a reservation on this bike (SCRUM-46): the bike must be RESERVED for it. */
+    /**
+     * Starts the ride of a reservation on this bike (SCRUM-46), or of its plan holder (SCRUM-51): the bike must be
+     * RESERVED for them.
+     */
     public void startReservedRide() {
         if (state != BikeState.RESERVED) {
             throw new BusinessRuleViolationException(NOT_AVAILABLE);
@@ -154,15 +157,29 @@ public class Bike {
     }
 
     /**
-     * Docks the bike at the end of a ride (SCRUM-47): it is AVAILABLE again at that terminal, or in MAINTENANCE if a
-     * ticket was opened during the ride (SCRUM-76). The terminal was checked for a free dock before (BR-05).
+     * Docks the bike at the end of a ride (SCRUM-47): it is AVAILABLE again at that terminal, RESERVED again if it is a
+     * plan bike (SCRUM-51), or in MAINTENANCE if a ticket was opened during the ride (SCRUM-76). The terminal was
+     * checked for a free dock before (BR-05).
      */
     public void dock(Terminal at) {
         if (state != BikeState.IN_USE) {
             throw new IllegalStateException("only a bike in use is docked at the end of a ride");
         }
-        state = openTickets > 0 ? BikeState.MAINTENANCE : BikeState.AVAILABLE;
+        if (openTickets > 0) {
+            state = BikeState.MAINTENANCE;
+        } else {
+            // A plan bike docked by its holder stays held for them (BR-13).
+            state = usage == BikeUsage.PLAN ? BikeState.RESERVED : BikeState.AVAILABLE;
+        }
         terminal = at;
+    }
+
+    /** Holds a free plan bike for a new plan (SCRUM-51, BR-13): it is RESERVED for the holder, docked or not. */
+    public void holdForPlan() {
+        if (usage != BikeUsage.PLAN || state != BikeState.AVAILABLE) {
+            throw new BusinessRuleViolationException(NOT_AVAILABLE);
+        }
+        state = BikeState.RESERVED;
     }
 
     /**
