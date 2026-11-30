@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.jayway.jsonpath.JsonPath;
 
+import pt.ua.tqs.omnicampus.domain.AvailabilityCriteria;
 import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
@@ -56,8 +57,12 @@ class AvailabilityIT extends AbstractOmniCampusIT {
     }
 
     private String terminal() throws Exception {
+        return terminal(10);
+    }
+
+    private String terminal(int docks) throws Exception {
         String body = """
-            {"name":"%s","docks":10,"latitude":40.63,"longitude":-8.65}""".formatted(unique("Terminal"));
+            {"name":"%s","docks":%d,"latitude":40.63,"longitude":-8.65}""".formatted(unique("Terminal"), docks);
         String json = mvc.perform(post("/api/terminals").header("Authorization", bearer(Role.OPERATOR))
                 .contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isCreated())
@@ -78,7 +83,7 @@ class AvailabilityIT extends AbstractOmniCampusIT {
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         // A ridden bike is not in a dock, so it has no terminal.
-        jdbc.update("UPDATE bikes SET state = ?, last_telemetry_at = now(),"
+        jdbc.update("UPDATE bikes SET state = ?, last_telemetry_at = now(), battery_pct = 80,"
             + " terminal_id = CASE WHEN ? = 'IN_USE' THEN NULL ELSE terminal_id END WHERE id = ?",
             state, state, JsonPath.read(json, "$.id"));
     }
@@ -143,6 +148,20 @@ class AvailabilityIT extends AbstractOmniCampusIT {
             .andExpect(jsonPath("$[?(@.id=='" + id + "')].freeDocks").value(hasItem(10 - 2)));
     }
 
+    @ParameterizedTest(name = "battery {0}% -> {1} available")
+    @DisplayName("An AVAILABLE bike is counted only at or above the battery threshold of 20 % (BR-04, SCRUM-50)")
+    @CsvSource({"19, 0", "20, 1", "21, 1"})
+    void testBatteryThresholdCounted(int battery, int expected) throws Exception {
+        String id = terminal();
+        bike(id, "E_BIKE", "SHORT", "AVAILABLE");
+        jdbc.update("UPDATE bikes SET battery_pct = ? WHERE terminal_id = ?", battery, id);
+
+        mvc.perform(get("/api/terminals").header("Authorization", bearer(Role.END_USER)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.id=='" + id + "')].availableBikes").value(hasItem(expected)))
+            .andExpect(jsonPath("$[?(@.id=='" + id + "')].freeDocks").value(hasItem(10 - 1)));
+    }
+
     @Test
     @DisplayName("A terminal without bikes shows no available bike")
     void testEmptyTerminal() throws Exception {
@@ -166,9 +185,9 @@ class AvailabilityIT extends AbstractOmniCampusIT {
     }
 
     @Test
-    @DisplayName("The availability query counts exactly the bikes the domain rule offers: every state, pool and telemetry age")
+    @DisplayName("The availability query counts exactly the bikes the domain rule offers: every state, pool, telemetry age and battery")
     void testQueryAgreesWithTheDomainRule() throws Exception {
-        String id = terminal();
+        String id = terminal(16);
         for (BikeState state : BikeState.values()) {
             for (BikeUsage usage : BikeUsage.values()) {
                 bike(id, "E_BIKE", usage.name(), state.name());
@@ -179,19 +198,29 @@ class AvailabilityIT extends AbstractOmniCampusIT {
         bike(id, "E_BIKE", "SHORT", "AVAILABLE");
         jdbc.update("UPDATE bikes SET last_telemetry_at = now() - interval '10 minutes' WHERE id = (SELECT min(id)"
             + " FROM bikes WHERE terminal_id = ? AND state = 'AVAILABLE' AND bike_usage = 'SHORT')", id);
-        Instant telemetrySince = Instant.now().minus(Duration.ofMinutes(5));
+        // Two more AVAILABLE short-use bikes with fresh telemetry: one just below the battery threshold, one with no
+        // battery reported (SCRUM-50).
+        bike(id, "E_BIKE", "SHORT", "AVAILABLE");
+        bike(id, "E_BIKE", "SHORT", "AVAILABLE");
+        jdbc.update("UPDATE bikes SET battery_pct = 19 WHERE id = (SELECT min(id) FROM bikes WHERE terminal_id = ?"
+            + " AND state = 'AVAILABLE' AND bike_usage = 'SHORT' AND last_telemetry_at > now() - interval '1 minute')", id);
+        jdbc.update("UPDATE bikes SET battery_pct = NULL WHERE id = (SELECT max(id) FROM bikes WHERE terminal_id = ?"
+            + " AND state = 'AVAILABLE' AND bike_usage = 'SHORT' AND battery_pct = 80"
+            + " AND last_telemetry_at > now() - interval '1 minute')", id);
+        AvailabilityCriteria criteria = new AvailabilityCriteria(Instant.now().minus(Duration.ofMinutes(5)), 20);
 
         long offered = bikeRepository.findAll().stream()
             .filter(b -> b.getTerminal() != null && b.getTerminal().getId().equals(id))
-            .filter(b -> b.isAvailableForShortUse(telemetrySince))
+            .filter(b -> b.isAvailableForShortUse(criteria))
             .count();
         TerminalBikeCount row = bikeRepository.countDockedByTerminalAndType(BikeState.AVAILABLE, BikeUsage.SHORT,
-                telemetrySince)
+                criteria.telemetrySince(), criteria.batteryThreshold())
             .stream().filter(r -> r.terminalId().equals(id) && r.type() == BikeType.E_BIKE)
             .findFirst().orElseThrow();
 
-        // Every state in both pools plus the stale bike, minus the two bikes in use, which are out riding.
-        assertThat(row.docked()).isEqualTo(BikeState.values().length * BikeUsage.values().length - 2 + 1);
+        // Every state in both pools plus the stale, low-battery and unknown-battery bikes, minus the two bikes in
+        // use, which are out riding.
+        assertThat(row.docked()).isEqualTo(BikeState.values().length * BikeUsage.values().length - 2 + 3);
         assertThat(row.available()).isEqualTo(offered).isEqualTo(1);
     }
 }

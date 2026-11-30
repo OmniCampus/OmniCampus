@@ -67,7 +67,7 @@ class ReservationIT extends AbstractOmniCampusIT {
         return users.save(new AppUser(UUID.randomUUID().toString(), email, "hash", "Rider", Role.END_USER));
     }
 
-    /** A terminal and a bike made AVAILABLE with fresh telemetry (the lifecycle commands are SCRUM-72). */
+    /** A terminal and a bike made AVAILABLE with fresh telemetry and a charged battery (lifecycle commands: SCRUM-72). */
     private String availableBike() throws Exception {
         String terminal = JsonPath.read(mvc.perform(post("/api/terminals").header("Authorization", operator())
                 .contentType(MediaType.APPLICATION_JSON)
@@ -78,7 +78,7 @@ class ReservationIT extends AbstractOmniCampusIT {
                 .content("{\"frameNumber\":\"%s\",\"type\":\"E_BIKE\",\"usage\":\"SHORT\",\"terminalId\":\"%s\"}"
                     .formatted(unique("RES"), terminal)))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
-        jdbc.update("UPDATE bikes SET state = 'AVAILABLE', last_telemetry_at = now() WHERE id = ?", bike);
+        jdbc.update("UPDATE bikes SET state = 'AVAILABLE', last_telemetry_at = now(), battery_pct = 80 WHERE id = ?", bike);
         return bike;
     }
 
