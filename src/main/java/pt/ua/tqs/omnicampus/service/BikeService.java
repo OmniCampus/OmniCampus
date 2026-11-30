@@ -1,0 +1,72 @@
+package pt.ua.tqs.omnicampus.service;
+
+import java.util.UUID;
+
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import pt.ua.tqs.omnicampus.domain.Bike;
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
+import pt.ua.tqs.omnicampus.domain.Terminal;
+import pt.ua.tqs.omnicampus.dto.BikeRequest;
+import pt.ua.tqs.omnicampus.dto.BikeResponse;
+import pt.ua.tqs.omnicampus.repository.BikeRepository;
+import pt.ua.tqs.omnicampus.repository.TerminalRepository;
+
+@Service
+public class BikeService {
+
+    static final String DUPLICATE_FRAME = "frame number already in use";
+    private static final String FRAME_INDEX = "uq_bikes_frame_number";
+
+    private final BikeRepository bikeRepository;
+    private final TerminalRepository terminalRepository;
+
+    public BikeService(BikeRepository bikeRepository, TerminalRepository terminalRepository) {
+        this.bikeRepository = bikeRepository;
+        this.terminalRepository = terminalRepository;
+    }
+
+    /** Registers a bike docked at a terminal (BR-05, BR-26, BR-27). */
+    @Transactional
+    public BikeResponse register(BikeRequest request) {
+        String frameNumber = Bike.normaliseFrameNumber(request.frameNumber());
+        if (bikeRepository.existsByFrameNumberIgnoreCase(frameNumber)) {
+            throw new BusinessRuleViolationException(DUPLICATE_FRAME);
+        }
+
+        // The lock serialises registrations at the same terminal, so the capacity check cannot be raced.
+        Terminal terminal = terminalRepository.findByIdForUpdate(request.terminalId())
+            .orElseThrow(() -> new ResourceNotFoundException("terminal not found"));
+        if (!terminal.isActive()) {
+            throw new BusinessRuleViolationException("terminal is not active");
+        }
+        // Every bike docked here takes a dock, whatever its state: a bike in MAINTENANCE still sits in it, and a
+        // bike leaves its dock (terminal cleared) when a ride starts or it is retired (SCRUM-72).
+        if (bikeRepository.countByTerminalId(terminal.getId()) >= terminal.getDocks()) {
+            throw new BusinessRuleViolationException("terminal is full");
+        }
+
+        Bike bike = Bike.register(UUID.randomUUID().toString(), frameNumber, request.type(), request.usage(), terminal);
+        try {
+            return BikeResponse.of(bikeRepository.saveAndFlush(bike));
+        } catch (DataIntegrityViolationException e) {
+            String cause = NestedExceptionUtils.getMostSpecificCause(e).getMessage();
+            if (cause == null || !cause.contains(FRAME_INDEX)) {
+                throw e;
+            }
+            // Lost a race against a concurrent registration of the same frame number.
+            throw new BusinessRuleViolationException(DUPLICATE_FRAME);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public BikeResponse get(String id) {
+        return bikeRepository.findById(id)
+            .map(BikeResponse::of)
+            .orElseThrow(() -> new ResourceNotFoundException("bike not found"));
+    }
+}

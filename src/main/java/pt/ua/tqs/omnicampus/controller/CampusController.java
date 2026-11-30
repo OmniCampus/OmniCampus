@@ -44,6 +44,11 @@ public class CampusController {
         return ResponseEntity.ok(Map.of("scope", "OPERATOR_OR_TECHNICIAN", "message", "Fleet status"));
     }
 
+    @GetMapping("/client/overview")
+    public ResponseEntity<Map<String, String>> clientOverview() {
+        return ResponseEntity.ok(Map.of("scope", "CLIENT_MANAGER", "message", "Client overview"));
+    }
+
     @GetMapping("/user/bookings")
     public ResponseEntity<Map<String, String>> userBookings() {
         return ResponseEntity.ok(Map.of("scope", "USER", "message", "User Bookings"));

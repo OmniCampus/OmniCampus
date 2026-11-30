@@ -1,4 +1,5 @@
 import { FormEvent, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from './api'
 
 export default function RegisterPage() {
@@ -26,7 +27,7 @@ export default function RegisterPage() {
     return (
       <main style={{ fontFamily: 'sans-serif', padding: '2rem', maxWidth: '24rem' }}>
         <h1>Account created</h1>
-        <p role="status">Your account {registered} was created. You can now log in.</p>
+        <p role="status">Your account {registered} was created. You can now <Link to="/login">log in</Link>.</p>
       </main>
     )
   }
@@ -56,6 +57,7 @@ export default function RegisterPage() {
         {error && <p role="alert">Error: {error}</p>}
         <button type="submit">Register</button>
       </form>
+      <p>Already have an account? <Link to="/login">Log in</Link></p>
     </main>
   )
 }

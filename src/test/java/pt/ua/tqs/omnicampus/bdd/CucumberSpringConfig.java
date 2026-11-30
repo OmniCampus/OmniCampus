@@ -2,15 +2,20 @@ package pt.ua.tqs.omnicampus.bdd;
 
 import io.cucumber.spring.CucumberContextConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import pt.ua.tqs.omnicampus.integration.MosquittoTestContainer;
 import pt.ua.tqs.omnicampus.integration.PostgresTestContainer;
+import pt.ua.tqs.omnicampus.integration.TestClockConfig;
 
 @CucumberContextConfiguration
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
+// Scenarios with a time of day (SCRUM-45) set the business clock; it is the system time otherwise.
+@Import(TestClockConfig.class)
 public class CucumberSpringConfig {
 
     @DynamicPropertySource
@@ -18,5 +23,9 @@ public class CucumberSpringConfig {
         registry.add("spring.datasource.url", PostgresTestContainer::jdbcUrl);
         registry.add("spring.datasource.username", PostgresTestContainer::username);
         registry.add("spring.datasource.password", PostgresTestContainer::password);
+        // The acceptance scenarios of SCRUM-81 go through the real MQTT adapter.
+        registry.add("app.telemetry.mqtt.enabled", () -> "true");
+        registry.add("app.telemetry.mqtt.url", MosquittoTestContainer::url);
+        registry.add("app.telemetry.mqtt.retry-interval", () -> "500ms");
     }
 }

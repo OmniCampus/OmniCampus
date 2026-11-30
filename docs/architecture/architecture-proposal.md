@@ -39,7 +39,7 @@ flowchart TB
             JOBS["Scheduled jobs<br/>no-shows, offer expiry,<br/>late returns, SLA flags"]
             REPO["Repositories<br/>Spring Data JPA, Hibernate"]
             FLY["Flyway<br/>schema migrations"]
-            MQA["Telemetry adapter<br/>Spring Integration MQTT, Eclipse Paho"]
+            MQA["Telemetry adapter<br/>Eclipse Paho client"]
             PAYA["Payment adapter<br/>stripe-java client"]
             ACT["Actuator and Micrometer<br/>health, Prometheus metrics"]
         end
@@ -94,7 +94,7 @@ flowchart TB
 | Scheduled jobs | Spring `@Scheduled`, injected `java.time.Clock` | Expire no-shows and offers, apply late-return fines, flag tickets at risk or breached; each job only calls application services |
 | Repositories | Spring Data JPA, Hibernate | Persistence per module; optimistic locking (`@Version`) on bikes for concurrent reservations |
 | Schema migrations | Flyway | Versioned SQL migrations applied at start-up; seed data only in a separate profile |
-| Telemetry adapter | Spring Integration MQTT (Eclipse Paho client) | Subscribes to `fleet/#`, validates and converts messages, and calls the telemetry port; the only code that knows MQTT |
+| Telemetry adapter | Eclipse Paho asynchronous client in one Spring bean (SCRUM-81; Spring Integration MQTT was dropped as unnecessary for one subscription) | Subscribes to `fleet/+/telemetry` (and `fleet/+/events` from SCRUM-82), validates and converts messages, and calls the telemetry port; the only code that knows MQTT. Connects in the background, so the platform starts without the broker |
 | Payment adapter | stripe-java | Implements the payment port with PaymentIntents and Refunds, with idempotency keys; the only code that knows Stripe |
 | Monitoring endpoints | Spring Boot Actuator, Micrometer Prometheus registry | `/actuator/health` for probes and deployment checks; `/actuator/prometheus` with request latency, error rate and the telemetry lag timer (SLOs) |
 

@@ -32,4 +32,10 @@ public class AuthController {
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(authService.login(request));
     }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout() {
+        // Stateless JWT: the client discards the token; there is no server-side session to end.
+        return ResponseEntity.noContent().build();
+    }
 }

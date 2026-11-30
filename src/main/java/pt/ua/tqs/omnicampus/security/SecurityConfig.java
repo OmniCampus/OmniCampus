@@ -1,8 +1,14 @@
 package pt.ua.tqs.omnicampus.security;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -12,6 +18,9 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletResponse;
 
 @Configuration
 @EnableWebSecurity
@@ -35,21 +44,48 @@ public class SecurityConfig {
             .csrf(AbstractHttpConfigurer::disable)
             .cors(AbstractHttpConfigurer::disable)
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .exceptionHandling(e -> e
+                .authenticationEntryPoint((request, response, ex) -> {
+                    response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer"); // RFC 7235: every 401 names its scheme
+                    writeProblem(response, HttpStatus.UNAUTHORIZED, "Authentication required");
+                })
+                .accessDeniedHandler((request, response, ex) ->
+                    writeProblem(response, HttpStatus.FORBIDDEN, "Access denied")))
             .authorizeHttpRequests(auth -> auth
+                // sendError forwards to /error, where the JWT filter has not run
+                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 // Public endpoints
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/api/health").permitAll()
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
-                .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/register").permitAll()
-                // Role-based access control (3 roles: ADMIN, OPERATOR, END_USER)
+                .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/login", "/register", "/home/*").permitAll()
+                // Role-based access control per area
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                .requestMatchers("/api/operator/**").hasAnyRole("OPERATOR", "ADMIN")
+                .requestMatchers("/api/operator/**").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
+                .requestMatchers("/api/client/**").hasAnyRole("CLIENT_MANAGER", "ADMIN")
                 .requestMatchers("/api/user/**").hasAnyRole("END_USER", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/nodes/**").authenticated()
+                // Everyone reads terminals; only operators and admins write
+                .requestMatchers(HttpMethod.GET, "/api/terminals/**").authenticated()
+                .requestMatchers("/api/terminals/**").hasAnyRole("OPERATOR", "ADMIN")
+                // Bikes are registered and managed by operators and admins
+                .requestMatchers("/api/bikes/**").hasAnyRole("OPERATOR", "ADMIN")
+                // Only end users reserve bikes (SCRUM-45); reading reservations is checked per user in the controller
+                .requestMatchers(HttpMethod.POST, "/api/reservations/**").hasRole("END_USER")
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    // shortcut: detail is concatenated unescaped, so callers pass only fixed strings without quotes or backslashes
+    private static void writeProblem(HttpServletResponse response, HttpStatus status, String detail)
+        throws IOException {
+        response.setStatus(status.value());
+        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.getWriter().write("{\"title\":\"" + status.getReasonPhrase() + "\",\"status\":"
+            + status.value() + ",\"detail\":\"" + detail + "\"}");
     }
 }

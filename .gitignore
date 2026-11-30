@@ -46,3 +46,6 @@ docs/tools/
 
 # Assignment documents from the teacher (local copy only)
 teacher_docx/
+
+# Personal Claude Code settings (the OpenSpec skills in .claude/skills are shared)
+.claude/settings.local.json

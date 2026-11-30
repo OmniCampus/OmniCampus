@@ -1,0 +1,110 @@
+package pt.ua.tqs.omnicampus.service;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import pt.ua.tqs.omnicampus.domain.AppUser;
+import pt.ua.tqs.omnicampus.domain.Bike;
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.Reservation;
+import pt.ua.tqs.omnicampus.domain.ReservationAccessDeniedException;
+import pt.ua.tqs.omnicampus.domain.ReservationPeriod;
+import pt.ua.tqs.omnicampus.domain.ReservationStatus;
+import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
+import pt.ua.tqs.omnicampus.dto.ReservationRequest;
+import pt.ua.tqs.omnicampus.dto.ReservationResponse;
+import pt.ua.tqs.omnicampus.repository.AppUserRepository;
+import pt.ua.tqs.omnicampus.repository.BikeRepository;
+import pt.ua.tqs.omnicampus.repository.ReservationRepository;
+
+/** Short reservations (SCRUM-45): BR-04 through the bike, BR-06 through the period, BR-07 and BR-08 here. */
+@Service
+public class ReservationService {
+
+    public static final String ACTIVE_RESERVATION = "user already has an active reservation or ride";
+    private static final String ACTIVE_USER_INDEX = "uq_reservations_active_user";
+    private static final String ACTIVE_BIKE_INDEX = "uq_reservations_active_bike";
+
+    private final ReservationRepository reservationRepository;
+    private final BikeRepository bikeRepository;
+    private final AppUserRepository userRepository;
+    private final ReservationRules rules;
+    private final Clock clock;
+    private final Duration telemetryMaxAge;
+
+    public ReservationService(ReservationRepository reservationRepository, BikeRepository bikeRepository,
+                              AppUserRepository userRepository, ReservationRules rules, Clock clock,
+                              @Value("${app.availability.telemetry-max-age:5m}") Duration telemetryMaxAge) {
+        this.reservationRepository = reservationRepository;
+        this.bikeRepository = bikeRepository;
+        this.userRepository = userRepository;
+        this.rules = rules;
+        this.clock = clock;
+        this.telemetryMaxAge = telemetryMaxAge;
+    }
+
+    /**
+     * Reserves a bike for the caller. Concurrent requests for the same bike or by the same user are decided by the
+     * bike's version and by the partial unique indexes, flushed here so the loser gets a 409, not a 500.
+     */
+    @Transactional
+    public ReservationResponse reserve(String email, ReservationRequest request) {
+        AppUser user = userRepository.findByEmail(email)
+            .orElseThrow(() -> new ResourceNotFoundException("user not found"));
+        Instant now = clock.instant();
+        ReservationPeriod period = ReservationPeriod.of(request.start(), request.end(), now, rules.maxDuration());
+        if (reservationRepository.existsByUserIdAndStatus(user.getId(), ReservationStatus.CONFIRMED)) {
+            throw new BusinessRuleViolationException(ACTIVE_RESERVATION);
+        }
+        Bike bike = bikeRepository.findById(request.bikeId())
+            .orElseThrow(() -> new ResourceNotFoundException("bike not found"));
+        bike.reserve(now.minus(telemetryMaxAge));
+        Reservation reservation = Reservation.confirm(UUID.randomUUID().toString(), user.getId(), bike, period, now);
+        try {
+            bikeRepository.saveAndFlush(bike);
+            reservationRepository.saveAndFlush(reservation);
+        } catch (OptimisticLockingFailureException e) {
+            // Another reservation changed the bike since it was read.
+            throw new BusinessRuleViolationException(Bike.NOT_AVAILABLE);
+        } catch (DataIntegrityViolationException e) {
+            String cause = NestedExceptionUtils.getMostSpecificCause(e).getMessage();
+            if (cause != null && cause.contains(ACTIVE_USER_INDEX)) {
+                throw new BusinessRuleViolationException(ACTIVE_RESERVATION);
+            }
+            if (cause != null && cause.contains(ACTIVE_BIKE_INDEX)) {
+                throw new BusinessRuleViolationException(Bike.NOT_AVAILABLE);
+            }
+            throw e;
+        }
+        return ReservationResponse.of(reservation);
+    }
+
+    /**
+     * The caller's reservations, or those of {@code userId}: users read only their own, admins anyone's (BR-02). An
+     * unknown caller is refused rather than served someone else's data.
+     */
+    @Transactional(readOnly = true)
+    public List<ReservationResponse> list(String callerEmail, String userId) {
+        AppUser caller = userRepository.findByEmail(callerEmail).orElseThrow(ReservationAccessDeniedException::new);
+        if (!caller.canReadReservationsOf(userId)) {
+            throw new ReservationAccessDeniedException();
+        }
+        return listFor(userId == null ? caller.getId() : userId);
+    }
+
+    /** The reservations of one user, the latest first. */
+    @Transactional(readOnly = true)
+    public List<ReservationResponse> listFor(String userId) {
+        return reservationRepository.findByUserIdWithBike(userId).stream().map(ReservationResponse::of).toList();
+    }
+}

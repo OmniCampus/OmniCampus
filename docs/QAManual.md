@@ -28,13 +28,13 @@ By the end of the project no practice may remain *Planned*.
 | PM2 | User stories with points and acceptance criteria | E | Done | 46 stories in 8 epics (164 points), each with points, a MoSCoW priority, its business rules and acceptance criteria, Gherkin for the core stories ([backlog](requirements/epics-and-user-stories.md)) |
 | PM3 | Jira linked to Git | E | Partial | Story key in branch names, commits and PR titles (4.1), e.g. [PR #3](https://github.com/OmniCampus/OmniCampus/pull/3) and the `SCRUM-16` commits of [PR #2](https://github.com/OmniCampus/OmniCampus/pull/2). Missing: the GitHub for Jira app and its development panel; PR #2's branch had no key |
 | PM4 | Burndown and velocity | E | Partial | Jira generates the sprint burndown of Sprint 2; the velocity chart needs closed sprints. Reviewed at the mid-iteration sync and at planning (2.2). *Links to the reports to be added when Sprint 2 closes* |
-| PM5 | Requirements coverage in Xray | E | Planned | Set-up in I2 (SCRUM-17), import of CI results from I3 (2.3) |
-| T1 | BDD: Gherkin scenarios automated with Cucumber | E | Partial | Cucumber runs in CI as a Failsafe suite ([CucumberIT](../src/test/java/pt/ua/tqs/omnicampus/bdd/CucumberIT.java), 2 smoke scenarios in [smoke.feature](../src/test/resources/pt/ua/tqs/omnicampus/bdd/smoke.feature)). The scenarios of the Sprint 2 stories are automated as each story is done (5.3) |
-| T2 | Unit tests for business logic | E | Partial | JUnit 5 and AssertJ unit tests run by Surefire (4 tests, e.g. [JwtTokenProviderTest](../src/test/java/pt/ua/tqs/omnicampus/unit/JwtTokenProviderTest.java)). Business rules arrive with the Sprint 2 stories; the definition of done requires their unit tests (4.1, 5.2) |
-| T3 | Integration tests, run separately | E | Partial | Failsafe `*IT` tests with PostgreSQL in Testcontainers, separate from the Surefire `*Test` tests ([CampusApiIT](../src/test/java/pt/ua/tqs/omnicampus/integration/CampusApiIT.java), 4 tests in [run 44212176022](https://github.com/OmniCampus/OmniCampus/actions/runs/44212176022)). Simulator and payment adapters to come (I2 and I4) |
-| T4 | End-to-end tests of the web UI | E | Planned | Playwright for Java in a separate workflow, not on every build (I4, 5.3) |
+| PM5 | Requirements coverage in Xray | E | Partial | Xray Cloud being set up in the Jira site (SCRUM-17): the app and its issue types in project SCRUM; Tests for the scenarios and the Sprint 2 Test Plan follow; import of CI results from I3 (2.3) |
+| T1 | BDD: Gherkin scenarios automated with Cucumber | E | Done | Every Sprint 2 story has its Jira scenarios in a `.feature` file tagged with its key, run by Failsafe in CI ([CucumberIT](../src/test/java/pt/ua/tqs/omnicampus/bdd/CucumberIT.java)): [registration](../src/test/resources/pt/ua/tqs/omnicampus/bdd/identity/registration.feature), [login](../src/test/resources/pt/ua/tqs/omnicampus/bdd/identity/login.feature), [role-based access](../src/test/resources/pt/ua/tqs/omnicampus/bdd/identity/role-based-access.feature), [terminals](../src/test/resources/pt/ua/tqs/omnicampus/bdd/fleet/terminals.feature), [bikes](../src/test/resources/pt/ua/tqs/omnicampus/bdd/fleet/bikes.feature), [availability](../src/test/resources/pt/ua/tqs/omnicampus/bdd/fleet/availability.feature), [telemetry](../src/test/resources/pt/ua/tqs/omnicampus/bdd/fleet/telemetry.feature) and [reservations](../src/test/resources/pt/ua/tqs/omnicampus/bdd/reservations/reservations.feature): 35 scenario runs with the outline examples and the smoke scenarios; the simulator's [own suite](../simulator/src/test/resources/pt/ua/tqs/omnicampus/simulator/bdd/fleet-simulator.feature) has 3 more and one `@manual` scenario (5.3) |
+| T2 | Unit tests for business logic | E | Done | 154 JUnit 5 and AssertJ tests run by Surefire, plus 28 in the simulator; business rules are tested at their boundaries, e.g. BR-04 freshness at 4:59, 5:00 and 5:01 ([BikeTest](../src/test/java/pt/ua/tqs/omnicampus/unit/BikeTest.java)), BR-06 at 119, 120 and 121 minutes ([ReservationPeriodTest](../src/test/java/pt/ua/tqs/omnicampus/unit/ReservationPeriodTest.java)), BR-32 ([TelemetryServiceTest](../src/test/java/pt/ua/tqs/omnicampus/unit/TelemetryServiceTest.java)) (4.1, 5.2) |
+| T3 | Integration tests, run separately | E | Done | 172 Failsafe `*IT` tests (with the Cucumber runs), separate from the Surefire `*Test` tests, against PostgreSQL and Eclipse Mosquitto in Testcontainers: the MQTT adapter ([TelemetryIngestionIT](../src/test/java/pt/ua/tqs/omnicampus/integration/TelemetryIngestionIT.java)), 20 concurrent reservations of one bike for BR-08 and SLO4 ([ReservationIT](../src/test/java/pt/ua/tqs/omnicampus/integration/ReservationIT.java)), authorization of every endpoint; the simulator has 6 broker tests. The payment adapter comes in I4 |
+| T4 | End-to-end tests of the web UI | E | Done | Playwright for Java in `e2e/LoginJourneyIT`, run by Failsafe in `mvn verify`; a separate workflow is planned for I4 |
 | T5 | SLOs checked by a k6 load test | E | Partial | 7 SLOs with targets defined (SCRUM-18, [Product Specification 4.2](productSPECS.md#42-non-functional-requirements-and-slos)); k6 scripts with thresholds planned for I4 (5.4) |
-| T6 | Test-driven development | V | Not yet adopted | Candidates: fine calculators and waiting-list ordering, with test-first commits (5.1) |
+| T6 | Test-driven development | V | Not yet adopted | Candidates: fine calculators and waiting-list ordering, with test-first commits; coding agents are already instructed to work test-first (5.1) |
 | T7 | Pairwise testing | V | Not yet adopted | Candidate: bike availability (BR-04), with PICT (5.5) |
 | T8 | Automated accessibility checks | V | Not yet adopted | Candidate: axe-core in the Playwright suite (3.4) |
 | T9 | GBFS feed contract test | V | Not adopted | No GBFS feed in the MVP (Product Specification 4.3) |
@@ -42,19 +42,19 @@ By the end of the project no practice may remain *Planned*.
 | Q1 | Static analysis and coverage dashboard | E | Done | SonarQube Cloud analysis with the JaCoCo report on every CI run; [dashboard](https://sonarcloud.io/dashboard?id=OmniCampus_OmniCampus); main at 97.5 % line and 91.7 % branch coverage in [run 44212176022](https://github.com/OmniCampus/OmniCampus/actions/runs/44212176022) (3.3) |
 | Q2 | Blocking quality gate on new code | E | Partial | SCRUM-16: the gate fails the build ([run 44205935481](https://github.com/OmniCampus/OmniCampus/actions/runs/44205935481) failed on `new_security_rating`; fixed in [a9b79b3](https://github.com/OmniCampus/OmniCampus/commit/a9b79b31b2b260fcaf08050ef0bdc042ed31cefb), [run 44206982729](https://github.com/OmniCampus/OmniCampus/actions/runs/44206982729) passed). Missing: the failed check does not yet block the merge, because `main` is not protected (4.1) |
 | Q3 | Dependency vulnerability scanning | E | Planned | Dependabot alerts and updates, and a Trivy scan of the dependencies on every build (I3, 3.4) |
-| Q4 | Peer code review | E | Planned | One approval by another member on every PR (3.2). PRs #2 and #3 were merged without an approving review; the rule applies to every PR from I2 on |
+| Q4 | Peer code review | E | Partial | One approval by another member on every PR (3.2). The Sprint 2 PRs were reviewed by another member before merging. PRs #6 to #8 were merged into the branch below them instead of `main`, and their changes reached `main` through a follow-up pull request; the rule in 4.1 now says to retarget a stacked PR to `main` before merging it |
 | Q5 | Contributor guidelines | E | Done | Section 3.1, enforced in part by Checkstyle and SpotBugs ([checkstyle.xml](../config/checkstyle.xml)) |
 | Q6 | Container image scanning or added security testing | V | Not yet adopted | Candidate: Trivy scan of the `app` image in the delivery job (3.4) |
 | D1 | Feature branches, protected main, merge by pull request | E | Partial | One branch per Jira item and merge by pull request ([PRs](https://github.com/OmniCampus/OmniCampus/pulls?q=is%3Apr)). Missing: protection of `main` (rules in 4.1); GitHub refuses branch protection and rulesets on this private repository with the current plan |
 | D2 | CI with quality gate, badge and failure notification | E | Done | [CI workflow](../.github/workflows/ci.yml) on every push to `main` and every PR update: build, unit, integration and BDD tests, Checkstyle, SpotBugs, JaCoCo, SonarQube Cloud gate; badge in the [README](../README.md); failures notified by GitHub to the author and summarised in the run (4.2) |
-| D3 | Infrastructure as code | E | Partial | [docker-compose.yml](../docker-compose.yml) (`app`, `db`) and a multi-stage [Dockerfile](../Dockerfile); `mqtt`, `simulator` and a production override file to come (4.2) |
+| D3 | Infrastructure as code | E | Partial | [docker-compose.yml](../docker-compose.yml) with `db`, `app` (demo profile with the simulator's fleet), `mqtt` (Eclipse Mosquitto with a health check) and `simulator`; multi-stage [Dockerfile](../Dockerfile) and [simulator/Dockerfile](../simulator/Dockerfile). The production override file comes with the deployment (I3, 4.2) |
 | D4 | Continuous delivery with representative data | E | Planned | Deploy job on a self-hosted runner on the course VM, seed profile with demo data (I3, 4.2) |
 | D5 | Separate staging and production | V | Not yet adopted | One production environment for the MVP (4.2) |
 | D6 | Observability with SLO alerts | V | Planned | Actuator, Micrometer, Prometheus and Grafana, with one alert per SLO (I4, 4.3); SLO7 depends on it |
 | AI1 | Team AI policy and declaration of AI use | E | Partial | Policy in 6.1; declaration in 6.2, to be completed by each member |
-| AI2 | Versioned agent instructions | E | Planned | [AGENTS.md](../AGENTS.md) exists but is empty; content and maintenance rule in 6.3 (I2) |
-| AI3 | AI-assisted code review | E | Planned | Process in 3.2; findings and decisions recorded in the [PR template](../.github/pull_request_template.md); review tool to be chosen in I2 |
-| AI4 | Specification-driven generation (≥ 2 stories) | E | Planned | First story in I2 (SCRUM-14), second in I3; procedure in 6.4 |
+| AI2 | Versioned agent instructions | E | Done | [AGENTS.md](../AGENTS.md): project, build commands, code and test rules, definition of done, Git conventions and hard limits; kept consistent with this manual in the same pull request (6.3) |
+| AI3 | AI-assisted code review | E | Partial | Process in 3.2. The pull requests of SCRUM-64 to SCRUM-71 and SCRUM-41 were reviewed with Claude Code's code review before the human review, and their authors answered the findings with commits named after them (e.g. *SCRUM-65 address review findings on login*). Recording each finding and decision in the [PR template](../.github/pull_request_template.md) is still uneven |
+| AI4 | Specification-driven generation (≥ 2 stories) | E | Done | OpenSpec 2 set up in the repository ([`openspec/config.yaml`](../openspec/config.yaml), with the project context and the rules of this manual). Two stories generated from their validated OpenSpec changes in I2, SCRUM-81 (task SCRUM-14) and SCRUM-45, archived with their specs in [`openspec/specs`](../openspec/specs/) (6.4) |
 | AI5 | Critical analysis of AI's contribution | E | Planned | Data collected on every PR from I2 (labels and review findings); analysis at the end (6.6) |
 | AI6 | Coordination of several agents | V | Not yet adopted | |
 | AI7 | Agents in the CI pipeline | V | Not yet adopted | |
@@ -125,7 +125,7 @@ These are the key choices; anything not covered here follows the [Google Java St
 - Java 21 and Spring Boot 4. Check APIs against the Spring Boot 4 documentation: several starters and test annotations changed packages or names from Spring Boot 3 (for example, `spring-boot-starter-webmvc` and `org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc`).
 - **Structure.** The target is one package per module (`identity`, `fleet`, `reservations`, `plans`, `payments`, `maintenance`, `policy`, `analytics`), each with `api` (controllers, DTOs), `application` (services), `domain` (entities and rules, no Spring) and `infrastructure` (repositories, adapters). The skeleton is organised by layer; code moves to the module packages as the first story of each module lands, not in a separate refactoring. A module uses another only through its service interface or domain events, never through its repositories.
 - **Thin controllers.** Controllers validate the input DTO and call one service method. Business rules live in the domain or application layer, where they are unit-tested.
-- **Errors.** Services throw domain exceptions (for example, `BikeNotAvailableException`); one `@RestControllerAdvice` maps them to Problem Details (RFC 9457) with the right HTTP status. Controllers do not build error responses. Business messages match the wording of the acceptance criteria (for example, "maximum duration exceeded").
+- **Errors.** Services throw a domain exception (for example, `BikeNotAvailableException`) or, until the module packages are in place, a `ResponseStatusException` with the HTTP status; one `@RestControllerAdvice` (`ApiExceptionHandler`) renders them as Problem Details (RFC 9457). New code prefers domain exceptions, and the existing `ResponseStatusException` calls move to them when their module package is created. Controllers do not build error responses. Business messages match the wording of the acceptance criteria (for example, "maximum duration exceeded").
 - **Dependencies by constructor**, into `private final` fields; no field injection in production code.
 - **DTOs are records** with Bean Validation annotations (`@NotBlank`, `@Email`, …); entities are never returned by the API.
 - **Time comes from an injected `java.time.Clock`.** Business code never calls `Instant.now()`, `LocalDate.now()` or similar directly, so the time-based rules can be tested with a fixed clock.
@@ -167,7 +167,7 @@ Every pull request to `main` needs **one approval from a team member other than 
 
 - The change does what the story asks, and only that; the business rules are enforced in the domain or application layer, not in the controller or the UI.
 - Every acceptance scenario of the story is automated, and the tests fail if the rule is broken (the reviewer may break the rule locally to check).
-- New endpoints have tests for the allowed roles, a forbidden role (403) and an anonymous request (401).
+- New endpoints have tests for the allowed roles, a forbidden role (403) and an anonymous request (401); endpoints with user-owned data also test that another user gets 403 (BR-02).
 - Names, structure and style follow the contributor guidelines (3.1); no dead or commented-out code.
 - Errors are handled and reported in a consistent way (Problem Details).
 - No secrets, credentials or personal data in code, tests or logs.
@@ -259,7 +259,7 @@ flowchart TB
 4. **Open a draft pull request at the first push,** to `main`, titled with the key and the item name (`SCRUM-45 Reserve a bike for a period`). CI runs on every push to a branch with an open pull request (4.2); fix a red build before asking for review.
 5. **Ask for review.** Fill in the [PR template](../.github/pull_request_template.md), add one AI label, mark the PR *ready for review*, assign a reviewer and move the item to *In Review*.
 6. **Review** as described in 3.2: AI review first, then the human reviewer decides. The author addresses the comments with new commits on the same branch.
-7. **Merge.** When the PR is approved, all conversations are resolved, CI is green and the quality gate passes, the author squash-merges it. The squash commit keeps the PR title, so `main` has one commit per item, each with its Jira key. The branch is deleted.
+7. **Merge.** When the PR is approved, all conversations are resolved, CI is green and the quality gate passes, the author squash-merges it. A PR stacked on another one is retargeted to `main` once the one below is merged, and only then merged itself; merging it into the branch below would leave its changes out of `main`. The squash commit keeps the PR title, so `main` has one commit per item, each with its Jira key. The branch is deleted.
 8. **Done.** After the merge is deployed, the Product Owner checks the story against its acceptance criteria and moves it to *Done*, or back to *In Progress* with a comment. Until continuous delivery is in place (I3), the check is made on the `main` build run locally with Docker Compose.
 
 **Repository settings** (set by the DevOps Master):
@@ -295,7 +295,7 @@ A user story is done when all of the following hold:
 
 Some stories need more:
 
-- **End-to-end tests** (Playwright) for the stories of the core user flows: finding a bike, reserving, starting and ending a ride, subscribing to a plan, paying a fine. They run in a separate workflow, not on every build (4.2, 5.3).
+- **End-to-end tests** (Playwright) for the stories of the core user flows: finding a bike, reserving, starting and ending a ride, subscribing to a plan, paying a fine. The login journey (`e2e/LoginJourneyIT`) runs in `mvn verify` today; the other flows and a separate workflow, not on every build, come in I4 (4.2, 5.3).
 - **Load tests** (k6) for the stories behind an SLO (SLO1 to SLO4: SCRUM-41, SCRUM-42, SCRUM-45); the story is done when its k6 thresholds pass against the deployed application (5.4).
 - **Contract tests** for the stories that change a message or payload exchanged with the simulator or the payment sandbox (5.2).
 
@@ -324,7 +324,7 @@ The pipeline is one GitHub Actions workflow, [`.github/workflows/ci.yml`](../.gi
 
 **How failures reach the author.** A failed job marks the commit and the pull request with a red check; GitHub notifies the person who triggered the run by e-mail and on the web (every member keeps the GitHub notification setting for failed workflow runs enabled); the run summary shows the failed gate conditions and the coverage. The CI badge at the top of the [README](../README.md) shows the status of `main`.
 
-**Evidence.** The latest run on `main`, [run 44212176022](https://github.com/OmniCampus/OmniCampus/actions/runs/44212176022): 4 unit tests, 4 integration tests and 2 Cucumber scenarios passed, the JaCoCo check passed (97.5 % line, 91.7 % branch coverage) and the quality gate passed. A failing gate is shown in 3.3.
+**Evidence.** The run of the `iter2` tag on `main` (*link to be added with the tag*): 154 unit tests, 172 integration and Cucumber tests (35 scenario runs), the simulator's 28 unit, 6 broker and 3 Cucumber tests, with the JaCoCo check and the quality gate passing. Earlier evidence of a failing gate is in 3.3.
 
 **Planned changes to the pipeline**
 
@@ -391,7 +391,7 @@ The strategy is risk-based: each kind of risk is covered at the lowest level tha
 - **Time-based rules** (no-shows, offer expiry, late-return fines, SLA flags) are tested with a fixed or controllable `Clock`, never by waiting.
 - **Regression.** A bug is fixed with a test that fails first and reproduces it.
 - **BDD.** The Gherkin scenarios written in grooming are the acceptance tests of the story (5.3).
-- **TDD (T6, not yet adopted).** The candidates are the pure rule components of the domain: the fine calculators (BR-19, BR-20, BR-21) and the waiting-list ordering (BR-16, BR-17). If adopted, the evidence is a commit with the failing tests (`SCRUM-57 test: overtime fine per started 15 minutes`) before the commit with the implementation.
+- **TDD (T6, not yet adopted).** The candidates are the pure rule components of the domain: the fine calculators (BR-19, BR-20, BR-21) and the waiting-list ordering (BR-16, BR-17). If adopted, the evidence is a commit with the failing tests (`SCRUM-57 test: overtime fine per started 15 minutes`) before the commit with the implementation. Coding agents are already instructed to work test-first ([AGENTS.md](../AGENTS.md)); the practice counts as adopted only when the history of a story shows the failing-test commit before the implementation commit.
 
 ### 5.2 Developer-facing tests (unit, integration, API)
 
@@ -494,7 +494,7 @@ One declaration for the whole project, updated at every iteration. Each member a
 
 ### 6.3 Agent instructions and coordination
 
-The agent instructions are versioned in [AGENTS.md](../AGENTS.md), at the root of the repository, read by most coding agents. Tool-specific files (for example `CLAUDE.md` or `.github/copilot-instructions.md`) only point to `AGENTS.md`, so there is one source. *`AGENTS.md` is empty today; its content is written in I2 (AI2).* It covers:
+The agent instructions are versioned in [AGENTS.md](../AGENTS.md), at the root of the repository, read by most coding agents. Tool-specific files (for example `CLAUDE.md` or `.github/copilot-instructions.md`) only point to `AGENTS.md`, so there is one source. It covers:
 
 - the project in two sentences and the module structure (3.1);
 - the build and test commands, and the rule to run `mvn verify -Pquality` before opening a pull request;
@@ -502,24 +502,25 @@ The agent instructions are versioned in [AGENTS.md](../AGENTS.md), at the root o
 - the definition of done (4.1) and the branch, commit and pull request conventions, including the AI label;
 - what an agent must never do (6.1).
 
-**Maintenance.** The QA Engineer maintains `AGENTS.md`. Any pull request that changes sections 3.1, 4.1, 5 or 6.1 of this manual updates `AGENTS.md` in the same pull request, and the reviewer checks the two agree (review checklist, 3.2).
+**Maintenance.** The QA Engineer maintains `AGENTS.md`. Any pull request that changes sections 3.1, 3.4, 4.1, 5 or 6.1 of this manual updates `AGENTS.md` in the same pull request, and the reviewer checks the two agree (review checklist, 3.2).
 
 **Coordination of several agents (AI6)** is not yet adopted.
 
 ### 6.4 Specification-driven generation
 
-At least two stories are generated from their specification (AI4): the first in I2 (SCRUM-14), the second in I3. Candidates are *Must* stories with complete Gherkin scenarios and self-contained rules, such as SCRUM-70 (Register a terminal) or SCRUM-71 (Register a bike).
+At least two stories are generated from their specification (AI4): in I2, SCRUM-81 (task SCRUM-14) and SCRUM-45. Candidates are *Must* stories with complete Gherkin scenarios and self-contained rules, such as SCRUM-70 (Register a terminal) or SCRUM-71 (Register a bike).
 
 **Procedure**
 
-1. The story owner prepares the input: the Gherkin scenarios and business rules of the story, as in Jira, and `AGENTS.md`. Optionally, an OpenSpec change proposal describes the change.
+1. The story owner prepares the input: the Gherkin scenarios and business rules of the story, as in Jira, and `AGENTS.md`. The change is described as an [OpenSpec](https://openspec.dev) change in `openspec/changes/<change>/`: `proposal.md` (why, scope, business rules), one delta spec per capability with the story's scenarios, `design.md` (decisions and deviations from the architecture) and `tasks.md`. `openspec validate <change> --strict` must pass. The project context and the rules for each artifact are in [`openspec/config.yaml`](../openspec/config.yaml). After the pull request is approved, `openspec archive <change>` moves the specs to `openspec/specs/`.
 2. The agent works on the story's branch (`SCRUM-70-register-terminal`): it writes the `.feature` file first, then the steps, the unit and integration tests and the implementation, runs `mvn verify -Pquality`, and opens a pull request labelled `ai:generated`, with the prompt and the specification linked in the description.
 3. CI and the human review decide, as for any other pull request (3.2). The scenarios given to the agent must not be changed to fit the implementation; a scenario found to be wrong goes back to the Product Owner.
 4. The story owner records below what had to be corrected and why.
 
 | Story | Specification | Pull request | Corrections in review, and why |
 |---|---|---|---|
-| *SCRUM-14 (I2): story to be chosen* | | | |
+| SCRUM-81 Ingest telemetry through a single adapter (I2, SCRUM-14) | Jira scenarios and BR-32, as the OpenSpec change [`scrum-81-ingest-telemetry`](../openspec/changes/archive/2026-11-30-scrum-81-ingest-telemetry/) (proposal, specs, design, tasks) | Branch `SCRUM-81-ingest-telemetry-through-a-single-adapter` | Integration with SCRUM-41: the freshness check of BR-04 moved into the new aggregate availability query, and its consistency test gained a bike with old telemetry; SpotBugs flagged two fields written only by the bulk update, fixed by starting a new bike at its terminal |
+| SCRUM-45 Reserve a bike for a period (I2) | Jira scenarios and BR-04, BR-06, BR-07, BR-08, as the OpenSpec change [`scrum-45-reserve-a-bike`](../openspec/changes/archive/2026-11-30-scrum-45-reserve-a-bike/); one open question for the Product Owner in its design | Branch `SCRUM-45-reserve-a-bike-for-a-period` | Integration with SCRUM-66: listing reservations goes through its ownership rule (`AppUser.canReadReservationsOf`), so an unknown caller is refused; two step definitions were fixed (time parameter type, scenario-scoped session used from another thread), the scenarios were not changed |
 
 ### 6.5 Agents in the CI pipeline
 

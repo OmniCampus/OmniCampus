@@ -1,0 +1,142 @@
+package pt.ua.tqs.omnicampus.unit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.Optional;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.dao.DataIntegrityViolationException;
+
+import pt.ua.tqs.omnicampus.domain.Bike;
+import pt.ua.tqs.omnicampus.domain.BikeState;
+import pt.ua.tqs.omnicampus.domain.BikeType;
+import pt.ua.tqs.omnicampus.domain.BikeUsage;
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
+import pt.ua.tqs.omnicampus.domain.Terminal;
+import pt.ua.tqs.omnicampus.dto.BikeRequest;
+import pt.ua.tqs.omnicampus.dto.BikeResponse;
+import pt.ua.tqs.omnicampus.repository.BikeRepository;
+import pt.ua.tqs.omnicampus.repository.TerminalRepository;
+import pt.ua.tqs.omnicampus.service.BikeService;
+
+class BikeServiceTest {
+
+    private static final int DOCKS = 12;
+
+    private final BikeRepository bikes = mock(BikeRepository.class);
+    private final TerminalRepository terminals = mock(TerminalRepository.class);
+    private final BikeService service = new BikeService(bikes, terminals);
+
+    private Terminal library;
+
+    @BeforeEach
+    void setUp() {
+        library = new Terminal("t-1", "Library", DOCKS, 40.63, -8.65);
+        when(terminals.findByIdForUpdate("t-1")).thenReturn(Optional.of(library));
+        when(bikes.saveAndFlush(any(Bike.class))).thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    private static BikeRequest request(String frame) {
+        return new BikeRequest(frame, BikeType.E_BIKE, BikeUsage.SHORT, "t-1");
+    }
+
+    @Test
+    @DisplayName("A bike registered at a terminal with a free dock is created in MAINTENANCE")
+    void testRegisterInMaintenance() {
+        BikeResponse response = service.register(request(" uvs-0042 "));
+
+        assertThat(response.state()).isEqualTo(BikeState.MAINTENANCE);
+        assertThat(response.frameNumber()).isEqualTo("UVS-0042");
+        assertThat(response.terminalId()).isEqualTo("t-1");
+    }
+
+    @Test
+    @DisplayName("A frame number already registered, in any case, is rejected")
+    void testDuplicateFrameNumber() {
+        when(bikes.existsByFrameNumberIgnoreCase("UVS-0042")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.register(request("uvs-0042")))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("frame number already in use");
+        verify(bikes, never()).saveAndFlush(any());
+    }
+
+    @ParameterizedTest(name = "{0} bikes docked out of 12 -> accepted={1}")
+    @DisplayName("A bike is docked only below the number of docks (BR-05)")
+    @CsvSource({"0, true", "11, true", "12, false", "13, false"})
+    void testTerminalCapacity(long docked, boolean accepted) {
+        when(bikes.countByTerminalId("t-1")).thenReturn(docked);
+
+        if (accepted) {
+            assertThat(service.register(request("UVS-0042")).state()).isEqualTo(BikeState.MAINTENANCE);
+        } else {
+            assertThatThrownBy(() -> service.register(request("UVS-0042")))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessage("terminal is full");
+            verify(bikes, never()).saveAndFlush(any());
+        }
+    }
+
+    @Test
+    @DisplayName("A bike cannot be docked at an inactive terminal (BR-05)")
+    void testInactiveTerminal() {
+        library.setActive(false);
+
+        assertThatThrownBy(() -> service.register(request("UVS-0042")))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("terminal is not active");
+    }
+
+    @Test
+    @DisplayName("An unknown terminal is reported as not found")
+    void testUnknownTerminal() {
+        BikeRequest unknown = new BikeRequest("UVS-0042", BikeType.E_BIKE, BikeUsage.SHORT, "nope");
+        when(terminals.findByIdForUpdate("nope")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.register(unknown))
+            .isInstanceOf(ResourceNotFoundException.class)
+            .hasMessage("terminal not found");
+    }
+
+    @Test
+    @DisplayName("Losing a race on the frame-number index is reported as a duplicate")
+    void testFrameNumberRace() {
+        when(bikes.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("x",
+            new RuntimeException("duplicate key value violates unique constraint \"uq_bikes_frame_number\"")));
+
+        assertThatThrownBy(() -> service.register(request("UVS-0042")))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("frame number already in use");
+    }
+
+    @Test
+    @DisplayName("Any other integrity violation is not disguised as a duplicate")
+    void testOtherViolationIsRethrown() {
+        when(bikes.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("x",
+            new RuntimeException("insert or update on table \"bikes\" violates foreign key constraint")));
+
+        assertThatThrownBy(() -> service.register(request("UVS-0042")))
+            .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("An unknown bike is reported as not found")
+    void testGetUnknownBike() {
+        when(bikes.findById("nope")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.get("nope"))
+            .isInstanceOf(ResourceNotFoundException.class)
+            .hasMessage("bike not found");
+    }
+}

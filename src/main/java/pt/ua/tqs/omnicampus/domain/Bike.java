@@ -1,0 +1,170 @@
+package pt.ua.tqs.omnicampus.domain;
+
+import java.time.Instant;
+import java.util.Locale;
+
+import org.hibernate.annotations.DynamicUpdate;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+
+@Entity
+@Table(name = "bikes")
+// Saves write only the changed columns, so a reservation never overwrites fresher telemetry (SCRUM-81).
+@DynamicUpdate
+public class Bike {
+
+    /** The state and pool of a bike offered for short use (BR-04), shared with the availability query. */
+    public static final BikeState OFFERED_STATE = BikeState.AVAILABLE;
+    public static final BikeUsage OFFERED_USAGE = BikeUsage.SHORT;
+
+    /** The answer to any request for a bike that cannot be taken, also when another user just took it (BR-08). */
+    public static final String NOT_AVAILABLE = "bike is no longer available";
+
+    @Id
+    private String id;
+
+    @Column(name = "frame_number", nullable = false)
+    private String frameNumber;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private BikeType type;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "bike_usage", nullable = false)
+    private BikeUsage usage;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private BikeState state;
+
+    // The terminal where the bike is docked; empty while it is ridden or in transit.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "terminal_id")
+    private Terminal terminal;
+
+    // Optimistic locking for concurrent state changes (reservations, rides).
+    @Version
+    private long version;
+
+    // Last known telemetry (SCRUM-81); written only by BikeRepository.applyTelemetry, which does not bump the version.
+    @Column(name = "battery_pct")
+    private Integer batteryPct;
+
+    @Column(nullable = false)
+    private boolean charging;
+
+    private Double latitude;
+
+    private Double longitude;
+
+    @Column(nullable = false)
+    private boolean locked = true;
+
+    @Column(name = "last_telemetry_at")
+    private Instant lastTelemetryAt;
+
+    protected Bike() {
+    }
+
+    private Bike(String id, String frameNumber, BikeType type, BikeUsage usage, Terminal terminal) {
+        this.id = id;
+        this.frameNumber = frameNumber;
+        this.type = type;
+        this.usage = usage;
+        this.terminal = terminal;
+        this.state = BikeState.MAINTENANCE;
+        // Until its first telemetry, the bike is where it was registered.
+        this.latitude = terminal.getLatitude();
+        this.longitude = terminal.getLongitude();
+    }
+
+    /** A new bike starts in MAINTENANCE and is offered only after it is activated (BR-26). */
+    public static Bike register(String id, String frameNumber, BikeType type, BikeUsage usage, Terminal terminal) {
+        return new Bike(id, normaliseFrameNumber(frameNumber), type, usage, terminal);
+    }
+
+    /** Frame numbers are compared without case or surrounding spaces (BR-27). */
+    public static String normaliseFrameNumber(String frameNumber) {
+        return frameNumber.trim().toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * Whether the bike is offered for a short reservation or ride (BR-04): it is AVAILABLE, belongs to the
+     * short-reservation pool (so it is not held for rental plans) and its last telemetry is later than
+     * {@code telemetrySince}, the oldest reading still fresh. The battery threshold (SCRUM-50) and the bike types
+     * allowed per user group (SCRUM-84) are added with those stories.
+     */
+    public boolean isAvailableForShortUse(Instant telemetrySince) {
+        return state == OFFERED_STATE && usage == OFFERED_USAGE
+            && lastTelemetryAt != null && lastTelemetryAt.isAfter(telemetrySince);
+    }
+
+    /**
+     * Holds the bike for a short reservation (SCRUM-45): it must be available for short use (BR-04). The state change
+     * goes through the entity, so the version check rejects the second of two concurrent reservations (BR-08).
+     */
+    public void reserve(Instant telemetrySince) {
+        if (!isAvailableForShortUse(telemetrySince)) {
+            throw new BusinessRuleViolationException(NOT_AVAILABLE);
+        }
+        state = BikeState.RESERVED;
+    }
+
+    public String getId() {
+        return id;
+    }
+
+    public String getFrameNumber() {
+        return frameNumber;
+    }
+
+    public BikeType getType() {
+        return type;
+    }
+
+    public BikeUsage getUsage() {
+        return usage;
+    }
+
+    public BikeState getState() {
+        return state;
+    }
+
+    public Terminal getTerminal() {
+        return terminal;
+    }
+
+    public Integer getBatteryPct() {
+        return batteryPct;
+    }
+
+    public boolean isCharging() {
+        return charging;
+    }
+
+    public Double getLatitude() {
+        return latitude;
+    }
+
+    public Double getLongitude() {
+        return longitude;
+    }
+
+    public boolean isLocked() {
+        return locked;
+    }
+
+    public Instant getLastTelemetryAt() {
+        return lastTelemetryAt;
+    }
+}

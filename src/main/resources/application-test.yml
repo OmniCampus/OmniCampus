@@ -8,6 +8,10 @@ logging:
     pt.ua.tqs.omnicampus: DEBUG
 
 # Tests follow the Gherkin scenarios of SCRUM-64, which use the fictional uvs.example.
+# No broker in most tests; the telemetry tests enable the adapter with Mosquitto in Testcontainers.
 app:
   registration:
     allowed-domains: uvs.example
+  telemetry:
+    mqtt:
+      enabled: false
