@@ -17,6 +17,9 @@ import jakarta.persistence.Table;
 @Table(name = "reservations")
 public class Reservation {
 
+    public static final String NOT_STARTED_YET = "reservation has not started yet";
+    public static final String PERIOD_OVER = "reservation period is over";
+
     @Id
     private String id;
 
@@ -59,6 +62,23 @@ public class Reservation {
             throw new IllegalStateException("the bike must be reserved before the reservation is confirmed");
         }
         return new Reservation(id, userId, bike, period, now);
+    }
+
+    /**
+     * Starts the ride of this reservation at {@code now} (SCRUM-46): from the start of the reserved period until its
+     * end. The ride must end by the end of the period.
+     */
+    public void start(Instant now) {
+        if (status != ReservationStatus.CONFIRMED) {
+            throw new IllegalStateException("only a confirmed reservation can start");
+        }
+        if (now.isBefore(startAt)) {
+            throw new BusinessRuleViolationException(NOT_STARTED_YET);
+        }
+        if (!now.isBefore(endAt)) {
+            throw new BusinessRuleViolationException(PERIOD_OVER);
+        }
+        status = ReservationStatus.STARTED;
     }
 
     public String getId() {

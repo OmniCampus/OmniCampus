@@ -72,6 +72,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/bikes/**").hasAnyRole("OPERATOR", "ADMIN")
                 // Only end users reserve bikes (SCRUM-45); reading reservations is checked per user in the controller
                 .requestMatchers(HttpMethod.POST, "/api/reservations/**").hasRole("END_USER")
+                // Only end users ride (SCRUM-46); everyone reads only their own rides
+                .requestMatchers(HttpMethod.POST, "/api/rides/**").hasRole("END_USER")
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

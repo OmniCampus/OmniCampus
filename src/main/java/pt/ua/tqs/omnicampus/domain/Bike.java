@@ -129,6 +129,28 @@ public class Bike {
         state = BikeState.RESERVED;
     }
 
+    /**
+     * Takes the bike for an immediate ride (SCRUM-46): it must be available for short use (BR-04), as for a
+     * reservation. The bike leaves its dock; telemetry reports where it is from then on.
+     */
+    public void startRide(AvailabilityCriteria criteria) {
+        reserve(criteria);
+        leaveDock();
+    }
+
+    /** Starts the ride of a reservation on this bike (SCRUM-46): the bike must be RESERVED for it. */
+    public void startReservedRide() {
+        if (state != BikeState.RESERVED) {
+            throw new BusinessRuleViolationException(NOT_AVAILABLE);
+        }
+        leaveDock();
+    }
+
+    private void leaveDock() {
+        state = BikeState.IN_USE;
+        terminal = null;
+    }
+
     private boolean isFreeWithFreshTelemetry(AvailabilityCriteria criteria) {
         return state == OFFERED_STATE && usage == OFFERED_USAGE
             && lastTelemetryAt != null && lastTelemetryAt.isAfter(criteria.telemetrySince());

@@ -1,6 +1,7 @@
 package pt.ua.tqs.omnicampus.repository;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -14,6 +15,11 @@ import pt.ua.tqs.omnicampus.domain.ReservationStatus;
 public interface ReservationRepository extends JpaRepository<Reservation, String> {
 
     boolean existsByUserIdAndStatus(String userId, ReservationStatus status);
+
+    /** The user's reservation in this status, with its bike; a user has at most one active one (BR-07). */
+    @Query("select r from Reservation r join fetch r.bike where r.userId = :userId and r.status = :status")
+    Optional<Reservation> findByUserIdAndStatus(@Param("userId") String userId,
+                                                @Param("status") ReservationStatus status);
 
     /** A user's reservations with their bikes, the latest first. */
     @Query("select r from Reservation r join fetch r.bike where r.userId = :userId order by r.startAt desc")

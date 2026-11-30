@@ -19,11 +19,13 @@ import pt.ua.tqs.omnicampus.domain.ReservationAccessDeniedException;
 import pt.ua.tqs.omnicampus.domain.ReservationPeriod;
 import pt.ua.tqs.omnicampus.domain.ReservationStatus;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
+import pt.ua.tqs.omnicampus.domain.RideStatus;
 import pt.ua.tqs.omnicampus.dto.ReservationRequest;
 import pt.ua.tqs.omnicampus.dto.ReservationResponse;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.ReservationRepository;
+import pt.ua.tqs.omnicampus.repository.RideRepository;
 
 /** Short reservations (SCRUM-45): BR-04 through the bike, BR-06 through the period, BR-07 and BR-08 here. */
 @Service
@@ -34,16 +36,18 @@ public class ReservationService {
     private static final String ACTIVE_BIKE_INDEX = "uq_reservations_active_bike";
 
     private final ReservationRepository reservationRepository;
+    private final RideRepository rideRepository;
     private final BikeRepository bikeRepository;
     private final AppUserRepository userRepository;
     private final ReservationRules rules;
     private final AvailabilityRules availability;
     private final Clock clock;
 
-    public ReservationService(ReservationRepository reservationRepository, BikeRepository bikeRepository,
-                              AppUserRepository userRepository, ReservationRules rules, AvailabilityRules availability,
-                              Clock clock) {
+    public ReservationService(ReservationRepository reservationRepository, RideRepository rideRepository,
+                              BikeRepository bikeRepository, AppUserRepository userRepository, ReservationRules rules,
+                              AvailabilityRules availability, Clock clock) {
         this.reservationRepository = reservationRepository;
+        this.rideRepository = rideRepository;
         this.bikeRepository = bikeRepository;
         this.userRepository = userRepository;
         this.rules = rules;
@@ -57,11 +61,12 @@ public class ReservationService {
      */
     @Transactional
     public ReservationResponse reserve(String email, ReservationRequest request) {
-        AppUser user = userRepository.findByEmail(email)
+        // The lock keeps this user's reservations and rides apart (BR-07); see RideService.
+        AppUser user = userRepository.findByEmailForUpdate(email)
             .orElseThrow(() -> new ResourceNotFoundException("user not found"));
         Instant now = clock.instant();
         ReservationPeriod period = ReservationPeriod.of(request.start(), request.end(), now, rules.maxDuration());
-        if (reservationRepository.existsByUserIdAndStatus(user.getId(), ReservationStatus.CONFIRMED)) {
+        if (hasActiveReservationOrRide(user.getId())) {
             throw new BusinessRuleViolationException(ACTIVE_RESERVATION);
         }
         Bike bike = bikeRepository.findById(request.bikeId())
@@ -85,6 +90,12 @@ public class ReservationService {
             throw e;
         }
         return ReservationResponse.of(reservation);
+    }
+
+    /** BR-07: a user has at most one active short reservation or ride. */
+    private boolean hasActiveReservationOrRide(String userId) {
+        return reservationRepository.existsByUserIdAndStatus(userId, ReservationStatus.CONFIRMED)
+            || rideRepository.existsByUserIdAndStatus(userId, RideStatus.IN_PROGRESS);
     }
 
     /**
