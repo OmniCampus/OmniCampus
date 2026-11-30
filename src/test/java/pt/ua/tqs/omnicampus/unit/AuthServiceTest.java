@@ -16,13 +16,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.web.server.ResponseStatusException;
 
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.EmailAlreadyInUseException;
 import pt.ua.tqs.omnicampus.domain.EmailDomainNotAllowedException;
+import pt.ua.tqs.omnicampus.domain.InvalidCredentialsException;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.dto.AuthResponse;
 import pt.ua.tqs.omnicampus.dto.LoginRequest;
@@ -115,9 +114,8 @@ class AuthServiceTest {
 
     private void assertInvalidCredentials(String email, String password) {
         assertThatThrownBy(() -> service.login(new LoginRequest(email, password)))
-            .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
-                assertThat(e.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-                assertThat(e.getReason()).isEqualTo("invalid credentials");
+            .isInstanceOfSatisfying(InvalidCredentialsException.class, e -> {
+                assertThat(e.getMessage()).isEqualTo("invalid credentials");
             });
         verify(tokens, never()).generateToken(any(), any());
     }

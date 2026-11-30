@@ -175,9 +175,12 @@ class TerminalIT extends AbstractOmniCampusIT {
     }
 
     @Test
-    @DisplayName("Anonymous access to terminals is unauthorized")
+    @DisplayName("Anonymous access to every terminal endpoint is unauthorized")
     void testAnonymous() throws Exception {
         mvc.perform(get("/api/terminals")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/terminals").contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(patch("/api/terminals/nope/deactivate")).andExpect(status().isUnauthorized());
     }
 
     @ParameterizedTest
