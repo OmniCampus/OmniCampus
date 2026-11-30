@@ -37,6 +37,10 @@ public class MaintenanceTicket {
     @Column(nullable = false)
     private Instant deadline;
 
+    // The technician responsible for the repair (SCRUM-77); only technicians are assigned (BR-31).
+    @Column(name = "assigned_technician_id")
+    private String assignedTechnicianId;
+
     protected MaintenanceTicket() {
     }
 
@@ -58,6 +62,18 @@ public class MaintenanceTicket {
             throw new IllegalArgumentException("an SLA must be positive");
         }
         return new MaintenanceTicket(id, bikeId, severity, description, now, now.plus(sla));
+    }
+
+    /**
+     * Assigns the ticket to a technician, or to another one (SCRUM-77). The caller checked that the user is a
+     * technician (BR-31).
+     */
+    public void assignTo(String technicianId) {
+        if (status != TicketStatus.OPEN && status != TicketStatus.ASSIGNED) {
+            throw new IllegalStateException("only an open or assigned ticket can be assigned");
+        }
+        this.assignedTechnicianId = technicianId;
+        this.status = TicketStatus.ASSIGNED;
     }
 
     public String getId() {
@@ -86,5 +102,9 @@ public class MaintenanceTicket {
 
     public Instant getDeadline() {
         return deadline;
+    }
+
+    public String getAssignedTechnicianId() {
+        return assignedTechnicianId;
     }
 }

@@ -77,6 +77,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PATCH, "/api/rides/**").hasRole("END_USER")
                 // Operators and admins open maintenance tickets (SCRUM-76); technicians work on them
                 .requestMatchers(HttpMethod.POST, "/api/tickets").hasAnyRole("OPERATOR", "ADMIN")
+                .requestMatchers(HttpMethod.PATCH, "/api/tickets/*/assignee").hasAnyRole("OPERATOR", "ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/tickets/work-list").hasRole("TECHNICIAN")
                 .requestMatchers("/api/tickets/**").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
                 .anyRequest().authenticated()
             )

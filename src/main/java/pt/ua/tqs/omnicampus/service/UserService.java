@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
+import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 
 /** What other modules may ask the identity module about a user, so they never read its repository. */
@@ -14,6 +15,13 @@ public class UserService {
 
     public UserService(AppUserRepository userRepository) {
         this.userRepository = userRepository;
+    }
+
+    /** Whether the user with this id is a technician (BR-31); an unknown user is a 404. */
+    @Transactional(readOnly = true)
+    public boolean isTechnician(String userId) {
+        return userRepository.findById(userId).map(user -> user.getRole() == Role.TECHNICIAN)
+            .orElseThrow(() -> new ResourceNotFoundException("user not found"));
     }
 
     /** The id of the user signed in with this email (the subject of the JWT). */
