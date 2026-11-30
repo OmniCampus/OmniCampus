@@ -5,6 +5,9 @@ spring:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/omnicampus}
     username: ${SPRING_DATASOURCE_USERNAME:omnicampus}
     password: ${SPRING_DATASOURCE_PASSWORD:omnicampus}
+  mvc:
+    problemdetails:
+      enabled: true
   jpa:
     hibernate:
       ddl-auto: validate
@@ -29,6 +32,8 @@ logging:
     pt.ua.tqs.omnicampus: INFO
 
 app:
+  registration:
+    allowed-domains: ${REGISTRATION_ALLOWED_DOMAINS:uvs.example,ua.pt}
   jwt:
     secret: "omnicampus-super-secure-secret-key-that-is-at-least-256-bits-long!"
     expiration-ms: 86400000 # 24 hours

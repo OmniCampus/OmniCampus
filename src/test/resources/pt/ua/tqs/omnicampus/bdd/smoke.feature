@@ -5,6 +5,6 @@ Feature: OmniCampus Acceptance Harness & Security
     Then the campus node status is "OPERATIONAL"
 
   Scenario: Authenticated user receives valid JWT role
-    Given a user registered with role "ROLE_OPERATOR"
+    Given a user registered with role "OPERATOR"
     When the user requests an authentication token
-    Then the generated token belongs to role "ROLE_OPERATOR"
+    Then the generated token belongs to role "OPERATOR"
