@@ -32,6 +32,7 @@ class RideTest {
     private static final Instant NOW = Instant.parse("2026-11-30T14:05:00Z");
     private static final AvailabilityCriteria CRITERIA = new AvailabilityCriteria(NOW.minus(Duration.ofMinutes(5)), 20);
     private final Terminal library = new Terminal("t-1", "Library", 12, 40.63, -8.65);
+    private final Terminal engineering = new Terminal("t-2", "Engineering", 8, 40.632, -8.657);
 
     private Bike bike(BikeState state) {
         Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.SHORT, library);
@@ -152,5 +153,53 @@ class RideTest {
             .hasMessage("bike is no longer available");
         assertThatThrownBy(() -> Ride.start("x", "u-1", inUse, library, null, NOW, NOW))
             .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest(name = "ended {0} s after it was due -> {1} min of overtime")
+    @DisplayName("Overtime counts every started minute after the ride was due")
+    @CsvSource({"-600, 0", "0, 0", "1, 1", "60, 1", "61, 2", "1800, 30"})
+    void testOvertimeMinutes(long secondsLate, int overtime) {
+        Ride ride = rideInProgress();
+        Instant end = ride.getDueAt().plusSeconds(secondsLate);
+
+        ride.end(engineering, end);
+
+        assertThat(ride.getOvertimeMinutes()).isEqualTo(overtime);
+        assertThat(ride.getStatus()).isEqualTo(RideStatus.ENDED);
+        assertThat(ride.getEndedAt()).isEqualTo(end);
+        assertThat(ride.getToTerminal()).isSameAs(engineering);
+    }
+
+    @Test
+    @DisplayName("A ride lasts the whole minutes between its start and its end, and ends only once")
+    void testDurationAndEndOnce() {
+        Ride ride = rideInProgress();
+        assertThat(ride.getDurationMinutes()).isNull();
+
+        ride.end(engineering, NOW.plus(Duration.ofMinutes(40)).plusSeconds(30));
+
+        assertThat(ride.getDurationMinutes()).isEqualTo(40);
+        assertThatThrownBy(() -> ride.end(engineering, NOW.plus(Duration.ofMinutes(50))))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("ride already ended");
+    }
+
+    @Test
+    @DisplayName("Docking a bike in use makes it AVAILABLE at that terminal; only a bike in use is docked")
+    void testDock() {
+        Bike bike = bike(BikeState.AVAILABLE);
+        bike.startRide(CRITERIA);
+
+        bike.dock(engineering);
+
+        assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
+        assertThat(bike.getTerminal()).isSameAs(engineering);
+        assertThatThrownBy(() -> bike.dock(library)).isInstanceOf(IllegalStateException.class);
+    }
+
+    private Ride rideInProgress() {
+        Bike bike = bike(BikeState.AVAILABLE);
+        bike.startRide(CRITERIA);
+        return Ride.start("ride-1", "u-1", bike, library, null, NOW, NOW.plus(Duration.ofMinutes(120)));
     }
 }

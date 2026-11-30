@@ -1,6 +1,7 @@
 package pt.ua.tqs.omnicampus.integration;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -106,6 +107,16 @@ public final class ApiFixture {
     public ResultActions startRide(AppUser user, String bikeId) throws Exception {
         return mvc.perform(post("/api/rides").header("Authorization", bearer(user))
             .contentType(MediaType.APPLICATION_JSON).content("{\"bikeId\":\"%s\"}".formatted(bikeId)));
+    }
+
+    /** Starts a ride of a new end user on a new available bike and returns the ride id. */
+    public String rideOf(AppUser rider) throws Exception {
+        return id(startRide(rider, availableBike()));
+    }
+
+    public ResultActions endRide(AppUser user, String rideId, String terminalId) throws Exception {
+        return mvc.perform(patch("/api/rides/" + rideId).header("Authorization", bearer(user))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"terminalId\":\"%s\"}".formatted(terminalId)));
     }
 
     public String bikeState(String bikeId) throws Exception {

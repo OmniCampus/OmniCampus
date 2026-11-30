@@ -17,6 +17,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -27,14 +28,19 @@ import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.NearbyTerminal;
 import pt.ua.tqs.omnicampus.domain.Reservation;
 import pt.ua.tqs.omnicampus.domain.ReservationPeriod;
 import pt.ua.tqs.omnicampus.domain.ReservationStatus;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.Ride;
+import pt.ua.tqs.omnicampus.domain.RideAccessDeniedException;
+import pt.ua.tqs.omnicampus.domain.RideEnded;
 import pt.ua.tqs.omnicampus.domain.RideStatus;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.Terminal;
+import pt.ua.tqs.omnicampus.domain.TerminalFullException;
+import pt.ua.tqs.omnicampus.dto.EndRideRequest;
 import pt.ua.tqs.omnicampus.dto.RideRequest;
 import pt.ua.tqs.omnicampus.dto.RideResponse;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
@@ -44,6 +50,7 @@ import pt.ua.tqs.omnicampus.repository.RideRepository;
 import pt.ua.tqs.omnicampus.service.AvailabilityRules;
 import pt.ua.tqs.omnicampus.service.ReservationRules;
 import pt.ua.tqs.omnicampus.service.RideService;
+import pt.ua.tqs.omnicampus.service.TerminalService;
 
 class RideServiceTest {
 
@@ -55,9 +62,11 @@ class RideServiceTest {
     private final ReservationRepository reservations = mock(ReservationRepository.class);
     private final BikeRepository bikes = mock(BikeRepository.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
+    private final TerminalService terminals = mock(TerminalService.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final RideService service = new RideService(rides, reservations, bikes, users,
-        new ReservationRules(Duration.ofMinutes(120)), new AvailabilityRules(Duration.ofMinutes(5), 20),
-        Clock.fixed(NOW, ZoneOffset.UTC));
+        new ReservationRules(Duration.ofMinutes(120)), new AvailabilityRules(Duration.ofMinutes(5), 20), terminals,
+        events, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);
 
     private Bike bike(String id, BikeState state) {
@@ -192,6 +201,80 @@ class RideServiceTest {
         when(rides.findByUserIdWithBike("u-1")).thenReturn(List.of(ride));
 
         assertThat(service.list(EMAIL)).singleElement().satisfies(r -> assertThat(r.id()).isEqualTo("ride-1"));
+    }
+
+    // ---- ending a ride (SCRUM-47)
+
+    private static final Terminal ENGINEERING = new Terminal("t-2", "Engineering", 8, 40.632, -8.657);
+
+    private Ride myRide(Instant startedAt) {
+        when(users.findByEmail(EMAIL)).thenReturn(Optional.of(ines));
+        Bike bike = bike("b-1", BikeState.AVAILABLE);
+        bike.startRide(new AvailabilityRules(Duration.ofMinutes(5), 20).at(startedAt));
+        Ride ride = Ride.start("ride-1", "u-1", bike, LIBRARY, null, startedAt, startedAt.plus(Duration.ofMinutes(120)));
+        when(rides.findById("ride-1")).thenReturn(Optional.of(ride));
+        return ride;
+    }
+
+    @Test
+    @DisplayName("Ending my ride docks the bike, closes the ride and publishes its overtime")
+    void testEndRide() {
+        Ride ride = myRide(NOW.minus(Duration.ofMinutes(150)));
+        when(terminals.dockingTerminal("t-2")).thenReturn(ENGINEERING);
+
+        RideResponse ended = service.end(EMAIL, "ride-1", new EndRideRequest("t-2"));
+
+        assertThat(ended.status()).isEqualTo(RideStatus.ENDED);
+        assertThat(ended.toTerminalId()).isEqualTo("t-2");
+        assertThat(ended.durationMinutes()).isEqualTo(150);
+        assertThat(ended.overtimeMinutes()).isEqualTo(30);
+        assertThat(ride.getBike().getState()).isEqualTo(BikeState.AVAILABLE);
+        assertThat(ride.getBike().getTerminal()).isSameAs(ENGINEERING);
+        verify(events).publishEvent(new RideEnded("ride-1", "u-1", 30, NOW));
+    }
+
+    @Test
+    @DisplayName("Another user's ride cannot be ended (BR-02)")
+    void testAnotherUsersRide() {
+        myRide(NOW.minus(Duration.ofMinutes(10)));
+        when(users.findByEmail("other@uvs.example"))
+            .thenReturn(Optional.of(new AppUser("u-2", "other@uvs.example", "hash", "Other", Role.END_USER)));
+
+        assertThatThrownBy(() -> service.end("other@uvs.example", "ride-1", new EndRideRequest("t-2")))
+            .isInstanceOf(RideAccessDeniedException.class);
+        verify(terminals, never()).dockingTerminal(any());
+    }
+
+    @Test
+    @DisplayName("A full terminal refuses the bike: the ride stays in progress and nothing is published (BR-05)")
+    void testFullTerminal() {
+        Ride ride = myRide(NOW.minus(Duration.ofMinutes(10)));
+        List<NearbyTerminal> nearest = List.of(new NearbyTerminal("t-3", "Library", 4, 220));
+        when(terminals.dockingTerminal("t-2")).thenThrow(new TerminalFullException(nearest));
+
+        assertThatThrownBy(() -> service.end(EMAIL, "ride-1", new EndRideRequest("t-2")))
+            .isInstanceOf(TerminalFullException.class)
+            .hasMessage("terminal is full")
+            .satisfies(e -> assertThat(((TerminalFullException) e).getNearest()).isEqualTo(nearest));
+        assertThat(ride.getStatus()).isEqualTo(RideStatus.IN_PROGRESS);
+        assertThat(ride.getBike().getState()).isEqualTo(BikeState.IN_USE);
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("An ended ride cannot be ended again, also when a concurrent request ended it first")
+    void testAlreadyEnded() {
+        Ride ride = myRide(NOW.minus(Duration.ofMinutes(10)));
+        when(terminals.dockingTerminal("t-2")).thenReturn(ENGINEERING);
+        when(bikes.saveAndFlush(any())).thenThrow(new ObjectOptimisticLockingFailureException(Bike.class, "b-1"));
+
+        assertThatThrownBy(() -> service.end(EMAIL, "ride-1", new EndRideRequest("t-2")))
+            .hasMessage("ride already ended");
+        assertThatThrownBy(() -> service.end(EMAIL, "ride-1", new EndRideRequest("t-2")))
+            .hasMessage("ride already ended");
+        assertThat(ride.getStatus()).isEqualTo(RideStatus.ENDED);
+        assertThatThrownBy(() -> service.end(EMAIL, "nope", new EndRideRequest("t-2")))
+            .isInstanceOf(ResourceNotFoundException.class).hasMessage("ride not found");
     }
 
     private static DataIntegrityViolationException violation(String message) {

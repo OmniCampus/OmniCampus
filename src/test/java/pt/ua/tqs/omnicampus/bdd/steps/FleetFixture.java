@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -67,11 +68,12 @@ public class FleetFixture {
 
     /** Registers the terminal with this Gherkin name and number of docks. */
     public String terminal(String name, int docks) {
-        api.token(operatorToken());
-        api.send("POST", "/api/terminals", Map.of("name", name + " " + suffix, "docks", docks,
-            "latitude", 40.6310, "longitude", -8.6592));
-        assertThat(api.status()).as("terminal registered").isEqualTo(201);
-        String id = api.json().get("id").asString();
+        String id = asOperator(() -> {
+            api.send("POST", "/api/terminals", Map.of("name", name + " " + suffix, "docks", docks,
+                "latitude", 40.6310, "longitude", -8.6592));
+            assertThat(api.status()).as("terminal registered").isEqualTo(201);
+            return api.json().get("id").asString();
+        });
         terminalIds.put(name, id);
         return id;
     }
@@ -92,11 +94,13 @@ public class FleetFixture {
     /** Registers a bike of this type and pool at the terminal; it starts in MAINTENANCE (BR-26). */
     public String registerBike(String terminal, String type, String usage) {
         String frame = "FX-" + suffix + "-" + created++;
-        api.token(operatorToken());
-        api.send("POST", "/api/bikes", Map.of("frameNumber", frame, "type", type, "usage", usage,
-            "terminalId", terminal(terminal)));
-        assertThat(api.status()).as("bike registered").isEqualTo(201);
-        bikeId = api.json().get("id").asString();
+        String terminalId = terminal(terminal);
+        bikeId = asOperator(() -> {
+            api.send("POST", "/api/bikes", Map.of("frameNumber", frame, "type", type, "usage", usage,
+                "terminalId", terminalId));
+            assertThat(api.status()).as("bike registered").isEqualTo(201);
+            return api.json().get("id").asString();
+        });
         frameNumbers.put(bikeId, frame);
         return bikeId;
     }
@@ -176,6 +180,17 @@ public class FleetFixture {
 
     public String tokenFor(String email, Role role) {
         return tokens.generateToken(email, role);
+    }
+
+    /** Runs a setup call as an operator, then gives the session back the token of the scenario's user. */
+    private <T> T asOperator(Supplier<T> call) {
+        String previous = api.token();
+        api.token(operatorToken());
+        try {
+            return call.get();
+        } finally {
+            api.token(previous);
+        }
     }
 
     public String operatorToken() {
