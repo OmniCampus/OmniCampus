@@ -34,7 +34,7 @@ By the end of the project no practice may remain *Planned*.
 | T3 | Integration tests, run separately | E | Partial | Failsafe `*IT` tests with PostgreSQL in Testcontainers, separate from the Surefire `*Test` tests ([CampusApiIT](../src/test/java/pt/ua/tqs/omnicampus/integration/CampusApiIT.java), 4 tests in [run 44212176022](https://github.com/OmniCampus/OmniCampus/actions/runs/44212176022)). Simulator and payment adapters to come (I2 and I4) |
 | T4 | End-to-end tests of the web UI | E | Done | Playwright for Java in `e2e/LoginJourneyIT`, run by Failsafe in `mvn verify`; a separate workflow is planned for I4 |
 | T5 | SLOs checked by a k6 load test | E | Partial | 7 SLOs with targets defined (SCRUM-18, [Product Specification 4.2](productSPECS.md#42-non-functional-requirements-and-slos)); k6 scripts with thresholds planned for I4 (5.4) |
-| T6 | Test-driven development | V | Not yet adopted | Candidates: fine calculators and waiting-list ordering, with test-first commits (5.1) |
+| T6 | Test-driven development | V | Not yet adopted | Candidates: fine calculators and waiting-list ordering, with test-first commits; coding agents are already instructed to work test-first (5.1) |
 | T7 | Pairwise testing | V | Not yet adopted | Candidate: bike availability (BR-04), with PICT (5.5) |
 | T8 | Automated accessibility checks | V | Not yet adopted | Candidate: axe-core in the Playwright suite (3.4) |
 | T9 | GBFS feed contract test | V | Not adopted | No GBFS feed in the MVP (Product Specification 4.3) |
@@ -52,7 +52,7 @@ By the end of the project no practice may remain *Planned*.
 | D5 | Separate staging and production | V | Not yet adopted | One production environment for the MVP (4.2) |
 | D6 | Observability with SLO alerts | V | Planned | Actuator, Micrometer, Prometheus and Grafana, with one alert per SLO (I4, 4.3); SLO7 depends on it |
 | AI1 | Team AI policy and declaration of AI use | E | Partial | Policy in 6.1; declaration in 6.2, to be completed by each member |
-| AI2 | Versioned agent instructions | E | Planned | [AGENTS.md](../AGENTS.md) exists but is empty; content and maintenance rule in 6.3 (I2) |
+| AI2 | Versioned agent instructions | E | Done | [AGENTS.md](../AGENTS.md): project, build commands, code and test rules, definition of done, Git conventions and hard limits; kept consistent with this manual in the same pull request (6.3) |
 | AI3 | AI-assisted code review | E | Planned | Process in 3.2; findings and decisions recorded in the [PR template](../.github/pull_request_template.md); review tool to be chosen in I2 |
 | AI4 | Specification-driven generation (≥ 2 stories) | E | Partial | OpenSpec 2 set up in the repository ([`openspec/`](../openspec/config.yaml), project context and rules from this manual); two stories generated from their OpenSpec changes in I2, SCRUM-81 (SCRUM-14) and SCRUM-45; corrections in review recorded in 6.4 |
 | AI5 | Critical analysis of AI's contribution | E | Planned | Data collected on every PR from I2 (labels and review findings); analysis at the end (6.6) |
@@ -125,7 +125,7 @@ These are the key choices; anything not covered here follows the [Google Java St
 - Java 21 and Spring Boot 4. Check APIs against the Spring Boot 4 documentation: several starters and test annotations changed packages or names from Spring Boot 3 (for example, `spring-boot-starter-webmvc` and `org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc`).
 - **Structure.** The target is one package per module (`identity`, `fleet`, `reservations`, `plans`, `payments`, `maintenance`, `policy`, `analytics`), each with `api` (controllers, DTOs), `application` (services), `domain` (entities and rules, no Spring) and `infrastructure` (repositories, adapters). The skeleton is organised by layer; code moves to the module packages as the first story of each module lands, not in a separate refactoring. A module uses another only through its service interface or domain events, never through its repositories.
 - **Thin controllers.** Controllers validate the input DTO and call one service method. Business rules live in the domain or application layer, where they are unit-tested.
-- **Errors.** Services throw domain exceptions (for example, `BikeNotAvailableException`); one `@RestControllerAdvice` maps them to Problem Details (RFC 9457) with the right HTTP status. Controllers do not build error responses. Business messages match the wording of the acceptance criteria (for example, "maximum duration exceeded").
+- **Errors.** Services throw a domain exception (for example, `BikeNotAvailableException`) or, until the module packages are in place, a `ResponseStatusException` with the HTTP status; one `@RestControllerAdvice` (`ApiExceptionHandler`) renders them as Problem Details (RFC 9457). New code prefers domain exceptions, and the existing `ResponseStatusException` calls move to them when their module package is created. Controllers do not build error responses. Business messages match the wording of the acceptance criteria (for example, "maximum duration exceeded").
 - **Dependencies by constructor**, into `private final` fields; no field injection in production code.
 - **DTOs are records** with Bean Validation annotations (`@NotBlank`, `@Email`, …); entities are never returned by the API.
 - **Time comes from an injected `java.time.Clock`.** Business code never calls `Instant.now()`, `LocalDate.now()` or similar directly, so the time-based rules can be tested with a fixed clock.
@@ -167,7 +167,7 @@ Every pull request to `main` needs **one approval from a team member other than 
 
 - The change does what the story asks, and only that; the business rules are enforced in the domain or application layer, not in the controller or the UI.
 - Every acceptance scenario of the story is automated, and the tests fail if the rule is broken (the reviewer may break the rule locally to check).
-- New endpoints have tests for the allowed roles, a forbidden role (403) and an anonymous request (401).
+- New endpoints have tests for the allowed roles, a forbidden role (403) and an anonymous request (401); endpoints with user-owned data also test that another user gets 403 (BR-02).
 - Names, structure and style follow the contributor guidelines (3.1); no dead or commented-out code.
 - Errors are handled and reported in a consistent way (Problem Details).
 - No secrets, credentials or personal data in code, tests or logs.
@@ -391,7 +391,7 @@ The strategy is risk-based: each kind of risk is covered at the lowest level tha
 - **Time-based rules** (no-shows, offer expiry, late-return fines, SLA flags) are tested with a fixed or controllable `Clock`, never by waiting.
 - **Regression.** A bug is fixed with a test that fails first and reproduces it.
 - **BDD.** The Gherkin scenarios written in grooming are the acceptance tests of the story (5.3).
-- **TDD (T6, not yet adopted).** The candidates are the pure rule components of the domain: the fine calculators (BR-19, BR-20, BR-21) and the waiting-list ordering (BR-16, BR-17). If adopted, the evidence is a commit with the failing tests (`SCRUM-57 test: overtime fine per started 15 minutes`) before the commit with the implementation.
+- **TDD (T6, not yet adopted).** The candidates are the pure rule components of the domain: the fine calculators (BR-19, BR-20, BR-21) and the waiting-list ordering (BR-16, BR-17). If adopted, the evidence is a commit with the failing tests (`SCRUM-57 test: overtime fine per started 15 minutes`) before the commit with the implementation. Coding agents are already instructed to work test-first ([AGENTS.md](../AGENTS.md)); the practice counts as adopted only when the history of a story shows the failing-test commit before the implementation commit.
 
 ### 5.2 Developer-facing tests (unit, integration, API)
 
@@ -494,7 +494,7 @@ One declaration for the whole project, updated at every iteration. Each member a
 
 ### 6.3 Agent instructions and coordination
 
-The agent instructions are versioned in [AGENTS.md](../AGENTS.md), at the root of the repository, read by most coding agents. Tool-specific files (for example `CLAUDE.md` or `.github/copilot-instructions.md`) only point to `AGENTS.md`, so there is one source. *`AGENTS.md` is empty today; its content is written in I2 (AI2).* It covers:
+The agent instructions are versioned in [AGENTS.md](../AGENTS.md), at the root of the repository, read by most coding agents. Tool-specific files (for example `CLAUDE.md` or `.github/copilot-instructions.md`) only point to `AGENTS.md`, so there is one source. It covers:
 
 - the project in two sentences and the module structure (3.1);
 - the build and test commands, and the rule to run `mvn verify -Pquality` before opening a pull request;
@@ -502,7 +502,7 @@ The agent instructions are versioned in [AGENTS.md](../AGENTS.md), at the root o
 - the definition of done (4.1) and the branch, commit and pull request conventions, including the AI label;
 - what an agent must never do (6.1).
 
-**Maintenance.** The QA Engineer maintains `AGENTS.md`. Any pull request that changes sections 3.1, 4.1, 5 or 6.1 of this manual updates `AGENTS.md` in the same pull request, and the reviewer checks the two agree (review checklist, 3.2).
+**Maintenance.** The QA Engineer maintains `AGENTS.md`. Any pull request that changes sections 3.1, 3.4, 4.1, 5 or 6.1 of this manual updates `AGENTS.md` in the same pull request, and the reviewer checks the two agree (review checklist, 3.2).
 
 **Coordination of several agents (AI6)** is not yet adopted.
 
