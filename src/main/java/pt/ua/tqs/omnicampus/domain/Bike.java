@@ -76,6 +76,10 @@ public class Bike {
     @Column(name = "last_telemetry_at")
     private Instant lastTelemetryAt;
 
+    // When the battery last rose while docked (SCRUM-49, BR-10); written with the telemetry.
+    @Column(name = "battery_rose_at")
+    private Instant batteryRoseAt;
+
     protected Bike() {
     }
 
@@ -181,5 +185,9 @@ public class Bike {
 
     public Instant getLastTelemetryAt() {
         return lastTelemetryAt;
+    }
+
+    public Instant getBatteryRoseAt() {
+        return batteryRoseAt;
     }
 }

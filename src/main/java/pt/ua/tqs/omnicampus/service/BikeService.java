@@ -1,5 +1,7 @@
 package pt.ua.tqs.omnicampus.service;
 
+import java.time.Clock;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.core.NestedExceptionUtils;
@@ -13,6 +15,7 @@ import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.BikeRequest;
 import pt.ua.tqs.omnicampus.dto.BikeResponse;
+import pt.ua.tqs.omnicampus.dto.NotChargingDockResponse;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 
@@ -24,10 +27,15 @@ public class BikeService {
 
     private final BikeRepository bikeRepository;
     private final TerminalRepository terminalRepository;
+    private final ChargingRules charging;
+    private final Clock clock;
 
-    public BikeService(BikeRepository bikeRepository, TerminalRepository terminalRepository) {
+    public BikeService(BikeRepository bikeRepository, TerminalRepository terminalRepository, ChargingRules charging,
+                       Clock clock) {
         this.bikeRepository = bikeRepository;
         this.terminalRepository = terminalRepository;
+        this.charging = charging;
+        this.clock = clock;
     }
 
     /** Registers a bike docked at a terminal (BR-05, BR-26, BR-27). */
@@ -61,6 +69,14 @@ public class BikeService {
             // Lost a race against a concurrent registration of the same frame number.
             throw new BusinessRuleViolationException(DUPLICATE_FRAME);
         }
+    }
+
+    /** The docks flagged as not charging (BR-10), the longest flat battery first. */
+    @Transactional(readOnly = true)
+    public List<NotChargingDockResponse> notChargingDocks() {
+        return bikeRepository.findNotCharging(clock.instant().minus(charging.notChargingAfter())).stream()
+            .map(NotChargingDockResponse::of)
+            .toList();
     }
 
     @Transactional(readOnly = true)

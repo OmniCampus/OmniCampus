@@ -37,9 +37,21 @@ public interface BikeRepository extends JpaRepository<Bike, String> {
         @Param("state") BikeState offeredState, @Param("usage") BikeUsage offeredUsage,
         @Param("telemetrySince") Instant telemetrySince, @Param("batteryThreshold") int batteryThreshold);
 
-    /** The id of the bike with this frame number, compared as stored (upper case, BR-27). */
-    @Query("select b.id from Bike b where upper(b.frameNumber) = :frameNumber")
-    Optional<String> findIdByFrameNumber(@Param("frameNumber") String frameNumber);
+    /**
+     * The bike with this frame number, compared as stored (upper case, BR-27), with what a telemetry reading needs:
+     * where it is docked, its battery and when the battery last rose (BR-10).
+     */
+    @Query("select new pt.ua.tqs.omnicampus.repository.BikeTelemetryState(b.id, t.id, b.batteryPct, b.batteryRoseAt) "
+        + "from Bike b left join b.terminal t where upper(b.frameNumber) = :frameNumber")
+    Optional<BikeTelemetryState> findTelemetryStateByFrameNumber(@Param("frameNumber") String frameNumber);
+
+    /**
+     * The docked bikes below 100 % whose battery has not risen since {@code since}: their docks are not charging
+     * (BR-10). Mirrors {@code DockCharging.isNotCharging}; ChargingIT checks that both flag the same bikes.
+     */
+    @Query("select b from Bike b join fetch b.terminal where b.batteryPct < 100 and b.batteryRoseAt <= :since "
+        + "order by b.batteryRoseAt")
+    List<Bike> findNotCharging(@Param("since") Instant since);
 
     /**
      * Stores a telemetry reading as the bike's last known state, only if it is newer than the one stored (BR-32).
@@ -49,9 +61,11 @@ public interface BikeRepository extends JpaRepository<Bike, String> {
     @Modifying
     @Query("""
         update Bike b set b.batteryPct = :battery, b.charging = :charging, b.latitude = :latitude,
-            b.longitude = :longitude, b.locked = :locked, b.terminal = :terminal, b.lastTelemetryAt = :at
+            b.longitude = :longitude, b.locked = :locked, b.terminal = :terminal, b.lastTelemetryAt = :at,
+            b.batteryRoseAt = :batteryRoseAt
         where b.id = :id and (b.lastTelemetryAt is null or b.lastTelemetryAt < :at)""")
     int applyTelemetry(@Param("id") String id, @Param("battery") int battery, @Param("charging") boolean charging,
                        @Param("latitude") Double latitude, @Param("longitude") Double longitude,
-                       @Param("locked") boolean locked, @Param("terminal") Terminal terminal, @Param("at") Instant at);
+                       @Param("locked") boolean locked, @Param("terminal") Terminal terminal, @Param("at") Instant at,
+                       @Param("batteryRoseAt") Instant batteryRoseAt);
 }

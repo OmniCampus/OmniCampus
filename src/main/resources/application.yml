@@ -46,6 +46,9 @@ app:
   availability:
     telemetry-max-age: ${AVAILABILITY_TELEMETRY_MAX_AGE:5m}
     battery-threshold: ${AVAILABILITY_BATTERY_THRESHOLD:20}
+  # BR-10: a dock is flagged as not charging when its bike's battery has not risen for this long below 100 %.
+  charging:
+    not-charging-after: ${CHARGING_NOT_CHARGING_AFTER:60m}
   # BR-06: the longest short reservation.
   reservations:
     max-duration: ${RESERVATION_MAX_DURATION:120m}

@@ -15,11 +15,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import pt.ua.tqs.omnicampus.domain.Bike;
+import pt.ua.tqs.omnicampus.domain.DockCharging;
 import pt.ua.tqs.omnicampus.domain.TelemetryOutcome;
 import pt.ua.tqs.omnicampus.domain.TelemetryReading;
 import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.TelemetryStatsResponse;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
+import pt.ua.tqs.omnicampus.repository.BikeTelemetryState;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 
 /** Applies telemetry readings to the bikes' last known state and counts what it discards (SCRUM-81, BR-32). */
@@ -59,8 +61,9 @@ public class TelemetryService implements TelemetryPort {
         if (at.isAfter(clock.instant().plus(MAX_CLOCK_SKEW))) {
             return TelemetryOutcome.INVALID;
         }
-        Optional<String> bikeId = bikeRepository.findIdByFrameNumber(Bike.normaliseFrameNumber(reading.frameNumber()));
-        if (bikeId.isEmpty()) {
+        Optional<BikeTelemetryState> bike = bikeRepository.findTelemetryStateByFrameNumber(
+            Bike.normaliseFrameNumber(reading.frameNumber()));
+        if (bike.isEmpty()) {
             return TelemetryOutcome.UNKNOWN_BIKE;
         }
         Terminal terminal = null;
@@ -71,8 +74,12 @@ public class TelemetryService implements TelemetryPort {
             }
             terminal = found.get();
         }
-        int updated = bikeRepository.applyTelemetry(bikeId.get(), reading.batteryPct(), reading.charging(),
-            reading.latitude(), reading.longitude(), reading.locked(), terminal, at);
+        BikeTelemetryState before = bike.get();
+        // Paho delivers the messages of one client one at a time, so the state read above is the latest one.
+        Instant batteryRoseAt = DockCharging.batteryRoseAt(before.terminalId(), before.batteryPct(),
+            before.batteryRoseAt(), reading.terminalId(), reading.batteryPct(), at);
+        int updated = bikeRepository.applyTelemetry(before.id(), reading.batteryPct(), reading.charging(),
+            reading.latitude(), reading.longitude(), reading.locked(), terminal, at, batteryRoseAt);
         return updated == 1 ? TelemetryOutcome.APPLIED : TelemetryOutcome.OUT_OF_ORDER;
     }
 
