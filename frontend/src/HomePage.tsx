@@ -1,4 +1,4 @@
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { api, clearSession, getSession, homePath } from './api'
 
 /** Placeholder home for every role until each role's stories give it real content. */
@@ -25,6 +25,7 @@ export default function HomePage() {
     <main style={{ fontFamily: 'sans-serif', padding: '2rem' }}>
       <h1>{session.role} home</h1>
       <p>Signed in as {session.email}</p>
+      <p><Link to="/map">Show the terminals on the map</Link></p>
       <button type="button" onClick={logout}>Log out</button>
     </main>
   )
