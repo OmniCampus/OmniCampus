@@ -236,15 +236,17 @@ class PriorityProfileIT extends AbstractOmniCampusIT {
 
     @ParameterizedTest(name = "{0} reading the pending claims -> {1}")
     @DisplayName("Only the client manager and the admin read the claims; an operator is refused")
-    @CsvSource({"END_USER, 403", "OPERATOR, 403", "TECHNICIAN, 403", "CLIENT_MANAGER, 200", "ADMIN, 200"})
-    void testClaimsVisibility(Role role, int expected) throws Exception {
+    @CsvSource({"END_USER, 403, 403", "OPERATOR, 403, 403", "TECHNICIAN, 403, 403",
+        "CLIENT_MANAGER, 200, 404", "ADMIN, 200, 404"})
+    void testClaimsVisibility(Role role, int listStatus, int decisionStatus) throws Exception {
         AppUser user = api.user(role);
         mvc.perform(get("/api/client/priority-claims").header("Authorization", api.bearer(user)))
-            .andExpect(status().is(expected));
+            .andExpect(status().is(listStatus));
+        // The role is allowed through to the service, which finds no such claim: 404 proves it was not a 403.
         mvc.perform(post("/api/client/priority-claims/" + UUID.randomUUID() + "/decision")
                 .header("Authorization", api.bearer(user)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"decision\":\"VERIFIED\"}"))
-            .andExpect(status().is(expected));
+            .andExpect(status().is(decisionStatus));
     }
 
     @Test

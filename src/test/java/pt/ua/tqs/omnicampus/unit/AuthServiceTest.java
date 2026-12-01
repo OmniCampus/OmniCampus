@@ -38,7 +38,7 @@ class AuthServiceTest {
     private final AuthService service = new AuthService(users, encoder, tokens, "uvs.example");
 
     private static RegisterRequest request(String email) {
-        return new RegisterRequest(email, "securepassword123", "Ines Carvalho");
+        return new RegisterRequest(email, "securepassword123", "Ines Carvalho", null);
     }
 
     @Test

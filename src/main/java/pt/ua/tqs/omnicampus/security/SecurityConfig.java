@@ -64,6 +64,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/operator/**").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
                 .requestMatchers("/api/client/**").hasAnyRole("CLIENT_MANAGER", "ADMIN")
                 .requestMatchers("/api/user/**").hasAnyRole("END_USER", "ADMIN")
+                // Only end users have their own profile and priority claims (SCRUM-67)
+                .requestMatchers("/api/me", "/api/me/**").hasRole("END_USER")
                 .requestMatchers(HttpMethod.GET, "/api/nodes/**").authenticated()
                 // Everyone reads terminals; only operators and admins write
                 .requestMatchers(HttpMethod.GET, "/api/terminals/**").authenticated()

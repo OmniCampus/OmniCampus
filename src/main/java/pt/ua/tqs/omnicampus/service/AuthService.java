@@ -20,6 +20,7 @@ import pt.ua.tqs.omnicampus.domain.EmailAlreadyInUseException;
 import pt.ua.tqs.omnicampus.domain.EmailDomainNotAllowedException;
 import pt.ua.tqs.omnicampus.domain.InvalidCredentialsException;
 import pt.ua.tqs.omnicampus.domain.Role;
+import pt.ua.tqs.omnicampus.domain.UserGroup;
 import pt.ua.tqs.omnicampus.dto.AuthResponse;
 import pt.ua.tqs.omnicampus.dto.LoginRequest;
 import pt.ua.tqs.omnicampus.dto.RegisterRequest;
@@ -77,7 +78,9 @@ public class AuthService {
             email,
             passwordEncoder.encode(request.password()),
             request.fullName(),
-            Role.END_USER
+            Role.END_USER,
+            // A self-declared group is safe: STAFF is the worst tier, so nobody gains by lying upward (BR-16).
+            request.group() == null ? UserGroup.STUDENT : request.group()
         );
         try {
             userRepository.saveAndFlush(user);

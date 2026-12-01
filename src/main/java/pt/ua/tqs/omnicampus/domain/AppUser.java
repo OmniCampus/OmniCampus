@@ -29,6 +29,10 @@ public class AppUser {
     @Column(nullable = false)
     private Role role;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "user_group", nullable = false)
+    private UserGroup userGroup = UserGroup.STUDENT;
+
     @Column(nullable = false)
     private boolean enabled = true;
 
@@ -39,11 +43,16 @@ public class AppUser {
     }
 
     public AppUser(String id, String email, String passwordHash, String fullName, Role role) {
+        this(id, email, passwordHash, fullName, role, UserGroup.STUDENT);
+    }
+
+    public AppUser(String id, String email, String passwordHash, String fullName, Role role, UserGroup userGroup) {
         this.id = id;
         this.email = email;
         this.passwordHash = passwordHash;
         this.fullName = fullName;
         this.role = role;
+        this.userGroup = userGroup;
         this.enabled = true;
         this.createdAt = Instant.now();
     }
@@ -86,6 +95,14 @@ public class AppUser {
 
     public void setRole(Role role) {
         this.role = role;
+    }
+
+    public UserGroup getUserGroup() {
+        return userGroup;
+    }
+
+    public void setUserGroup(UserGroup userGroup) {
+        this.userGroup = userGroup;
     }
 
     /** BR-02: admins may read anyone's reservations, other users only their own. */
