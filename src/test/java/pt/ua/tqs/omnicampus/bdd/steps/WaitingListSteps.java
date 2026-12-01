@@ -84,13 +84,15 @@ public class WaitingListSteps {
     @Given("I have an unpaid fine")
     public void iHaveAnUnpaidFine() {
         // A ride returned 20 minutes late is fined for overtime (BR-19), and the fine is unpaid until paid (SCRUM-61).
-        Instant start = clock.instant().minus(Duration.ofHours(3));
+        // The scenario's time is kept, since reservation scenarios fix it (SCRUM-45).
+        Instant scenarioTime = clock.instant();
+        Instant start = scenarioTime.minus(Duration.ofHours(3));
         clock.set(start);
         fleet.availableBike("Library");
         fleet.startMyRide();
         clock.set(start.plus(rules.maxDuration()).plus(Duration.ofMinutes(20)));
         fleet.endMyRide("Engineering");
-        clock.reset();
+        clock.set(scenarioTime);
         api.send("GET", "/api/fines", null);
         assertThat(api.json().get(0).get("status").asString()).isEqualTo("UNPAID");
     }

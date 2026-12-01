@@ -38,6 +38,7 @@ import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.ReservationRequest;
 import pt.ua.tqs.omnicampus.dto.ReservationResponse;
+import pt.ua.tqs.omnicampus.payments.application.FineService;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.ReservationRepository;
@@ -56,8 +57,9 @@ class ReservationServiceTest {
     private final RideRepository rides = mock(RideRepository.class);
     private final BikeRepository bikes = mock(BikeRepository.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
+    private final FineService fines = mock(FineService.class);
     private final ReservationService service = new ReservationService(reservations, rides, bikes, users,
-        new ReservationRules(Duration.ofMinutes(120)), new AvailabilityRules(Duration.ofMinutes(5), 20),
+        new ReservationRules(Duration.ofMinutes(120)), new AvailabilityRules(Duration.ofMinutes(5), 20), fines,
         Clock.fixed(NOW, ZoneOffset.UTC));
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);
 
@@ -105,6 +107,19 @@ class ReservationServiceTest {
         assertThatThrownBy(() -> service.reserve(EMAIL, request("b-1")))
             .isInstanceOf(BusinessRuleViolationException.class)
             .hasMessage("user already has an active reservation or ride");
+        assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
+        verify(reservations, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("A user with an unpaid fine cannot reserve, and the bike stays available (BR-23)")
+    void testUnpaidFineBlocksReservation() {
+        Bike bike = givenUserAndBike();
+        when(fines.hasUnpaidFines("u-1")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.reserve(EMAIL, request("b-1")))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("unpaid fines");
         assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
         verify(reservations, never()).saveAndFlush(any());
     }

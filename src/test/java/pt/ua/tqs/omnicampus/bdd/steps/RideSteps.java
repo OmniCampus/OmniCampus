@@ -108,6 +108,14 @@ public class RideSteps {
         startRide(fleet.myToken());
     }
 
+    @Then("the ride is rejected with the message {string}")
+    public void theRideIsRejectedWithTheMessage(String message) {
+        assertThat(api.status()).isEqualTo(409);
+        assertThat(api.contentType()).startsWith("application/problem+json");
+        assertThat(api.json().get("detail").asString()).isEqualTo(message);
+        assertThat(ride).as("no ride started").isNull();
+    }
+
     private void startRide(String token) {
         api.token(token);
         api.send("POST", "/api/rides", Map.of("bikeId", fleet.bike()));
