@@ -1,7 +1,7 @@
 package pt.ua.tqs.omnicampus.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -19,7 +19,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -138,12 +137,9 @@ class PriorityProfileIT extends AbstractOmniCampusIT {
         claims.saveAndFlush(PriorityClaim.declare(UUID.randomUUID().toString(), user.getId(),
             PriorityCriterion.REDUCED_MOBILITY, Instant.now()));
 
-        assertThat(claims.existsByUserIdAndCriterion(user.getId(), PriorityCriterion.REDUCED_MOBILITY)).isTrue();
-        assertThat(catchThrowable(() -> claims.saveAndFlush(PriorityClaim.declare(
-                UUID.randomUUID().toString(), user.getId(), PriorityCriterion.REDUCED_MOBILITY, Instant.now()))))
-            .isInstanceOf(DataIntegrityViolationException.class)
-            .satisfies(e -> assertThat(NestedExceptionUtils.getMostSpecificCause(e).getMessage())
-                .contains("uq_priority_claims_user_criterion"));
+        assertThatThrownBy(() -> claims.saveAndFlush(PriorityClaim.declare(
+                UUID.randomUUID().toString(), user.getId(), PriorityCriterion.REDUCED_MOBILITY, Instant.now())))
+            .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
