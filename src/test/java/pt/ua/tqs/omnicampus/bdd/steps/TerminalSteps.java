@@ -61,7 +61,7 @@ public class TerminalSteps {
     private void deactivateTheTerminal() {
         api.expectRejection("terminal still holds bikes");
         api.afterRejection(() -> assertThat(listed().get("active").asBoolean()).isTrue());
-        api.send("PATCH", "/api/terminals/" + terminalId + "/deactivate", null);
+        fleet.deactivateTerminal(terminalId);
     }
 
     @Then("the terminal appears in the list with {int} free docks")
