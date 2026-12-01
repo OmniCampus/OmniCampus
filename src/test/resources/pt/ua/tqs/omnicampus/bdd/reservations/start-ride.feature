@@ -18,3 +18,10 @@ Feature: SCRUM-46 Start a ride
     Given a bike is reserved by another user
     When I try to start a ride on it
     Then the operation is rejected
+
+  Scenario: User with unpaid fines
+    Given I have an unpaid fine
+    And an available e-bike at the terminal "Library"
+    When I start an immediate use of that bike
+    Then the ride is rejected with the message "unpaid fines"
+    And the bike state is "AVAILABLE"

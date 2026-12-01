@@ -27,3 +27,10 @@ Feature: SCRUM-45 Reserve a bike for a period
   Scenario: Period in the past
     When I reserve a bike for a period that starts in the past
     Then the reservation is rejected
+
+  Scenario: User with unpaid fines
+    Given I have an unpaid fine
+    And an available e-bike at the terminal "Library"
+    When I reserve it from 14:00 to 15:30 today
+    Then the reservation is rejected with the message "unpaid fines"
+    And the bike state is "AVAILABLE"

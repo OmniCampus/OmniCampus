@@ -43,6 +43,7 @@ import pt.ua.tqs.omnicampus.domain.TerminalFullException;
 import pt.ua.tqs.omnicampus.dto.EndRideRequest;
 import pt.ua.tqs.omnicampus.dto.RideRequest;
 import pt.ua.tqs.omnicampus.dto.RideResponse;
+import pt.ua.tqs.omnicampus.payments.application.FineService;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.ReservationRepository;
@@ -51,6 +52,7 @@ import pt.ua.tqs.omnicampus.plans.application.ActivePlan;
 import pt.ua.tqs.omnicampus.plans.application.PlanService;
 import pt.ua.tqs.omnicampus.service.AvailabilityRules;
 import pt.ua.tqs.omnicampus.service.ReservationRules;
+import pt.ua.tqs.omnicampus.service.ReservationService;
 import pt.ua.tqs.omnicampus.service.RideService;
 import pt.ua.tqs.omnicampus.service.TerminalService;
 
@@ -67,9 +69,14 @@ class RideServiceTest {
     private final TerminalService terminals = mock(TerminalService.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final PlanService plans = mock(PlanService.class);
-    private final RideService service = new RideService(rides, reservations, bikes, users,
-        new ReservationRules(Duration.ofMinutes(120)), new AvailabilityRules(Duration.ofMinutes(5), 20), terminals,
-        plans, events, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final FineService fines = mock(FineService.class);
+    private final ReservationRules reservationRules = new ReservationRules(Duration.ofMinutes(120));
+    private final AvailabilityRules availabilityRules = new AvailabilityRules(Duration.ofMinutes(5), 20);
+    private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    private final ReservationService reservationService = new ReservationService(reservations, rides, bikes, users,
+        reservationRules, availabilityRules, fines, clock);
+    private final RideService service = new RideService(rides, reservationService, bikes, users, reservationRules,
+        availabilityRules, terminals, plans, events, clock);
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);
 
     private Bike bike(String id, BikeState state) {
@@ -109,6 +116,20 @@ class RideServiceTest {
         assertThat(bike.getState()).isEqualTo(BikeState.IN_USE);
         verify(bikes).saveAndFlush(bike);
         verify(rides).saveAndFlush(any(Ride.class));
+    }
+
+    @Test
+    @DisplayName("A user with an unpaid fine cannot start a ride, and the bike stays available (BR-23)")
+    void testUnpaidFineBlocksRide() {
+        signedIn();
+        Bike bike = bike("b-1", BikeState.AVAILABLE);
+        when(fines.hasUnpaidFines("u-1")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.start(EMAIL, new RideRequest("b-1")))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("unpaid fines");
+        assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
+        verify(rides, never()).saveAndFlush(any());
     }
 
     @Test
