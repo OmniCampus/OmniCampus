@@ -79,7 +79,9 @@ public class AuthService {
             passwordEncoder.encode(request.password()),
             request.fullName(),
             Role.END_USER,
-            // A self-declared group is safe: STAFF is the worst tier, so nobody gains by lying upward (BR-16).
+            // A staff member may register as a student and gain tier 3 over 4 (BR-16); the claim itself still needs
+            // the client manager (BR-03).
+            // shortcut: the group is self-declared and cannot be corrected, upgrade when a verified group lands with BR-03
             request.group() == null ? UserGroup.STUDENT : request.group()
         );
         try {
