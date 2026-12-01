@@ -72,6 +72,16 @@ public class SecurityConfig {
                 .requestMatchers("/api/bikes/**").hasAnyRole("OPERATOR", "ADMIN")
                 // Only end users reserve bikes (SCRUM-45); reading reservations is checked per user in the controller
                 .requestMatchers(HttpMethod.POST, "/api/reservations/**").hasRole("END_USER")
+                // Only end users ride (SCRUM-46); everyone reads only their own rides
+                .requestMatchers(HttpMethod.POST, "/api/rides/**").hasRole("END_USER")
+                .requestMatchers(HttpMethod.PATCH, "/api/rides/**").hasRole("END_USER")
+                // Only end users subscribe to plans (SCRUM-51); everyone reads only their own plans
+                .requestMatchers(HttpMethod.POST, "/api/plans/**").hasRole("END_USER")
+                // Operators and admins open maintenance tickets (SCRUM-76); technicians work on them
+                .requestMatchers(HttpMethod.POST, "/api/tickets").hasAnyRole("OPERATOR", "ADMIN")
+                .requestMatchers(HttpMethod.PATCH, "/api/tickets/*/assignee").hasAnyRole("OPERATOR", "ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/tickets/work-list").hasRole("TECHNICIAN")
+                .requestMatchers("/api/tickets/**").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

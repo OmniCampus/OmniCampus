@@ -1,0 +1,52 @@
+package pt.ua.tqs.omnicampus.service;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
+import pt.ua.tqs.omnicampus.domain.Role;
+import pt.ua.tqs.omnicampus.repository.AppUserRepository;
+
+/** What other modules may ask the identity module about a user, so they never read its repository. */
+@Service
+public class UserService {
+
+    private final AppUserRepository userRepository;
+
+    public UserService(AppUserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
+
+    /**
+     * Whether the account with this email exists and was disabled by an admin: its tokens are no longer accepted.
+     * Tokens are issued only to existing accounts, so an unknown email is not treated as disabled.
+     */
+    @Transactional(readOnly = true)
+    public boolean isDisabled(String email) {
+        return userRepository.findByEmail(email).map(user -> !user.isEnabled()).orElse(false);
+    }
+
+    /** Whether the user with this id is a technician (BR-31); an unknown user is a 404. */
+    @Transactional(readOnly = true)
+    public boolean isTechnician(String userId) {
+        return userRepository.findById(userId).map(user -> user.getRole() == Role.TECHNICIAN)
+            .orElseThrow(() -> new ResourceNotFoundException("user not found"));
+    }
+
+    /**
+     * The id of the user signed in with this email, with their row locked until the caller's transaction ends: one
+     * user's concurrent requests for a plan are serialised (BR-12).
+     */
+    @Transactional
+    public String lockedIdOf(String email) {
+        return userRepository.findByEmailForUpdate(email).map(user -> user.getId())
+            .orElseThrow(() -> new ResourceNotFoundException("user not found"));
+    }
+
+    /** The id of the user signed in with this email (the subject of the JWT). */
+    @Transactional(readOnly = true)
+    public String idOf(String email) {
+        return userRepository.findByEmail(email).map(user -> user.getId())
+            .orElseThrow(() -> new ResourceNotFoundException("user not found"));
+    }
+}

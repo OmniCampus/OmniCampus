@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -81,7 +82,25 @@ class LoginIT extends AbstractOmniCampusIT {
 
         mvc.perform(login(email, "not-the-password"))
             .andExpect(status().isUnauthorized())
+            .andExpect(header().string("WWW-Authenticate", "Bearer"))
             .andExpect(jsonPath("$.detail").value("invalid credentials"));
+    }
+
+    @Test
+    @DisplayName("The token of an account disabled after login is refused at once, not when it expires")
+    void testTokenOfDisabledAccountRefused() throws Exception {
+        String email = registerUser("login.later.disabled", true);
+        String token = mapper.readTree(mvc.perform(login(email, PASSWORD)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("token").asText();
+        mvc.perform(get("/api/reservations").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
+
+        AppUser user = userRepository.findByEmail(email).orElseThrow();
+        user.setEnabled(false);
+        userRepository.save(user);
+
+        mvc.perform(get("/api/reservations").header("Authorization", "Bearer " + token))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string("WWW-Authenticate", "Bearer"));
     }
 
     @Test

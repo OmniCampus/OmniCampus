@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import pt.ua.tqs.omnicampus.domain.Bike;
@@ -168,5 +169,34 @@ class BikeServiceTest {
             assertThat(dock.batteryPct()).isEqualTo(40);
             assertThat(dock.batteryUnchangedSince()).isEqualTo(NOW.minus(Duration.ofMinutes(75)));
         });
+    }
+
+    @Test
+    @DisplayName("A ticket opened for a bike is recorded on it; a concurrent change is refused to be retried")
+    void testTicketOpened() {
+        Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.SHORT, library);
+        ReflectionTestUtils.setField(bike, "state", BikeState.AVAILABLE);
+        when(bikes.findById("b-1")).thenReturn(Optional.of(bike));
+
+        assertThat(service.ticketOpened("b-1").state()).isEqualTo(BikeState.MAINTENANCE);
+        assertThatThrownBy(() -> service.ticketOpened("nope")).isInstanceOf(ResourceNotFoundException.class);
+
+        when(bikes.saveAndFlush(any(Bike.class))).thenThrow(new ObjectOptimisticLockingFailureException(Bike.class, "b-1"));
+        assertThatThrownBy(() -> service.ticketOpened("b-1"))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("bike was changed by another request, try again");
+    }
+
+    @Test
+    @DisplayName("The operator's lifecycle commands change the stored bike (SCRUM-72)")
+    void testLifecycleCommands() {
+        Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.SHORT, library);
+        when(bikes.findById("b-1")).thenReturn(Optional.of(bike));
+
+        assertThat(service.activate("b-1").state()).isEqualTo(BikeState.AVAILABLE);
+        assertThat(service.deactivate("b-1").state()).isEqualTo(BikeState.MAINTENANCE);
+        assertThat(service.retire("b-1").state()).isEqualTo(BikeState.RETIRED);
+        assertThatThrownBy(() -> service.activate("b-1")).isInstanceOf(BusinessRuleViolationException.class);
+        assertThatThrownBy(() -> service.retire("nope")).isInstanceOf(ResourceNotFoundException.class);
     }
 }

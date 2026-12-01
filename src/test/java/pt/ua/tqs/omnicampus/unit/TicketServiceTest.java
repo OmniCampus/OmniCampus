@@ -1,0 +1,106 @@
+package pt.ua.tqs.omnicampus.unit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
+import pt.ua.tqs.omnicampus.maintenance.api.AssignTicketRequest;
+import pt.ua.tqs.omnicampus.maintenance.api.OpenTicketRequest;
+import pt.ua.tqs.omnicampus.maintenance.api.TicketResponse;
+import pt.ua.tqs.omnicampus.maintenance.application.SlaRules;
+import pt.ua.tqs.omnicampus.maintenance.application.TicketService;
+import pt.ua.tqs.omnicampus.maintenance.domain.MaintenanceTicket;
+import pt.ua.tqs.omnicampus.maintenance.domain.TicketSeverity;
+import pt.ua.tqs.omnicampus.maintenance.domain.TicketStatus;
+import pt.ua.tqs.omnicampus.maintenance.infrastructure.TicketRepository;
+import pt.ua.tqs.omnicampus.service.BikeService;
+import pt.ua.tqs.omnicampus.service.UserService;
+
+class TicketServiceTest {
+
+    private static final Instant NOW = Instant.parse("2026-11-24T10:00:00Z");
+
+    private final TicketRepository tickets = mock(TicketRepository.class);
+    private final BikeService bikes = mock(BikeService.class);
+    private final UserService users = mock(UserService.class);
+    private final TicketService service = new TicketService(tickets, bikes, users,
+        new SlaRules(Duration.ofHours(8), Duration.ofHours(48)), Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @Test
+    @DisplayName("Opening a ticket takes the bike out of service and sets the deadline of its severity")
+    void testOpen() {
+        when(tickets.save(any(MaintenanceTicket.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        TicketResponse ticket = service.open(new OpenTicketRequest("b-1", TicketSeverity.NORMAL, "flat tyre"));
+
+        assertThat(ticket.status()).isEqualTo(TicketStatus.OPEN);
+        assertThat(ticket.deadline()).isEqualTo(NOW.plus(Duration.ofHours(48)));
+        assertThat(ticket.bikeId()).isEqualTo("b-1");
+        verify(bikes).ticketOpened("b-1");
+    }
+
+    private MaintenanceTicket stored(String id) {
+        MaintenanceTicket ticket = MaintenanceTicket.open(id, "b-1", TicketSeverity.HIGH, null, NOW, Duration.ofHours(8));
+        when(tickets.findById(id)).thenReturn(Optional.of(ticket));
+        when(tickets.save(ticket)).thenReturn(ticket);
+        return ticket;
+    }
+
+    @Test
+    @DisplayName("A ticket is assigned only to a technician (BR-31)")
+    void testAssign() {
+        MaintenanceTicket ticket = stored("k-1");
+        when(users.isTechnician("tech-1")).thenReturn(true);
+        when(users.isTechnician("rider-1")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.assign("k-1", new AssignTicketRequest("rider-1")))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("assignee must be a technician");
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.OPEN);
+
+        TicketResponse assigned = service.assign("k-1", new AssignTicketRequest("tech-1"));
+        assertThat(assigned.status()).isEqualTo(TicketStatus.ASSIGNED);
+        assertThat(assigned.assignedTechnicianId()).isEqualTo("tech-1");
+        assertThatThrownBy(() -> service.assign("nope", new AssignTicketRequest("tech-1")))
+            .isInstanceOf(ResourceNotFoundException.class).hasMessage("ticket not found");
+    }
+
+    @Test
+    @DisplayName("A technician's work list holds their assigned tickets, as the repository orders them")
+    void testWorkList() {
+        MaintenanceTicket ticket = stored("k-1");
+        ticket.assignTo("tech-1");
+        when(users.idOf("bruno@uvs.example")).thenReturn("tech-1");
+        when(tickets.findByAssignedTechnicianIdAndStatusOrderByDeadlineAsc("tech-1", TicketStatus.ASSIGNED))
+            .thenReturn(List.of(ticket));
+
+        assertThat(service.workList("bruno@uvs.example")).extracting(TicketResponse::id).containsExactly("k-1");
+        assertThat(service.get("k-1").id()).isEqualTo("k-1");
+    }
+
+    @Test
+    @DisplayName("No ticket is saved when the fleet refuses it, e.g. for a retired bike")
+    void testRefusedByTheFleet() {
+        when(bikes.ticketOpened("b-1")).thenThrow(new BusinessRuleViolationException("bike is retired"));
+
+        assertThatThrownBy(() -> service.open(new OpenTicketRequest("b-1", TicketSeverity.HIGH, null)))
+            .hasMessage("bike is retired");
+        verify(tickets, never()).save(any());
+    }
+}

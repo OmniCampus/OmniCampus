@@ -2,7 +2,6 @@ package pt.ua.tqs.omnicampus.bdd.steps;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -13,16 +12,17 @@ import io.cucumber.java.en.When;
 public class BikeSteps {
 
     private final ApiSession api;
+    private final FleetFixture fleet;
 
-    // Terminal names and frame numbers are unique and the DB is shared across the run,
-    // so the values in the Gherkin get a per-scenario suffix.
+    // Frame numbers are unique and the DB is shared across the run, so the values in the Gherkin get a per-scenario
+    // suffix; terminals are the scenario's fleet, shared with the ride steps (SCRUM-47).
     private final String suffix = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-    private final Map<String, String> terminalIds = new HashMap<>();
     private String frameNumber;
     private String bikeId;
 
-    public BikeSteps(ApiSession api) {
+    public BikeSteps(ApiSession api, FleetFixture fleet) {
         this.api = api;
+        this.fleet = fleet;
     }
 
     @Given("the terminal {string} has a free dock")
@@ -33,8 +33,7 @@ public class BikeSteps {
     @Given("the terminal {string} has no free dock")
     public void theTerminalHasNoFreeDock(String name) {
         registerTerminal(name, 1);
-        registerBike("E_BIKE", "FULL-" + suffix, "SHORT", name);
-        assertThat(api.status()).isEqualTo(201);
+        fleet.registerBike(name, "E_BIKE", "SHORT");
     }
 
     @Given("a bike with frame number {string} exists")
@@ -79,14 +78,11 @@ public class BikeSteps {
     }
 
     private void registerTerminal(String name, int docks) {
-        api.send("POST", "/api/terminals",
-            Map.of("name", name + " " + suffix, "docks", docks, "latitude", 40.6303, "longitude", -8.6575));
-        assertThat(api.status()).isEqualTo(201);
-        terminalIds.put(name, api.json().get("id").asString());
+        fleet.terminal(name, docks);
     }
 
     private void registerBike(String type, String frame, String usage, String terminal) {
         api.send("POST", "/api/bikes", Map.of(
-            "frameNumber", frame, "type", type, "usage", usage, "terminalId", terminalIds.get(terminal)));
+            "frameNumber", frame, "type", type, "usage", usage, "terminalId", fleet.terminal(terminal)));
     }
 }

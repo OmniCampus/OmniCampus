@@ -1,0 +1,18 @@
+@SCRUM-54
+Feature: SCRUM-54 Join the waiting list
+
+  Scenario: Join the list
+    Given no plan bike of type "E_BIKE" is free
+    When I ask for a "SEMESTER" plan with an "E_BIKE"
+    Then my request is registered with the status "WAITING"
+    And I am shown my position in the list
+
+  Scenario: One request per user
+    Given I already have a waiting request
+    When I ask for another plan
+    Then the request is rejected
+
+  Scenario: User with unpaid fines
+    Given I have an unpaid fine
+    When I ask for a plan
+    Then the request is rejected until the fine is paid

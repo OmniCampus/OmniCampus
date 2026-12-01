@@ -2,14 +2,18 @@ package pt.ua.tqs.omnicampus.service;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import pt.ua.tqs.omnicampus.domain.Bike;
+import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.Terminal;
@@ -23,6 +27,7 @@ import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 public class BikeService {
 
     static final String DUPLICATE_FRAME = "frame number already in use";
+    public static final String CHANGED = "bike was changed by another request, try again";
     private static final String FRAME_INDEX = "uq_bikes_frame_number";
 
     private final BikeRepository bikeRepository;
@@ -77,6 +82,53 @@ public class BikeService {
         return bikeRepository.findNotCharging(clock.instant().minus(charging.notChargingAfter())).stream()
             .map(NotChargingDockResponse::of)
             .toList();
+    }
+
+    /**
+     * Records a maintenance ticket opened for the bike (SCRUM-76): the bike leaves service now, or when its ride ends.
+     * A concurrent change of the bike, such as its ride ending, is refused to be retried.
+     */
+    @Transactional
+    public BikeResponse ticketOpened(String id) {
+        return change(id, Bike::ticketOpened);
+    }
+
+    /** Holds a free plan bike of this type for a new plan, if there is one (SCRUM-51, BR-13). */
+    @Transactional
+    public Optional<BikeResponse> holdFreePlanBike(BikeType type) {
+        return bikeRepository.findFreePlanBikeForUpdate(type.name()).map(bike -> {
+            bike.holdForPlan();
+            return BikeResponse.of(bikeRepository.saveAndFlush(bike));
+        });
+    }
+
+    /** Puts a bike in MAINTENANCE with no open ticket back into service (SCRUM-72, BR-26). */
+    @Transactional
+    public BikeResponse activate(String id) {
+        return change(id, Bike::activate);
+    }
+
+    /** Takes an AVAILABLE bike out of service (SCRUM-72). */
+    @Transactional
+    public BikeResponse deactivate(String id) {
+        return change(id, Bike::deactivate);
+    }
+
+    /** Retires an AVAILABLE bike or one in MAINTENANCE for good; its dock is freed (SCRUM-72, BR-26). */
+    @Transactional
+    public BikeResponse retire(String id) {
+        return change(id, Bike::retire);
+    }
+
+    /** Applies a lifecycle change; a concurrent change of the same bike is refused to be retried. */
+    private BikeResponse change(String id, Consumer<Bike> transition) {
+        Bike bike = bikeRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("bike not found"));
+        transition.accept(bike);
+        try {
+            return BikeResponse.of(bikeRepository.saveAndFlush(bike));
+        } catch (OptimisticLockingFailureException e) {
+            throw new BusinessRuleViolationException(CHANGED);
+        }
     }
 
     @Transactional(readOnly = true)

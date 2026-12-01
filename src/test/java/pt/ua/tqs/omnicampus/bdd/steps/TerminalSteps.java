@@ -13,13 +13,15 @@ import tools.jackson.databind.JsonNode;
 public class TerminalSteps {
 
     private final ApiSession api;
+    private final FleetFixture fleet;
 
     // Names are globally unique and the DB is shared, so the Gherkin name gets a per-scenario suffix.
     private final String suffix = UUID.randomUUID().toString();
     private String terminalId;
 
-    public TerminalSteps(ApiSession api) {
+    public TerminalSteps(ApiSession api, FleetFixture fleet) {
         this.api = api;
+        this.fleet = fleet;
     }
 
     @Given("the terminal {string} exists")
@@ -32,6 +34,7 @@ public class TerminalSteps {
     @Given("the terminal {string} holds {int} bikes")
     public void theTerminalHoldsBikes(String name, int bikes) {
         theTerminalExists(name);
+        fleet.onDeactivate(this::deactivateTheTerminal);
         for (int i = 0; i < bikes; i++) {
             api.send("POST", "/api/bikes", Map.of("frameNumber", "HOLD-" + i + "-" + suffix,
                 "type", "E_BIKE", "usage", "SHORT", "terminalId", terminalId));
@@ -55,8 +58,9 @@ public class TerminalSteps {
         register("Invalid", docks);
     }
 
-    @When("I deactivate it")
-    public void iDeactivateIt() {
+    private void deactivateTheTerminal() {
+        api.expectRejection("terminal still holds bikes");
+        api.afterRejection(() -> assertThat(listed().get("active").asBoolean()).isTrue());
         api.send("PATCH", "/api/terminals/" + terminalId + "/deactivate", null);
     }
 
@@ -70,13 +74,6 @@ public class TerminalSteps {
     public void theRegistrationIsRejectedWithAValidationError() {
         assertThat(api.status()).isEqualTo(400);
         assertThat(api.contentType()).startsWith("application/problem+json");
-    }
-
-    @Then("the operation is rejected")
-    public void theOperationIsRejected() {
-        assertThat(api.status()).isEqualTo(409);
-        assertThat(api.json().get("detail").asString()).isEqualTo("terminal still holds bikes");
-        assertThat(listed().get("active").asBoolean()).isTrue();
     }
 
     private void register(String name, int docks) {

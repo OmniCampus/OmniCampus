@@ -18,6 +18,7 @@ import jakarta.validation.Valid;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
+import pt.ua.tqs.omnicampus.security.CurrentUser;
 import pt.ua.tqs.omnicampus.service.TerminalService;
 
 @RestController
@@ -38,7 +39,7 @@ public class TerminalController {
     @GetMapping
     public List<TerminalResponse> list(Authentication authentication,
             @RequestParam(required = false) BikeType type) {
-        return terminalService.list(authentication, type);
+        return terminalService.list(CurrentUser.roleOf(authentication), type);
     }
 
     @PatchMapping("/{id}/deactivate")

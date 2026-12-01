@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -46,7 +47,9 @@ public class FleetFixture {
     private final Map<String, Instant> lastReadings = new HashMap<>();
     private int created;
     private String bikeId;
+    private String rideId;
     private String me;
+    private Runnable deactivation;
 
     public FleetFixture(ApiSession api, JwtTokenProvider tokens, JdbcTemplate jdbc, TelemetryPort telemetry,
                         AppUserRepository users, Clock clock) {
@@ -67,11 +70,12 @@ public class FleetFixture {
 
     /** Registers the terminal with this Gherkin name and number of docks. */
     public String terminal(String name, int docks) {
-        api.token(operatorToken());
-        api.send("POST", "/api/terminals", Map.of("name", name + " " + suffix, "docks", docks,
-            "latitude", 40.6310, "longitude", -8.6592));
-        assertThat(api.status()).as("terminal registered").isEqualTo(201);
-        String id = api.json().get("id").asString();
+        String id = asOperator(() -> {
+            api.send("POST", "/api/terminals", Map.of("name", name + " " + suffix, "docks", docks,
+                "latitude", 40.6310, "longitude", -8.6592));
+            assertThat(api.status()).as("terminal registered").isEqualTo(201);
+            return api.json().get("id").asString();
+        });
         terminalIds.put(name, id);
         return id;
     }
@@ -91,12 +95,18 @@ public class FleetFixture {
 
     /** Registers a bike of this type and pool at the terminal; it starts in MAINTENANCE (BR-26). */
     public String registerBike(String terminal, String type, String usage) {
-        String frame = "FX-" + suffix + "-" + created++;
-        api.token(operatorToken());
-        api.send("POST", "/api/bikes", Map.of("frameNumber", frame, "type", type, "usage", usage,
-            "terminalId", terminal(terminal)));
-        assertThat(api.status()).as("bike registered").isEqualTo(201);
-        bikeId = api.json().get("id").asString();
+        return registerBike(terminal, type, usage, "FX-" + suffix + "-" + created++);
+    }
+
+    /** Registers a bike with this frame number; the Gherkin's frame numbers get the scenario suffix. */
+    public String registerBike(String terminal, String type, String usage, String frame) {
+        String terminalId = terminal(terminal);
+        bikeId = asOperator(() -> {
+            api.send("POST", "/api/bikes", Map.of("frameNumber", frame, "type", type, "usage", usage,
+                "terminalId", terminalId));
+            assertThat(api.status()).as("bike registered").isEqualTo(201);
+            return api.json().get("id").asString();
+        });
         frameNumbers.put(bikeId, frame);
         return bikeId;
     }
@@ -112,9 +122,31 @@ public class FleetFixture {
         return id;
     }
 
-    /** Moves a bike from MAINTENANCE to AVAILABLE. */
+    /** Activates a bike, as the operator does (SCRUM-72): from MAINTENANCE to AVAILABLE. */
     public void activate(String id) {
-        jdbc.update("UPDATE bikes SET state = 'AVAILABLE' WHERE id = ?", id);
+        command(id, "activate");
+    }
+
+    /** Sends a lifecycle command of the operator for the bike and returns the response status. */
+    public int command(String id, String command) {
+        return asOperator(() -> {
+            api.send("PATCH", "/api/bikes/" + id + "/" + command, null);
+            return api.status();
+        });
+    }
+
+    /** What "it" is in "When I deactivate it": the terminal or bike the scenario is about. */
+    public void onDeactivate(Runnable deactivation) {
+        this.deactivation = deactivation;
+    }
+
+    public void deactivateIt() {
+        assertThat(deactivation).as("something to deactivate").isNotNull();
+        deactivation.run();
+    }
+
+    public String frameNumberOf(String id) {
+        return frameNumbers.get(id);
     }
 
     /** The bike the scenario is about: the last one registered. */
@@ -127,6 +159,35 @@ public class FleetFixture {
         api.token(operatorToken());
         api.send("GET", "/api/bikes/" + id, null);
         assertThat(api.status()).isEqualTo(200);
+        return api.json();
+    }
+
+    /**
+     * Makes every free plan bike of the type busy, as a scenario about a scarce type needs (SCRUM-51, SCRUM-54). The
+     * database is shared by the whole run, so other scenarios and tests may have left free plan bikes behind; none of
+     * them needs one later.
+     */
+    public void noFreePlanBike(String type) {
+        jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE bike_usage = 'PLAN' AND type = ? AND state = 'AVAILABLE'",
+            type);
+    }
+
+    // ---- rides
+
+    /** Starts a ride of the scenario's user on the current bike; returns the ride id. */
+    public String startMyRide() {
+        api.token(myToken());
+        api.send("POST", "/api/rides", Map.of("bikeId", bikeId));
+        assertThat(api.status()).as("ride started").isEqualTo(201);
+        rideId = api.json().get("id").asString();
+        return rideId;
+    }
+
+    /** Ends the scenario user's ride at the terminal. */
+    public JsonNode endMyRide(String terminal) {
+        api.token(myToken());
+        api.send("PATCH", "/api/rides/" + rideId, Map.of("terminalId", terminal(terminal)));
+        assertThat(api.status()).as("ride ended").isEqualTo(200);
         return api.json();
     }
 
@@ -176,6 +237,17 @@ public class FleetFixture {
 
     public String tokenFor(String email, Role role) {
         return tokens.generateToken(email, role);
+    }
+
+    /** Runs a setup call as an operator, then gives the session back the token of the scenario's user. */
+    private <T> T asOperator(Supplier<T> call) {
+        String previous = api.token();
+        api.token(operatorToken());
+        try {
+            return call.get();
+        } finally {
+            api.token(previous);
+        }
     }
 
     public String operatorToken() {
