@@ -62,4 +62,30 @@ class BikeMaintenanceTest {
         assertThat(bike.getState()).isEqualTo(BikeState.MAINTENANCE);
         assertThat(bike.getOpenTickets()).isEqualTo(2);
     }
+
+    @Test
+    @DisplayName("A bike reserved for a short reservation cannot be ridden while it has an open ticket (BR-26)")
+    void testReservedBikeWithTicket() {
+        Bike bike = bike(BikeState.RESERVED);
+        bike.ticketOpened();
+
+        assertThatThrownBy(bike::startReservedRide)
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("bike has an open ticket");
+        assertThat(bike.getState()).isEqualTo(BikeState.RESERVED);
+        assertThat(bike.getTerminal()).isEqualTo(library);
+    }
+
+    @Test
+    @DisplayName("A plan bike held for its holder cannot be ridden while it has an open ticket (BR-26)")
+    void testPlanBikeWithTicket() {
+        Bike bike = bike(BikeState.RESERVED);
+        ReflectionTestUtils.setField(bike, "usage", BikeUsage.PLAN);
+        bike.ticketOpened();
+
+        assertThatThrownBy(bike::startReservedRide)
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("bike has an open ticket");
+        assertThat(bike.getState()).isEqualTo(BikeState.RESERVED);
+    }
 }
