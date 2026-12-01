@@ -117,4 +117,19 @@ class TicketIT extends AbstractOmniCampusIT {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM maintenance_tickets WHERE bike_id = ?", Long.class,
             retired)).isZero();
     }
+
+    @Test
+    @DisplayName("A reserved bike with an open ticket cannot be ridden by the holder of the reservation (BR-26)")
+    void testReservedBike() throws Exception {
+        AppUser rider = api.endUser();
+        String bike = api.availableBike();
+        api.reserve(rider, bike, ApiFixture.inMinutes(0), ApiFixture.inMinutes(60)).andExpect(status().isCreated());
+
+        open(api.operator(), bike, "HIGH").andExpect(status().isCreated());
+
+        api.startRide(rider, bike)
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("bike has an open ticket"));
+        assertThat(api.bikeState(bike)).isEqualTo("RESERVED");
+    }
 }

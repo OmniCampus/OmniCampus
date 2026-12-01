@@ -153,6 +153,10 @@ public class Bike {
         if (state != BikeState.RESERVED) {
             throw new BusinessRuleViolationException(NOT_AVAILABLE);
         }
+        // A held bike with an open ticket stays out of service until it is repaired, even for its user (BR-26).
+        if (openTickets > 0) {
+            throw new BusinessRuleViolationException(OPEN_TICKET);
+        }
         leaveDock();
     }
 
