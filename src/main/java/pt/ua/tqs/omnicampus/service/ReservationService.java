@@ -3,6 +3,7 @@ package pt.ua.tqs.omnicampus.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.core.NestedExceptionUtils;
@@ -22,12 +23,16 @@ import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.RideStatus;
 import pt.ua.tqs.omnicampus.dto.ReservationRequest;
 import pt.ua.tqs.omnicampus.dto.ReservationResponse;
+import pt.ua.tqs.omnicampus.payments.application.FineService;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.ReservationRepository;
 import pt.ua.tqs.omnicampus.repository.RideRepository;
 
-/** Short reservations (SCRUM-45): BR-04 through the bike, BR-06 through the period, BR-07 and BR-08 here. */
+/**
+ * Short reservations (SCRUM-45): BR-04 through the bike, BR-06 through the period, BR-07 and BR-08 here, and BR-23
+ * through the payments module, also for rides.
+ */
 @Service
 public class ReservationService {
 
@@ -41,17 +46,19 @@ public class ReservationService {
     private final AppUserRepository userRepository;
     private final ReservationRules rules;
     private final AvailabilityRules availability;
+    private final FineService fines;
     private final Clock clock;
 
     public ReservationService(ReservationRepository reservationRepository, RideRepository rideRepository,
                               BikeRepository bikeRepository, AppUserRepository userRepository, ReservationRules rules,
-                              AvailabilityRules availability, Clock clock) {
+                              AvailabilityRules availability, FineService fines, Clock clock) {
         this.reservationRepository = reservationRepository;
         this.rideRepository = rideRepository;
         this.bikeRepository = bikeRepository;
         this.userRepository = userRepository;
         this.rules = rules;
         this.availability = availability;
+        this.fines = fines;
         this.clock = clock;
     }
 
@@ -69,6 +76,7 @@ public class ReservationService {
         if (hasActiveReservationOrRide(user.getId())) {
             throw new BusinessRuleViolationException(ACTIVE_RESERVATION);
         }
+        requireNoUnpaidFines(user.getId());
         Bike bike = bikeRepository.findById(request.bikeId())
             .orElseThrow(() -> new ResourceNotFoundException("bike not found"));
         bike.reserve(availability.at(now));
@@ -90,6 +98,21 @@ public class ReservationService {
             throw e;
         }
         return ReservationResponse.of(reservation);
+    }
+
+    /**
+     * BR-23: a user with an unpaid fine can neither reserve nor start a ride. It is checked only when one of them
+     * starts, so a ride in progress is never interrupted.
+     */
+    public void requireNoUnpaidFines(String userId) {
+        if (fines.hasUnpaidFines(userId)) {
+            throw new BusinessRuleViolationException(FineService.UNPAID_FINES);
+        }
+    }
+
+    /** The user's confirmed reservation, from which their ride starts (SCRUM-46). */
+    public Optional<Reservation> confirmedOf(String userId) {
+        return reservationRepository.findByUserIdAndStatus(userId, ReservationStatus.CONFIRMED);
     }
 
     /** BR-07: a user has at most one active short reservation or ride. */

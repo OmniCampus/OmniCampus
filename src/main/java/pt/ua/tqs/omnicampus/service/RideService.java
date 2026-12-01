@@ -17,7 +17,6 @@ import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.Reservation;
-import pt.ua.tqs.omnicampus.domain.ReservationStatus;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.Ride;
 import pt.ua.tqs.omnicampus.domain.RideAccessDeniedException;
@@ -31,10 +30,12 @@ import pt.ua.tqs.omnicampus.plans.application.ActivePlan;
 import pt.ua.tqs.omnicampus.plans.application.PlanService;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
-import pt.ua.tqs.omnicampus.repository.ReservationRepository;
 import pt.ua.tqs.omnicampus.repository.RideRepository;
 
-/** Rides (SCRUM-46): BR-04 and BR-08 through the bike, BR-07 here, with the user's row locked as for reservations. */
+/**
+ * Rides (SCRUM-46): BR-04 and BR-08 through the bike, BR-07 here, with the user's row locked as for reservations, and
+ * BR-23 through the reservations.
+ */
 @Service
 public class RideService {
 
@@ -42,7 +43,7 @@ public class RideService {
     private static final String ACTIVE_BIKE_INDEX = "uq_rides_active_bike";
 
     private final RideRepository rideRepository;
-    private final ReservationRepository reservationRepository;
+    private final ReservationService reservations;
     private final BikeRepository bikeRepository;
     private final AppUserRepository userRepository;
     private final ReservationRules rules;
@@ -52,12 +53,12 @@ public class RideService {
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    public RideService(RideRepository rideRepository, ReservationRepository reservationRepository,
+    public RideService(RideRepository rideRepository, ReservationService reservations,
                        BikeRepository bikeRepository, AppUserRepository userRepository, ReservationRules rules,
                        AvailabilityRules availability, TerminalService terminalService, PlanService plans,
                        ApplicationEventPublisher events, Clock clock) {
         this.rideRepository = rideRepository;
-        this.reservationRepository = reservationRepository;
+        this.reservations = reservations;
         this.bikeRepository = bikeRepository;
         this.userRepository = userRepository;
         this.rules = rules;
@@ -72,7 +73,8 @@ public class RideService {
      * Starts a ride for the caller. With a confirmed reservation of this bike, the ride is that reservation and must
      * end by the end of its period; the holder of a plan of this bike rides it until the plan ends (BR-13);
      * otherwise it is an immediate use of an available bike, due after the maximum duration of a short reservation
-     * (BR-06). A user with another reservation or a ride in progress is refused.
+     * (BR-06). A user with another reservation or a ride in progress is refused, and so is a user with an unpaid
+     * fine (BR-23).
      */
     @Transactional
     public RideResponse start(String email, RideRequest request) {
@@ -81,12 +83,12 @@ public class RideService {
         if (rideRepository.existsByUserIdAndStatus(user.getId(), RideStatus.IN_PROGRESS)) {
             throw new BusinessRuleViolationException(ReservationService.ACTIVE_RESERVATION);
         }
+        reservations.requireNoUnpaidFines(user.getId());
         Bike bike = bikeRepository.findById(request.bikeId())
             .orElseThrow(() -> new ResourceNotFoundException("bike not found"));
         Terminal from = bike.getTerminal();
         Instant now = clock.instant();
-        Optional<Reservation> reservation = reservationRepository.findByUserIdAndStatus(user.getId(),
-            ReservationStatus.CONFIRMED);
+        Optional<Reservation> reservation = reservations.confirmedOf(user.getId());
         Ride ride;
         Optional<ActivePlan> plan = plans.activePlanOf(user.getId(), bike.getId());
         if (reservation.isPresent()) {
