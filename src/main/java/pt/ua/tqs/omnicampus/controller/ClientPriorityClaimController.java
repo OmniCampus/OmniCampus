@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.Valid;
 import pt.ua.tqs.omnicampus.domain.PriorityClaimStatus;
 import pt.ua.tqs.omnicampus.dto.PriorityClaimResponse;
+import pt.ua.tqs.omnicampus.dto.PriorityClaimReviewResponse;
 import pt.ua.tqs.omnicampus.dto.PriorityDecisionRequest;
 import pt.ua.tqs.omnicampus.service.PriorityClaimService;
 
@@ -29,7 +30,8 @@ public class ClientPriorityClaimController {
     }
 
     @GetMapping
-    public List<PriorityClaimResponse> list(@RequestParam(defaultValue = "PENDING") PriorityClaimStatus status) {
+    public List<PriorityClaimReviewResponse> list(
+            @RequestParam(defaultValue = "PENDING") PriorityClaimStatus status) {
         return claims.list(status);
     }
 

@@ -20,15 +20,16 @@ public enum PriorityTier {
     }
 
     /**
-     * The tier a user has: only verified claims count, and reduced mobility or a social support grant wins over a
-     * verified distance, which in turn wins over the group (BR-16).
+     * The tier a user has (BR-16): 1 reduced mobility or a social support grant, 2 a student living more than 3 km
+     * from campus, 3 any other student, 4 staff. Only verified claims count, and the tier 1 claims win over the
+     * distance and over the group; the distance raises a student only, a staff member stays in tier 4.
      */
     public static PriorityTier derive(UserGroup group, Set<PriorityCriterion> verifiedClaims) {
         if (verifiedClaims.contains(PriorityCriterion.REDUCED_MOBILITY)
             || verifiedClaims.contains(PriorityCriterion.SOCIAL_SUPPORT_GRANT)) {
             return TIER_1;
         }
-        if (verifiedClaims.contains(PriorityCriterion.DISTANCE_OVER_3_KM)) {
+        if (group == UserGroup.STUDENT && verifiedClaims.contains(PriorityCriterion.DISTANCE_OVER_3_KM)) {
             return TIER_2;
         }
         return group == UserGroup.STAFF ? TIER_4 : TIER_3;

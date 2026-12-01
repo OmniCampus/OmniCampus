@@ -63,6 +63,15 @@ public class PriorityClaim {
         this.decidedAt = now;
     }
 
+    /** A rejected claim may be declared again (AC 1): back to pending, with the earlier verdict cleared. */
+    public void redeclare(Instant now) {
+        this.status = PriorityClaimStatus.PENDING;
+        this.declaredAt = now;
+        this.decidedAt = null;
+        this.decisionReason = null;
+        this.decidedBy = null;
+    }
+
     public String getId() {
         return id;
     }

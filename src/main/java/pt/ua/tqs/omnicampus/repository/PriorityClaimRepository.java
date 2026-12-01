@@ -1,6 +1,7 @@
 package pt.ua.tqs.omnicampus.repository;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
@@ -14,6 +15,8 @@ public interface PriorityClaimRepository extends JpaRepository<PriorityClaim, St
     List<PriorityClaim> findByUserIdOrderByDeclaredAt(String userId);
 
     List<PriorityClaim> findByStatusOrderByDeclaredAt(PriorityClaimStatus status);
+
+    Optional<PriorityClaim> findByUserIdAndCriterion(String userId, PriorityCriterion criterion);
 
     boolean existsByUserIdAndCriterion(String userId, PriorityCriterion criterion);
 }

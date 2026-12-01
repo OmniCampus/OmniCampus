@@ -2,13 +2,15 @@ package pt.ua.tqs.omnicampus.service;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +25,7 @@ import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.dto.MyProfileResponse;
 import pt.ua.tqs.omnicampus.dto.PriorityClaimRequest;
 import pt.ua.tqs.omnicampus.dto.PriorityClaimResponse;
+import pt.ua.tqs.omnicampus.dto.PriorityClaimReviewResponse;
 import pt.ua.tqs.omnicampus.dto.PriorityDecisionRequest;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.repository.PriorityClaimRepository;
@@ -34,6 +37,7 @@ public class PriorityClaimService {
     public static final String DUPLICATE_CLAIM = "criterion already declared";
     public static final String REASON_REQUIRED = "rejection reason required";
     public static final String INVALID_DECISION = "invalid decision";
+    public static final String ALREADY_DECIDED = "claim already decided";
     private static final Logger LOG = LoggerFactory.getLogger(PriorityClaimService.class);
 
     private final AppUserRepository userRepository;
@@ -61,12 +65,14 @@ public class PriorityClaimService {
             own.stream().map(PriorityClaimResponse::of).toList());
     }
 
-    /** Declares one criterion for the caller; each criterion is declared once (the database also enforces it). */
+    /** Declares one criterion for the caller; a rejected one may be declared again, the others only once. */
     @Transactional
     public PriorityClaimResponse declare(String email, PriorityClaimRequest request) {
         AppUser user = require(email);
-        if (claimRepository.existsByUserIdAndCriterion(user.getId(), request.criterion())) {
-            throw new BusinessRuleViolationException(DUPLICATE_CLAIM);
+        Optional<PriorityClaim> existing =
+            claimRepository.findByUserIdAndCriterion(user.getId(), request.criterion());
+        if (existing.isPresent()) {
+            return declareAgain(existing.get(), user);
         }
         try {
             PriorityClaim claim = claimRepository.saveAndFlush(PriorityClaim.declare(UUID.randomUUID().toString(),
@@ -74,24 +80,35 @@ public class PriorityClaimService {
             LOG.info("claim {} declared by user {}", claim.getId(), user.getId());
             return PriorityClaimResponse.of(claim);
         } catch (DataIntegrityViolationException e) {
-            String cause = NestedExceptionUtils.getMostSpecificCause(e).getMessage();
-            if (cause == null || !cause.contains("uq_priority_claims_user_criterion")) {
-                throw e;
-            }
             // Lost a race against a concurrent declaration of the same criterion.
             throw new BusinessRuleViolationException(DUPLICATE_CLAIM);
         }
     }
 
-    /** The claims in one state, pending by default: what the client manager has to review. */
+    /** AC 1: a rejection is terminal, so the user can tell the client manager again; a pending or verified one cannot. */
+    private PriorityClaimResponse declareAgain(PriorityClaim claim, AppUser user) {
+        if (claim.getStatus() != PriorityClaimStatus.REJECTED) {
+            throw new BusinessRuleViolationException(DUPLICATE_CLAIM);
+        }
+        claim.redeclare(clock.instant());
+        LOG.info("rejected claim {} declared again by user {}", claim.getId(), user.getId());
+        return PriorityClaimResponse.of(claim);
+    }
+
+    /** The claims in one state, pending by default: what the client manager has to review, with its claimant. */
     @Transactional(readOnly = true)
-    public List<PriorityClaimResponse> list(PriorityClaimStatus status) {
-        return claimRepository.findByStatusOrderByDeclaredAt(status).stream()
-            .map(PriorityClaimResponse::of)
+    public List<PriorityClaimReviewResponse> list(PriorityClaimStatus status) {
+        List<PriorityClaim> found = claimRepository.findByStatusOrderByDeclaredAt(status);
+        Map<String, AppUser> claimants = userRepository.findAllById(
+                found.stream().map(PriorityClaim::getUserId).collect(Collectors.toSet()))
+            .stream()
+            .collect(Collectors.toMap(AppUser::getId, Function.identity()));
+        return found.stream()
+            .map(claim -> PriorityClaimReviewResponse.of(claim, claimants.get(claim.getUserId())))
             .toList();
     }
 
-    /** Records the client manager's verdict; a rejection needs a reason (BR-03). */
+    /** Records the client manager's verdict; a rejection needs a reason and a decided claim stays decided (BR-03). */
     @Transactional
     public PriorityClaimResponse decide(String managerEmail, String claimId, PriorityDecisionRequest request) {
         if (request.decision() == PriorityClaimStatus.PENDING) {
@@ -103,6 +120,9 @@ public class PriorityClaimService {
         }
         PriorityClaim claim = claimRepository.findById(claimId)
             .orElseThrow(() -> new ResourceNotFoundException("priority claim not found"));
+        if (claim.getStatus() != PriorityClaimStatus.PENDING) {
+            throw new BusinessRuleViolationException(ALREADY_DECIDED);
+        }
         AppUser manager = require(managerEmail);
         claim.decide(request.decision(), reason, manager.getId(), clock.instant());
         LOG.info("claim {} {} by manager {}", claim.getId(), claim.getStatus(), manager.getId());
