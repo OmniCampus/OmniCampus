@@ -142,6 +142,24 @@ class PlanIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("A plan bike with an open ticket cannot be ridden by its holder, and stays held for them (BR-26)")
+    void testPlanBikeWithTicket() throws Exception {
+        AppUser holder = api.endUser();
+        api.freePlanBike("E_BIKE");
+        String bike = JsonPath.read(api.subscribe(holder, "MONTH", "E_BIKE").andReturn().getResponse()
+            .getContentAsString(), "$.plan.bikeId");
+
+        mvc.perform(post("/api/tickets").header("Authorization", api.operator()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"bikeId\":\"%s\",\"severity\":\"HIGH\",\"description\":\"brakes\"}".formatted(bike)))
+            .andExpect(status().isCreated());
+
+        api.startRide(holder, bike)
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("bike has an open ticket"));
+        assertThat(api.bikeState(bike)).isEqualTo("RESERVED");
+    }
+
+    @Test
     @DisplayName("Two users asking at once for the last free plan bike of a type: one gets it, the other waits")
     void testConcurrentSubscriptions() throws Exception {
         api.noFreePlanBike("CARGO_BIKE");
