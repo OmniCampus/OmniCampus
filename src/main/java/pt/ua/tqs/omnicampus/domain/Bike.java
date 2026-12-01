@@ -29,6 +29,9 @@ public class Bike {
     /** The answer to any request for a bike that cannot be taken, also when another user just took it (BR-08). */
     public static final String NOT_AVAILABLE = "bike is no longer available";
 
+    /** The answer when a bike that is otherwise free reports less battery than the threshold (BR-04, SCRUM-50). */
+    public static final String BATTERY_TOO_LOW = "battery too low";
+
     @Id
     private String id;
 
@@ -100,24 +103,36 @@ public class Bike {
 
     /**
      * Whether the bike is offered for a short reservation or ride (BR-04): it is AVAILABLE, belongs to the
-     * short-reservation pool (so it is not held for rental plans) and its last telemetry is later than
-     * {@code telemetrySince}, the oldest reading still fresh. The battery threshold (SCRUM-50) and the bike types
-     * allowed per user group (SCRUM-84) are added with those stories.
+     * short-reservation pool (so it is not held for rental plans), its last telemetry is fresh and its battery is at
+     * or above the threshold (SCRUM-50). The bike types allowed per user group are added with SCRUM-84.
      */
-    public boolean isAvailableForShortUse(Instant telemetrySince) {
-        return state == OFFERED_STATE && usage == OFFERED_USAGE
-            && lastTelemetryAt != null && lastTelemetryAt.isAfter(telemetrySince);
+    public boolean isAvailableForShortUse(AvailabilityCriteria criteria) {
+        return isFreeWithFreshTelemetry(criteria) && hasBatteryFor(criteria);
     }
 
     /**
-     * Holds the bike for a short reservation (SCRUM-45): it must be available for short use (BR-04). The state change
+     * Holds the bike for a short reservation (SCRUM-45): it must be available for short use (BR-04). A bike that is
+     * free but whose battery dropped below the threshold since it was listed gets its own message. The state change
      * goes through the entity, so the version check rejects the second of two concurrent reservations (BR-08).
      */
-    public void reserve(Instant telemetrySince) {
-        if (!isAvailableForShortUse(telemetrySince)) {
+    public void reserve(AvailabilityCriteria criteria) {
+        if (!isFreeWithFreshTelemetry(criteria)) {
             throw new BusinessRuleViolationException(NOT_AVAILABLE);
         }
+        if (!hasBatteryFor(criteria)) {
+            throw new BusinessRuleViolationException(BATTERY_TOO_LOW);
+        }
         state = BikeState.RESERVED;
+    }
+
+    private boolean isFreeWithFreshTelemetry(AvailabilityCriteria criteria) {
+        return state == OFFERED_STATE && usage == OFFERED_USAGE
+            && lastTelemetryAt != null && lastTelemetryAt.isAfter(criteria.telemetrySince());
+    }
+
+    // A bike whose battery was never reported is not offered: its charge is unknown.
+    private boolean hasBatteryFor(AvailabilityCriteria criteria) {
+        return batteryPct != null && batteryPct >= criteria.batteryThreshold();
     }
 
     public String getId() {

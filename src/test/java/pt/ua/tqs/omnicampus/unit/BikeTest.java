@@ -11,6 +11,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import pt.ua.tqs.omnicampus.domain.AvailabilityCriteria;
 import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.BikeType;
@@ -21,6 +22,7 @@ class BikeTest {
 
     private static final Instant NOW = Instant.parse("2026-11-26T10:00:00Z");
     private static final Duration FRESH = Duration.ofMinutes(5);
+    private static final AvailabilityCriteria CRITERIA = new AvailabilityCriteria(NOW.minus(FRESH), 20);
 
     private final Terminal library = new Terminal("t-1", "Library", 12, 40.63, -8.65);
 
@@ -69,8 +71,9 @@ class BikeTest {
         // The lifecycle commands that change the state are SCRUM-72.
         ReflectionTestUtils.setField(bike, "state", state);
         ReflectionTestUtils.setField(bike, "lastTelemetryAt", NOW);
+        ReflectionTestUtils.setField(bike, "batteryPct", 80);
 
-        assertThat(bike.isAvailableForShortUse(NOW.minus(FRESH))).isEqualTo(offered);
+        assertThat(bike.isAvailableForShortUse(CRITERIA)).isEqualTo(offered);
     }
 
     @ParameterizedTest(name = "telemetry {0} s old -> offered={1}")
@@ -80,8 +83,9 @@ class BikeTest {
         Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.SHORT, library);
         ReflectionTestUtils.setField(bike, "state", BikeState.AVAILABLE);
         ReflectionTestUtils.setField(bike, "lastTelemetryAt", NOW.minusSeconds(ageSeconds));
+        ReflectionTestUtils.setField(bike, "batteryPct", 80);
 
-        assertThat(bike.isAvailableForShortUse(NOW.minus(FRESH))).isEqualTo(offered);
+        assertThat(bike.isAvailableForShortUse(CRITERIA)).isEqualTo(offered);
     }
 
     @Test
@@ -91,6 +95,40 @@ class BikeTest {
         ReflectionTestUtils.setField(bike, "state", BikeState.AVAILABLE);
 
         assertThat(bike.getLastTelemetryAt()).isNull();
-        assertThat(bike.isAvailableForShortUse(NOW.minus(FRESH))).isFalse();
+        assertThat(bike.isAvailableForShortUse(CRITERIA)).isFalse();
+    }
+
+    @ParameterizedTest(name = "battery {0}% with threshold 20% -> offered={1}")
+    @DisplayName("An AVAILABLE short-use bike with fresh telemetry is offered only at or above the battery threshold (BR-04)")
+    @CsvSource({"0, false", "19, false", "20, true", "21, true", "100, true"})
+    void testBatteryThreshold(int battery, boolean offered) {
+        Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.SHORT, library);
+        ReflectionTestUtils.setField(bike, "state", BikeState.AVAILABLE);
+        ReflectionTestUtils.setField(bike, "lastTelemetryAt", NOW);
+        ReflectionTestUtils.setField(bike, "batteryPct", battery);
+
+        assertThat(bike.isAvailableForShortUse(CRITERIA)).isEqualTo(offered);
+    }
+
+    @Test
+    @DisplayName("The battery threshold is a parameter of the rule, not a constant (BR-33)")
+    void testBatteryThresholdIsConfigurable() {
+        Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.SHORT, library);
+        ReflectionTestUtils.setField(bike, "state", BikeState.AVAILABLE);
+        ReflectionTestUtils.setField(bike, "lastTelemetryAt", NOW);
+        ReflectionTestUtils.setField(bike, "batteryPct", 25);
+
+        assertThat(bike.isAvailableForShortUse(new AvailabilityCriteria(NOW.minus(FRESH), 30))).isFalse();
+        assertThat(bike.isAvailableForShortUse(new AvailabilityCriteria(NOW.minus(FRESH), 25))).isTrue();
+    }
+
+    @Test
+    @DisplayName("A bike whose battery was never reported is not offered, even with fresh telemetry (BR-04)")
+    void testUnknownBatteryNotOffered() {
+        Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.SHORT, library);
+        ReflectionTestUtils.setField(bike, "state", BikeState.AVAILABLE);
+        ReflectionTestUtils.setField(bike, "lastTelemetryAt", NOW);
+
+        assertThat(bike.isAvailableForShortUse(CRITERIA)).isFalse();
     }
 }

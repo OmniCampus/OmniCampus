@@ -40,6 +40,7 @@ import pt.ua.tqs.omnicampus.dto.ReservationResponse;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.ReservationRepository;
+import pt.ua.tqs.omnicampus.service.AvailabilityRules;
 import pt.ua.tqs.omnicampus.service.ReservationRules;
 import pt.ua.tqs.omnicampus.service.ReservationService;
 
@@ -53,13 +54,15 @@ class ReservationServiceTest {
     private final BikeRepository bikes = mock(BikeRepository.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final ReservationService service = new ReservationService(reservations, bikes, users,
-        new ReservationRules(Duration.ofMinutes(120)), Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofMinutes(5));
+        new ReservationRules(Duration.ofMinutes(120)), new AvailabilityRules(Duration.ofMinutes(5), 20),
+        Clock.fixed(NOW, ZoneOffset.UTC));
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);
 
     private Bike availableBike() {
         Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.SHORT, LIBRARY);
         ReflectionTestUtils.setField(bike, "state", BikeState.AVAILABLE);
         ReflectionTestUtils.setField(bike, "lastTelemetryAt", NOW.minusSeconds(30));
+        ReflectionTestUtils.setField(bike, "batteryPct", 80);
         return bike;
     }
 
@@ -167,7 +170,7 @@ class ReservationServiceTest {
     @DisplayName("A user's reservations are listed with their bikes")
     void testListFor() {
         Bike bike = availableBike();
-        bike.reserve(NOW.minus(Duration.ofMinutes(5)));
+        bike.reserve(new AvailabilityRules(Duration.ofMinutes(5), 20).at(NOW));
         Reservation reservation = Reservation.confirm("r-1", "u-1", bike,
             new ReservationPeriod(NOW.plusSeconds(3600), NOW.plusSeconds(7200)), NOW);
         when(reservations.findByUserIdWithBike("u-1")).thenReturn(List.of(reservation));

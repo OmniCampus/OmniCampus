@@ -110,7 +110,7 @@ public class AvailabilitySteps {
             assertThat(api.status()).isEqualTo(201);
             // A ridden bike is not in a dock, so it has no terminal; the bike also gets fresh telemetry, as if the
             // simulator had just reported it (BR-04, SCRUM-81).
-            jdbc.update("UPDATE bikes SET state = ?, last_telemetry_at = now(),"
+            jdbc.update("UPDATE bikes SET state = ?, last_telemetry_at = now(), battery_pct = 80,"
                 + " terminal_id = CASE WHEN ? = 'IN_USE' THEN NULL ELSE terminal_id END WHERE id = ?",
                 state, state, api.json().get("id").asString());
         }

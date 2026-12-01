@@ -13,6 +13,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import pt.ua.tqs.omnicampus.domain.AvailabilityCriteria;
 import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.BikeType;
@@ -26,7 +27,7 @@ import pt.ua.tqs.omnicampus.domain.Terminal;
 class BikeReservationTest {
 
     private static final Instant NOW = Instant.parse("2026-11-26T13:00:00Z");
-    private static final Instant FRESH_SINCE = NOW.minus(Duration.ofMinutes(5));
+    private static final AvailabilityCriteria FRESH_SINCE = new AvailabilityCriteria(NOW.minus(Duration.ofMinutes(5)), 20);
     private static final ReservationPeriod PERIOD = new ReservationPeriod(NOW.plusSeconds(3600), NOW.plusSeconds(9000));
     private final Terminal library = new Terminal("t-1", "Library", 12, 40.63, -8.65);
 
@@ -34,6 +35,7 @@ class BikeReservationTest {
         Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, usage, library);
         ReflectionTestUtils.setField(bike, "state", state);
         ReflectionTestUtils.setField(bike, "lastTelemetryAt", lastTelemetry);
+        ReflectionTestUtils.setField(bike, "batteryPct", 80);
         return bike;
     }
 
@@ -72,6 +74,33 @@ class BikeReservationTest {
         } else {
             assertThatThrownBy(() -> bike.reserve(FRESH_SINCE)).hasMessage("bike is no longer available");
         }
+    }
+
+    @ParameterizedTest(name = "battery {0}% -> reservable={1}")
+    @DisplayName("A free bike whose battery dropped below the threshold is refused with \"battery too low\" (BR-04)")
+    @CsvSource({"19, false", "20, true", "21, true"})
+    void testBatteryTooLow(int battery, boolean reservable) {
+        Bike bike = bike(BikeState.AVAILABLE, BikeUsage.SHORT, NOW.minusSeconds(10));
+        ReflectionTestUtils.setField(bike, "batteryPct", battery);
+
+        if (reservable) {
+            bike.reserve(FRESH_SINCE);
+            assertThat(bike.getState()).isEqualTo(BikeState.RESERVED);
+        } else {
+            assertThatThrownBy(() -> bike.reserve(FRESH_SINCE))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessage("battery too low");
+            assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
+        }
+    }
+
+    @Test
+    @DisplayName("A bike that is not free is refused as unavailable, whatever its battery")
+    void testNotAvailableBeforeBattery() {
+        Bike bike = bike(BikeState.RESERVED, BikeUsage.SHORT, NOW.minusSeconds(10));
+        ReflectionTestUtils.setField(bike, "batteryPct", 5);
+
+        assertThatThrownBy(() -> bike.reserve(FRESH_SINCE)).hasMessage("bike is no longer available");
     }
 
     @Test

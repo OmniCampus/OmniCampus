@@ -217,8 +217,9 @@ public class ReservationSteps {
     }
 
     /**
-     * Registers a terminal and a bike through the API, then makes the bike AVAILABLE with telemetry from now: the
-     * lifecycle commands are SCRUM-72, and only bikes with fresh telemetry are available (BR-04).
+     * Registers a terminal and a bike through the API, then makes the bike AVAILABLE with telemetry from now and a
+     * charged battery: the lifecycle commands are SCRUM-72, and only bikes with fresh telemetry and enough battery
+     * are available (BR-04).
      */
     private String availableBike(String terminal) {
         api.token(operatorToken());
@@ -230,7 +231,7 @@ public class ReservationSteps {
             "usage", "SHORT", "terminalId", terminalId));
         assertThat(api.status()).isEqualTo(201);
         String id = api.json().get("id").asString();
-        jdbc.update("UPDATE bikes SET state = 'AVAILABLE', last_telemetry_at = ? WHERE id = ?",
+        jdbc.update("UPDATE bikes SET state = 'AVAILABLE', last_telemetry_at = ?, battery_pct = 80 WHERE id = ?",
             Timestamp.from(clock.instant()), id);
         return id;
     }

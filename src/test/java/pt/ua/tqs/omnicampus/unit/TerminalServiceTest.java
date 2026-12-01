@@ -37,6 +37,7 @@ import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.TerminalBikeCount;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
+import pt.ua.tqs.omnicampus.service.AvailabilityRules;
 import pt.ua.tqs.omnicampus.service.TerminalService;
 
 class TerminalServiceTest {
@@ -49,7 +50,7 @@ class TerminalServiceTest {
     private final TerminalRepository repository = mock(TerminalRepository.class);
     private final BikeRepository bikes = mock(BikeRepository.class);
     private final TerminalService service = new TerminalService(repository, bikes, Clock.fixed(NOW, ZoneOffset.UTC),
-        Duration.ofMinutes(5));
+        new AvailabilityRules(Duration.ofMinutes(5), 20));
     private final TerminalRequest request = new TerminalRequest("Library", 5, 40.6, -8.6);
 
     private static void assertDomainFailure(Runnable call, Class<? extends RuntimeException> type, String reason) {
@@ -116,13 +117,13 @@ class TerminalServiceTest {
         assertDomainFailure(() -> service.deactivate("missing"), TerminalNotFoundException.class, "terminal not found");
     }
 
-    /** The counts the database returns for the bikes AVAILABLE, short-use and with fresh telemetry (BR-04). */
+    /** The counts the database returns for the bikes AVAILABLE, short-use, with fresh telemetry and enough battery (BR-04). */
     private void fleet() {
         Terminal library = new Terminal("t-1", "Library", 12, 40.6, -8.6);
         Terminal residences = new Terminal("t-2", "Residences", 6, 40.6, -8.6);
         when(repository.findByActiveTrue()).thenReturn(List.of(library, residences));
         // Library: 3 e-bikes docked (2 available), 1 cargo bike (available), 1 adapted bike (not available).
-        when(bikes.countDockedByTerminalAndType(BikeState.AVAILABLE, BikeUsage.SHORT, FRESH_SINCE)).thenReturn(List.of(
+        when(bikes.countDockedByTerminalAndType(BikeState.AVAILABLE, BikeUsage.SHORT, FRESH_SINCE, 20)).thenReturn(List.of(
             new TerminalBikeCount("t-1", BikeType.E_BIKE, 3L, 2L),
             new TerminalBikeCount("t-1", BikeType.CARGO_BIKE, 1L, 1L),
             new TerminalBikeCount("t-1", BikeType.ADAPTED_BIKE, 1L, 0L)));
@@ -144,7 +145,7 @@ class TerminalServiceTest {
         TerminalResponse residences = terminals.get(1);
         assertThat(residences.freeDocks()).isEqualTo(6);
         assertThat(residences.availableBikes()).isZero();
-        verify(bikes).countDockedByTerminalAndType(BikeState.AVAILABLE, BikeUsage.SHORT, FRESH_SINCE);
+        verify(bikes).countDockedByTerminalAndType(BikeState.AVAILABLE, BikeUsage.SHORT, FRESH_SINCE, 20);
     }
 
     @ParameterizedTest(name = "type={0} -> {1} available at Library")
