@@ -21,11 +21,13 @@ import tools.jackson.databind.JsonNode;
 public class PriorityProfileSteps {
 
     private static final String PASSWORD = "securepassword123";
+    private static final String OWNER_NAME = "Priority Owner";
 
     private final ApiSession api;
     private final AppUserRepository users;
     private final PasswordEncoder encoder;
 
+    private String ownerEmail;
     private String ownerToken;
     private String managerToken;
     private String claimId;
@@ -48,7 +50,7 @@ public class PriorityProfileSteps {
 
     @Given("another end user declared reduced mobility")
     public void anotherEndUserDeclaredReducedMobility() {
-        logInAs(newEmail("other"), PASSWORD, UserGroup.STUDENT, Role.END_USER);
+        logIn(seed(newEmail("other"), UserGroup.STUDENT, Role.END_USER));
         declare("REDUCED_MOBILITY");
         assertThat(api.status()).isEqualTo(201);
     }
@@ -70,22 +72,41 @@ public class PriorityProfileSteps {
 
     @When("the client manager verifies my referral")
     public void theClientManagerVerifiesMyReferral() {
-        decide("VERIFIED", null);
+        decide(200, "VERIFIED", null);
+    }
+
+    @When("the client manager verifies my referral again")
+    public void theClientManagerVerifiesMyReferralAgain() {
+        api.expectRejection("claim already decided");
+        decide(409, "VERIFIED", null);
     }
 
     @When("the client manager rejects my referral with the reason {string}")
     public void theClientManagerRejectsMyReferral(String reason) {
-        decide("REJECTED", reason);
+        decide(200, "REJECTED", reason);
+    }
+
+    @When("the client manager rejects my referral without a reason")
+    public void theClientManagerRejectsMyReferralWithoutAReason() {
+        api.expectRejection("rejection reason required");
+        decide(409, "REJECTED", null);
     }
 
     @When("I am an operator")
     public void iAmAnOperator() {
-        logInAs(newEmail("operator"), PASSWORD, UserGroup.STAFF, Role.OPERATOR);
+        logIn(seed(newEmail("operator"), UserGroup.STAFF, Role.OPERATOR));
     }
 
     @When("I try to read the pending referrals")
     public void iTryToReadThePendingReferrals() {
         api.send("GET", "/api/client/priority-claims", null);
+    }
+
+    @When("the client manager reads the pending referrals")
+    public void theClientManagerReadsThePendingReferrals() {
+        api.token(managerToken());
+        api.send("GET", "/api/client/priority-claims", null);
+        assertThat(api.status()).isEqualTo(200);
     }
 
     @Then("my profile shows the referral with the status {string}")
@@ -100,18 +121,29 @@ public class PriorityProfileSteps {
         assertThat(myProfile().get("tier").asInt()).isEqualTo(tier);
     }
 
+    @Then("the referral is listed for the claimant")
+    public void theReferralIsListedForTheClaimant() {
+        for (JsonNode claim : api.json()) {
+            if (claim.get("id").asString().equals(claimId)) {
+                assertThat(claim.get("claimantName").asString()).isEqualTo(OWNER_NAME);
+                assertThat(claim.get("claimantEmail").asString()).isEqualTo(ownerEmail);
+                return;
+            }
+        }
+        throw new AssertionError("claim " + claimId + " is not in the review queue");
+    }
+
     private void registerOwner(UserGroup group) {
         String email = newEmail("owner");
         Map<String, Object> body = new HashMap<>();
         body.put("email", email);
-        body.put("fullName", "Priority Owner");
+        body.put("fullName", OWNER_NAME);
         body.put("password", PASSWORD);
         body.put("group", group.name());
         api.send("POST", "/api/auth/register", body);
         assertThat(api.status()).isEqualTo(201);
-        api.credentials(email, PASSWORD);
-        logIn(email, PASSWORD, Role.END_USER);
-        ownerToken = api.token();
+        ownerEmail = email;
+        ownerToken = logIn(email);
     }
 
     private void declareAsOwner(String criterion) {
@@ -126,7 +158,7 @@ public class PriorityProfileSteps {
         }
     }
 
-    private void decide(String decision, String reason) {
+    private void decide(int expectedStatus, String decision, String reason) {
         api.token(managerToken());
         Map<String, Object> body = new HashMap<>();
         body.put("decision", decision);
@@ -134,7 +166,7 @@ public class PriorityProfileSteps {
             body.put("reason", reason);
         }
         api.send("POST", "/api/client/priority-claims/" + claimId + "/decision", body);
-        assertThat(api.status()).isEqualTo(200);
+        assertThat(api.status()).isEqualTo(expectedStatus);
     }
 
     private JsonNode myProfile() {
@@ -155,29 +187,30 @@ public class PriorityProfileSteps {
 
     private String managerToken() {
         if (managerToken == null) {
-            managerToken = logInAs(newEmail("manager"), PASSWORD, UserGroup.STAFF, Role.CLIENT_MANAGER);
+            managerToken = logIn(seed(newEmail("manager"), UserGroup.STAFF, Role.CLIENT_MANAGER));
         }
         return managerToken;
     }
 
-    /** Seeds the account directly (no admin API yet), then signs in through the API like the client would. */
-    private String logInAs(String email, String password, UserGroup group, Role role) {
-        users.save(new AppUser(UUID.randomUUID().toString(), email, encoder.encode(password), "Priority Tester",
-            role, group));
-        api.credentials(email, password);
-        api.send("POST", "/api/auth/login", Map.of("email", email, "password", password));
+    /**
+     * Seeds one account directly and signs it in through the API like the client would. This is the one place a step
+     * writes to the database (QA Manual 5.3): only registration exists, and it creates nothing but an END_USER, so the
+     * operator, the client manager and the other end user cannot be created over REST; every assertion still goes
+     * through the API.
+     */
+    private String seed(String email, UserGroup group, Role role) {
+        return users.save(new AppUser(UUID.randomUUID().toString(), email, encoder.encode(PASSWORD), OWNER_NAME,
+            role, group)).getEmail();
+    }
+
+    /** The single credentials -> login -> token sequence of these steps. */
+    private String logIn(String email) {
+        api.credentials(email, PASSWORD);
+        api.send("POST", "/api/auth/login", Map.of("email", email, "password", PASSWORD));
         assertThat(api.status()).isEqualTo(200);
         String token = api.json().get("token").asString();
         api.token(token);
         return token;
-    }
-
-    private void logIn(String email, String password, Role role) {
-        api.credentials(email, password);
-        api.send("POST", "/api/auth/login", Map.of("email", email, "password", password));
-        assertThat(api.status()).isEqualTo(200);
-        assertThat(api.json().get("role").asString()).isEqualTo(role.name());
-        api.token(api.json().get("token").asString());
     }
 
     private static String newEmail(String prefix) {

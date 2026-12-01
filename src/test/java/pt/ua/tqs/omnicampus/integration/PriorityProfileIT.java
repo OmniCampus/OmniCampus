@@ -60,6 +60,7 @@ class PriorityProfileIT extends AbstractOmniCampusIT {
 
     private final ObjectMapper mapper = new ObjectMapper();
     private ApiFixture api;
+    private String lastRegisteredEmail;
 
     @BeforeEach
     void setUp() {
@@ -164,7 +165,7 @@ class PriorityProfileIT extends AbstractOmniCampusIT {
     }
 
     @Test
-    @DisplayName("A verified staff distance claim is tier 2, and reduced mobility would still win")
+    @DisplayName("A verified staff distance claim leaves the staff member in tier 4")
     void testStaffDistanceTier() throws Exception {
         String owner = register(UserGroup.STAFF);
         String claim = JsonPath.read(declare(owner, "DISTANCE_OVER_3_KM").andExpect(status().isCreated())
@@ -173,11 +174,23 @@ class PriorityProfileIT extends AbstractOmniCampusIT {
 
         mvc.perform(get("/api/me").header("Authorization", owner)).andExpect(jsonPath("$.tier").value(4));
         decide(manager, claim, "VERIFIED", null).andExpect(status().isOk());
+        mvc.perform(get("/api/me").header("Authorization", owner)).andExpect(jsonPath("$.tier").value(4));
+    }
+
+    @Test
+    @DisplayName("A verified student distance claim moves the student to tier 2")
+    void testStudentDistanceTier() throws Exception {
+        String owner = register(UserGroup.STUDENT);
+        String claim = JsonPath.read(declare(owner, "DISTANCE_OVER_3_KM").andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        String manager = api.bearer(api.user(Role.CLIENT_MANAGER));
+
+        decide(manager, claim, "VERIFIED", null).andExpect(status().isOk());
         mvc.perform(get("/api/me").header("Authorization", owner)).andExpect(jsonPath("$.tier").value(2));
     }
 
     @Test
-    @DisplayName("The client manager sees the pending declarations with their user")
+    @DisplayName("The client manager sees the pending declarations with their claimant")
     void testPendingDeclarations() throws Exception {
         String owner = register(UserGroup.STUDENT);
         String claim = JsonPath.read(declare(owner, "SOCIAL_SUPPORT_GRANT").andExpect(status().isCreated())
@@ -190,7 +203,13 @@ class PriorityProfileIT extends AbstractOmniCampusIT {
         java.util.List<Map<String, Object>> pending = JsonPath.read(body, "$[?(@.id == '" + claim + "')]");
         assertThat(pending).hasSize(1);
         assertThat(pending.get(0)).containsEntry("criterion", "SOCIAL_SUPPORT_GRANT")
-            .containsEntry("status", "PENDING");
+            .containsEntry("status", "PENDING")
+            .containsEntry("claimantName", "Priority Tester")
+            .containsEntry("claimantEmail", lastRegisteredEmail);
+        // The owner's own profile still carries no claimant of its own (BR-03): only the review queue names them.
+        mvc.perform(get("/api/me").header("Authorization", owner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.claims[0].claimantName").doesNotExist());
     }
 
     @Test
@@ -212,6 +231,56 @@ class PriorityProfileIT extends AbstractOmniCampusIT {
         mvc.perform(get("/api/me").header("Authorization", owner))
             .andExpect(jsonPath("$.tier").value(3))
             .andExpect(jsonPath("$.claims[0].status").value("REJECTED"));
+    }
+
+    @Test
+    @DisplayName("A claim that is no longer pending cannot be decided again")
+    void testClaimDecidedOnce() throws Exception {
+        String owner = register(UserGroup.STUDENT);
+        String claim = JsonPath.read(declare(owner, "REDUCED_MOBILITY").andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        String manager = api.bearer(api.user(Role.CLIENT_MANAGER));
+
+        decide(manager, claim, "VERIFIED", null).andExpect(status().isOk());
+        decide(manager, claim, "REJECTED", "changed my mind")
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("claim already decided"));
+    }
+
+    @Test
+    @DisplayName("A rejected criterion can be declared again and goes back to pending")
+    void testRejectedCriterionCanBeDeclaredAgain() throws Exception {
+        String owner = register(UserGroup.STUDENT);
+        String claim = JsonPath.read(declare(owner, "REDUCED_MOBILITY").andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        String manager = api.bearer(api.user(Role.CLIENT_MANAGER));
+        decide(manager, claim, "REJECTED", "no supporting document").andExpect(status().isOk());
+
+        declare(owner, "REDUCED_MOBILITY")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.id").value(claim))
+            .andExpect(jsonPath("$.status").value("PENDING"))
+            .andExpect(jsonPath("$.decidedAt").doesNotExist())
+            .andExpect(jsonPath("$.decisionReason").doesNotExist());
+
+        mvc.perform(get("/api/me").header("Authorization", owner))
+            .andExpect(jsonPath("$.claims.length()").value(1))
+            .andExpect(jsonPath("$.claims[0].status").value("PENDING"))
+            .andExpect(jsonPath("$.tier").value(3));
+    }
+
+    @Test
+    @DisplayName("A verified criterion cannot be declared again")
+    void testVerifiedCriterionCannotBeDeclaredAgain() throws Exception {
+        String owner = register(UserGroup.STUDENT);
+        String claim = JsonPath.read(declare(owner, "REDUCED_MOBILITY").andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        String manager = api.bearer(api.user(Role.CLIENT_MANAGER));
+        decide(manager, claim, "VERIFIED", null).andExpect(status().isOk());
+
+        declare(owner, "REDUCED_MOBILITY")
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("criterion already declared"));
     }
 
     @Test
@@ -250,8 +319,8 @@ class PriorityProfileIT extends AbstractOmniCampusIT {
     }
 
     @Test
-    @DisplayName("Another end user cannot read my claims: they only ever see their own empty profile")
-    void testAnotherUserCannotReadClaims() throws Exception {
+    @DisplayName("An end user cannot read the review queue and only ever sees their own empty profile")
+    void testEndUserCannotReadTheReviewQueue() throws Exception {
         String owner = register(UserGroup.STUDENT);
         declare(owner, "REDUCED_MOBILITY").andExpect(status().isCreated());
         String other = register(UserGroup.STUDENT);
@@ -282,6 +351,7 @@ class PriorityProfileIT extends AbstractOmniCampusIT {
     /** Registers through the API and returns the bearer token; a null group omits the field (defaults to student). */
     private String register(UserGroup group) throws Exception {
         String email = ApiFixture.unique("priority").toLowerCase(Locale.ROOT) + "@uvs.example";
+        lastRegisteredEmail = email;
         Map<String, Object> body = new HashMap<>();
         body.put("email", email);
         body.put("fullName", "Priority Tester");

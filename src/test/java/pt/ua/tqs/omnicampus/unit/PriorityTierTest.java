@@ -19,13 +19,14 @@ import pt.ua.tqs.omnicampus.domain.UserGroup;
 class PriorityTierTest {
 
     @ParameterizedTest(name = "{0} with verified [{1}] -> tier {2}")
-    @DisplayName("Reduced mobility or social support wins over distance, then student, then staff")
+    @DisplayName("Reduced mobility or social support wins, then a student distance, then student, then staff")
     @CsvSource({
         "STUDENT, REDUCED_MOBILITY, 1",
         "STAFF, SOCIAL_SUPPORT_GRANT, 1",
         "STUDENT, REDUCED_MOBILITY;DISTANCE_OVER_3_KM, 1",
+        "STAFF, DISTANCE_OVER_3_KM;REDUCED_MOBILITY, 1",
         "STUDENT, DISTANCE_OVER_3_KM, 2",
-        "STAFF, DISTANCE_OVER_3_KM, 2",
+        "STAFF, DISTANCE_OVER_3_KM, 4",
         "STUDENT, '', 3",
         "STAFF, '', 4"
     })
