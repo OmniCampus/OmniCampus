@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -116,6 +117,12 @@ public class PriorityClaimService {
         }
         AppUser manager = require(managerEmail);
         claim.decide(request.decision(), reason, manager.getId(), clock.instant());
+        try {
+            claimRepository.saveAndFlush(claim);
+        } catch (ObjectOptimisticLockingFailureException e) {
+            // Another manager decided this claim first, so this verdict would overwrite theirs.
+            throw new BusinessRuleViolationException(ALREADY_DECIDED);
+        }
         LOG.info("claim {} {} by manager {}", claim.getId(), claim.getStatus(), manager.getId());
         return PriorityClaimResponse.of(claim);
     }

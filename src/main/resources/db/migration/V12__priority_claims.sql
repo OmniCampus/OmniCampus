@@ -13,7 +13,9 @@ CREATE TABLE priority_claims (
     declared_at TIMESTAMP WITH TIME ZONE NOT NULL,
     decided_at TIMESTAMP WITH TIME ZONE,
     decision_reason VARCHAR(255),
-    decided_by VARCHAR(64) REFERENCES app_users (id)
+    decided_by VARCHAR(64) REFERENCES app_users (id),
+    -- Optimistic locking: a second decision on a claim already decided fails instead of overwriting it.
+    version BIGINT NOT NULL DEFAULT 0
 );
 
 -- One live claim per user and criterion; a rejection stays on record, so declaring the criterion again
