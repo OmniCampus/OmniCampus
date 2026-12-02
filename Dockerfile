@@ -6,7 +6,8 @@
 FROM node:22-alpine AS spa
 WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci
+# No lifecycle scripts, as in CI: esbuild's binary comes from its optional dependency.
+RUN npm ci --ignore-scripts
 COPY frontend/ ./
 RUN npm run build -- --outDir dist --emptyOutDir
 
@@ -25,7 +26,10 @@ RUN mvn -B -DskipTests package
 # 3) Runtime image
 # ---------------------------------------------------------------------------
 FROM eclipse-temurin:21-jre
+# The platform runs as an unprivileged user, as the simulator does.
+RUN useradd --system --uid 10001 omnicampus
 WORKDIR /app
 COPY --from=backend /build/target/omnicampus-0.0.1-SNAPSHOT.jar app.jar
+USER omnicampus
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]

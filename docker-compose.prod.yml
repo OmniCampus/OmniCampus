@@ -1,0 +1,27 @@
+# Production override (SCRUM-20), used by the deploy job on the VM:
+#   docker compose -p omnicampus -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
+# It runs the images published by the Delivery workflow instead of building them, takes the secrets from the
+# environment (the deploy job passes the repository secrets), keeps the database and the broker off the network,
+# and restarts the services with the VM. Needs Docker Compose 2.24 or later (!reset).
+services:
+  db:
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    ports: !reset []
+    restart: unless-stopped
+
+  app:
+    image: ghcr.io/omnicampus/omnicampus-app:${IMAGE_TAG:?set IMAGE_TAG}
+    environment:
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?set APP_JWT_SECRET}
+      # Representative data: the demo fleet of the simulator (SCRUM-81).
+      SPRING_PROFILES_ACTIVE: demo
+    restart: unless-stopped
+
+  mqtt:
+    ports: !reset []
+    restart: unless-stopped
+
+  simulator:
+    image: ghcr.io/omnicampus/omnicampus-simulator:${IMAGE_TAG:?set IMAGE_TAG}
