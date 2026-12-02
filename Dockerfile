@@ -3,7 +3,7 @@
 # ---------------------------------------------------------------------------
 # 1) Build the React SPA
 # ---------------------------------------------------------------------------
-FROM node:22-alpine AS spa
+FROM node:25-alpine AS spa
 WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 # No lifecycle scripts, as in CI: esbuild's binary comes from its optional dependency.
