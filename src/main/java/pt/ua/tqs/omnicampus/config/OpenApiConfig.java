@@ -32,6 +32,7 @@ public class OpenApiConfig {
     public static final String FINES = "Fines";
     public static final String TICKETS = "Maintenance tickets";
     public static final String OPERATOR = "Fleet monitoring";
+    public static final String PRIORITY_CLAIMS = "Priority claims";
 
     @Bean
     public OpenAPI omniCampusOpenApi() {
@@ -60,7 +61,9 @@ public class OpenApiConfig {
                 tag(WAITING_LIST, "The requests waiting for a plan bike, with their position"),
                 tag(FINES, "End users see their fines"),
                 tag(TICKETS, "Operators open and assign maintenance tickets; technicians see their work list"),
-                tag(OPERATOR, "Docks that are not charging and telemetry counters, for operators and technicians")));
+                tag(OPERATOR, "Docks that are not charging and telemetry counters, for operators and technicians"),
+                tag(PRIORITY_CLAIMS, "End users declare the criteria that give priority in the waiting list, and "
+                    + "the client manager verifies or rejects them (BR-03)")));
     }
 
     private static Tag tag(String name, String description) {

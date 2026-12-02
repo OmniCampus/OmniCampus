@@ -37,7 +37,8 @@ class CampusApiIT extends AbstractOmniCampusIT {
         RegisterRequest registerReq = new RegisterRequest(
             email,
             "securepassword123",
-            "New User"
+            "New User",
+            null
         );
 
         mvc.perform(post("/api/auth/register")
