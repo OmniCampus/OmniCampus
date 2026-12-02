@@ -43,10 +43,25 @@ vi.mock('leaflet', () => {
 })
 
 const TERMINALS = [
-  { id: 'lib', name: 'Library', availableBikes: 2, freeDocks: 10, latitude: 40.63, longitude: -8.65, availability: 'AVAILABLE' },
-  { id: 'eng', name: 'Engineering', availableBikes: 1, freeDocks: 0, latitude: 40.64, longitude: -8.66, availability: 'FULL' },
-  { id: 'stn', name: 'Train Station', availableBikes: 0, freeDocks: 12, latitude: 40.65, longitude: -8.67, availability: 'EMPTY' },
+  {
+    id: 'lib', name: 'Library', availableBikes: 2, freeDocks: 10,
+    latitude: 40.63, longitude: -8.65, availability: 'AVAILABLE', active: true,
+  },
+  {
+    id: 'eng', name: 'Engineering', availableBikes: 1, freeDocks: 0,
+    latitude: 40.64, longitude: -8.66, availability: 'FULL', active: true,
+  },
+  {
+    id: 'stn', name: 'Train Station', availableBikes: 0, freeDocks: 12,
+    latitude: 40.65, longitude: -8.67, availability: 'EMPTY', active: true,
+  },
 ]
+
+/** An operator can read the deactivated terminals too (GET /api/terminals); the map is for riders. */
+const DEACTIVATED = {
+  id: 'spr', name: 'Sports Complex', availableBikes: 4, freeDocks: 8,
+  latitude: 40.62, longitude: -8.64, availability: 'AVAILABLE', active: false,
+}
 
 describe('MapPage', () => {
   beforeEach(() => {
@@ -94,6 +109,16 @@ describe('MapPage', () => {
       vi.advanceTimersByTime(30_000)
     })
     expect(mocks.api).toHaveBeenCalledTimes(2)
+  })
+
+  it('neither draws nor lists a deactivated terminal', async () => {
+    mocks.api.mockResolvedValue([...TERMINALS, DEACTIVATED])
+
+    render(<MapPage />)
+
+    expect(await screen.findAllByRole('listitem')).toHaveLength(TERMINALS.length)
+    await waitFor(() => expect(mocks.markers).toHaveLength(TERMINALS.length))
+    expect(screen.queryByText(/Sports Complex/)).not.toBeInTheDocument()
   })
 
   it('shows an alert when the terminals cannot be loaded', async () => {
