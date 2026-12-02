@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,6 +26,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import pt.ua.tqs.omnicampus.domain.Bike;
+import pt.ua.tqs.omnicampus.domain.PlanBikeFreed;
 import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
@@ -46,8 +48,9 @@ class BikeServiceTest {
 
     private final BikeRepository bikes = mock(BikeRepository.class);
     private final TerminalRepository terminals = mock(TerminalRepository.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final BikeService service = new BikeService(bikes, terminals, new ChargingRules(Duration.ofMinutes(60)),
-        Clock.fixed(NOW, ZoneOffset.UTC));
+        Clock.fixed(NOW, ZoneOffset.UTC), events);
 
     private Terminal library;
 
@@ -198,5 +201,51 @@ class BikeServiceTest {
         assertThat(service.retire("b-1").state()).isEqualTo(BikeState.RETIRED);
         assertThatThrownBy(() -> service.activate("b-1")).isInstanceOf(BusinessRuleViolationException.class);
         assertThatThrownBy(() -> service.retire("nope")).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    // ---- SCRUM-55: a freed plan bike goes to the waiting list (BR-17)
+
+    private Bike inMaintenance(String id, BikeUsage usage, BikeType type) {
+        Bike bike = Bike.register(id, "UVS-" + id, type, usage, library);
+        when(bikes.findById(id)).thenReturn(Optional.of(bike));
+        return bike;
+    }
+
+    @Test
+    @DisplayName("Activating a plan bike announces that it is free, for the waiting list")
+    void testActivatingAPlanBikeAnnouncesIt() {
+        inMaintenance("b-7", BikeUsage.PLAN, BikeType.CARGO_BIKE);
+
+        service.activate("b-7");
+
+        verify(events).publishEvent(new PlanBikeFreed("b-7", BikeType.CARGO_BIKE));
+    }
+
+    @Test
+    @DisplayName("Activating a short-use bike announces nothing")
+    void testActivatingAShortBikeAnnouncesNothing() {
+        inMaintenance("b-8", BikeUsage.SHORT, BikeType.E_BIKE);
+
+        service.activate("b-8");
+
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("A free plan bike is held for the applicant it is offered to")
+    void testHoldPlanBike() {
+        Bike bike = inMaintenance("b-9", BikeUsage.PLAN, BikeType.E_BIKE);
+        bike.activate();
+
+        assertThat(service.holdPlanBike("b-9")).get().extracting(BikeResponse::state).isEqualTo(BikeState.RESERVED);
+    }
+
+    @Test
+    @DisplayName("A plan bike that is no longer free is not held")
+    void testHoldPlanBikeNoLongerFree() {
+        inMaintenance("b-9", BikeUsage.PLAN, BikeType.E_BIKE);
+
+        assertThat(service.holdPlanBike("b-9")).isEmpty();
+        assertThat(service.holdPlanBike("unknown")).isEmpty();
     }
 }
