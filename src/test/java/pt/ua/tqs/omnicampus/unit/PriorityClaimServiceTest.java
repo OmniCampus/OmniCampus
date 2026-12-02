@@ -18,6 +18,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
@@ -28,6 +29,7 @@ import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.UserGroup;
 import pt.ua.tqs.omnicampus.dto.PriorityClaimRequest;
 import pt.ua.tqs.omnicampus.dto.PriorityClaimResponse;
+import pt.ua.tqs.omnicampus.dto.PriorityDecisionRequest;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.repository.PriorityClaimRepository;
 import pt.ua.tqs.omnicampus.service.PriorityClaimService;
@@ -94,5 +96,22 @@ class PriorityClaimServiceTest {
             new PriorityClaimRequest(PriorityCriterion.REDUCED_MOBILITY)))
             .isInstanceOf(BusinessRuleViolationException.class)
             .hasMessage(PriorityClaimService.DUPLICATE_CLAIM);
+    }
+
+    @Test
+    @DisplayName("A claim another manager decided meanwhile is the same 409, not a silent overwrite")
+    void testConcurrentDecisionIsAlreadyDecided() {
+        PriorityClaim pending = PriorityClaim.declare("claim-1", "u-1", PriorityCriterion.REDUCED_MOBILITY, NOW);
+        when(claims.findById("claim-1")).thenReturn(Optional.of(pending));
+        when(users.findByEmail("manager@uvs.example")).thenReturn(Optional.of(
+            new AppUser("m-1", "manager@uvs.example", "hash", "Manager", Role.CLIENT_MANAGER, UserGroup.STAFF)));
+        // The other manager's transaction committed first, so this one fails the version check on flush.
+        when(claims.saveAndFlush(any())).thenThrow(
+            new ObjectOptimisticLockingFailureException(PriorityClaim.class, "claim-1"));
+
+        assertThatThrownBy(() -> service.decide("manager@uvs.example", "claim-1",
+            new PriorityDecisionRequest(PriorityClaimStatus.VERIFIED, null)))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage(PriorityClaimService.ALREADY_DECIDED);
     }
 }
