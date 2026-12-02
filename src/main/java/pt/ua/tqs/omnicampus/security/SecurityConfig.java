@@ -56,15 +56,12 @@ public class SecurityConfig {
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 // Public endpoints
                 .requestMatchers("/api/auth/**").permitAll()
-                .requestMatchers("/api/health").permitAll()
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
                 .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/login", "/register", "/home/*").permitAll()
                 // Role-based access control per area
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/operator/**").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
                 .requestMatchers("/api/client/**").hasAnyRole("CLIENT_MANAGER", "ADMIN")
-                .requestMatchers("/api/user/**").hasAnyRole("END_USER", "ADMIN")
-                .requestMatchers(HttpMethod.GET, "/api/nodes/**").authenticated()
                 // Everyone reads terminals; only operators and admins write
                 .requestMatchers(HttpMethod.GET, "/api/terminals/**").authenticated()
                 .requestMatchers("/api/terminals/**").hasAnyRole("OPERATOR", "ADMIN")
