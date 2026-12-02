@@ -13,6 +13,8 @@ interface Terminal {
   longitude: number
   /** Empty and full are derived by the server (US-02), so the page never repeats the rule. */
   availability: 'AVAILABLE' | 'EMPTY' | 'FULL'
+  /** An operator reads the deactivated terminals too; the map never draws them. */
+  active: boolean
 }
 
 const CAMPUS: L.LatLngTuple = [40.6303, -8.6575]
@@ -74,7 +76,8 @@ export default function MapPage() {
       api<Terminal[]>('/api/terminals')
         .then((list) => {
           if (active) {
-            setTerminals(list)
+            // AC 4, once for the markers and the list: a deactivated terminal is never shown.
+            setTerminals(list.filter((terminal) => terminal.active))
             setError(null)
           }
         })
