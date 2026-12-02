@@ -11,7 +11,7 @@ import pt.ua.tqs.omnicampus.domain.PriorityClaim;
 import pt.ua.tqs.omnicampus.domain.PriorityClaimStatus;
 import pt.ua.tqs.omnicampus.domain.PriorityCriterion;
 
-/** The state of a priority claim (BR-03): declared pending, decided once, and declared again after a rejection. */
+/** The state of a priority claim (BR-03): declared pending, decided once, and never rewritten by a later one. */
 class PriorityClaimTest {
 
     private static final Instant DECLARED = Instant.parse("2026-11-01T09:00:00Z");
@@ -31,18 +31,19 @@ class PriorityClaimTest {
     }
 
     @Test
-    @DisplayName("Declaring a rejected claim again returns it to pending with a fresh date and no old verdict")
-    void testRedeclare() {
-        PriorityClaim claim = declare();
-        claim.decide(PriorityClaimStatus.REJECTED, "no supporting document", "manager-1", DECIDED);
+    @DisplayName("A rejection keeps its verdict, so a claim declared again is a different claim with its own row")
+    void testRejectionIsKept() {
+        PriorityClaim rejected = declare();
+        rejected.decide(PriorityClaimStatus.REJECTED, "no supporting document", "manager-1", DECIDED);
 
-        claim.redeclare(AGAIN);
+        PriorityClaim again = PriorityClaim.declare("claim-2", "user-1", PriorityCriterion.REDUCED_MOBILITY, AGAIN);
 
-        assertThat(claim.getStatus()).isEqualTo(PriorityClaimStatus.PENDING);
-        assertThat(claim.getDeclaredAt()).isEqualTo(AGAIN);
-        assertThat(claim.getDecidedAt()).isNull();
-        assertThat(claim.getDecisionReason()).isNull();
-        assertThat(claim.getDecidedBy()).isNull();
+        assertThat(again.getStatus()).isEqualTo(PriorityClaimStatus.PENDING);
+        assertThat(again.getDeclaredAt()).isEqualTo(AGAIN);
+        assertThat(rejected.getStatus()).isEqualTo(PriorityClaimStatus.REJECTED);
+        assertThat(rejected.getDecisionReason()).isEqualTo("no supporting document");
+        assertThat(rejected.getDecidedBy()).isEqualTo("manager-1");
+        assertThat(rejected.getDecidedAt()).isEqualTo(DECIDED);
     }
 
     private static PriorityClaim declare() {
