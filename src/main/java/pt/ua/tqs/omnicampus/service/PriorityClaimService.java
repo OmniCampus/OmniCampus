@@ -51,6 +51,24 @@ public class PriorityClaimService {
         this.clock = clock;
     }
 
+    /**
+     * The tier a user has now (BR-16), from their group and their verified claims only (BR-03): the tier a waiting-list
+     * request is stored with when it is made (SCRUM-55).
+     */
+    @Transactional(readOnly = true)
+    public PriorityTier tierOf(String userId) {
+        AppUser user = userRepository.findById(userId)
+            .orElseThrow(() -> new ResourceNotFoundException("user not found"));
+        return PriorityTier.derive(user.getUserGroup(), verifiedCriteria(user.getId()));
+    }
+
+    private Set<PriorityCriterion> verifiedCriteria(String userId) {
+        return claimRepository.findByUserIdOrderByDeclaredAt(userId).stream()
+            .filter(claim -> claim.getStatus() == PriorityClaimStatus.VERIFIED)
+            .map(PriorityClaim::getCriterion)
+            .collect(Collectors.toSet());
+    }
+
     /** The caller's own profile: their group, every claim they made and the tier those claims give them. */
     @Transactional(readOnly = true)
     public MyProfileResponse profileOf(String email) {

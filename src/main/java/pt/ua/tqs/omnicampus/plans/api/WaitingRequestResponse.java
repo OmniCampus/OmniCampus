@@ -7,13 +7,17 @@ import pt.ua.tqs.omnicampus.plans.domain.PlanType;
 import pt.ua.tqs.omnicampus.plans.domain.WaitingListRequest;
 import pt.ua.tqs.omnicampus.plans.domain.WaitingStatus;
 
-/** A request in the waiting list, with its position among the requests waiting for the same bike type (SCRUM-54). */
+/**
+ * A request in the waiting list: its priority tier (BR-16), its position among the requests waiting for the same bike
+ * type (BR-17), and the bike offered once it is OFFERED (SCRUM-55).
+ */
 public record WaitingRequestResponse(String id, PlanType planType, BikeType bikeType, WaitingStatus status,
-                                     Instant requestedAt, Long position) {
+                                     Instant requestedAt, int priorityTier, Long position, String offeredBikeId) {
 
     /** {@code position} is null once the request no longer waits. */
     public static WaitingRequestResponse of(WaitingListRequest request, Long position) {
         return new WaitingRequestResponse(request.getId(), request.getPlanType(), request.getBikeType(),
-            request.getStatus(), request.getRequestedAt(), position);
+            request.getStatus(), request.getRequestedAt(), request.getPriorityTier().rank(), position,
+            request.getOfferedBikeId());
     }
 }

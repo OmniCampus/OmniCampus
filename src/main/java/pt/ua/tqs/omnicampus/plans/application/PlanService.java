@@ -12,9 +12,13 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.PlanBikeFreed;
 import pt.ua.tqs.omnicampus.dto.BikeResponse;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
 import pt.ua.tqs.omnicampus.plans.api.PlanResponse;
@@ -28,6 +32,7 @@ import pt.ua.tqs.omnicampus.plans.domain.WaitingStatus;
 import pt.ua.tqs.omnicampus.plans.infrastructure.RentalPlanRepository;
 import pt.ua.tqs.omnicampus.plans.infrastructure.WaitingListRepository;
 import pt.ua.tqs.omnicampus.service.BikeService;
+import pt.ua.tqs.omnicampus.service.PriorityClaimService;
 import pt.ua.tqs.omnicampus.service.UserService;
 
 /** Rental plans (plans module): BR-11 through the calendar, BR-12 here, BR-13 through the fleet. */
@@ -36,7 +41,7 @@ public class PlanService {
 
     public static final String ACTIVE_PLAN = "user already has an active plan or waiting request";
     /** The requests that still hold the user's place in the list (BR-12). */
-    static final Set<WaitingStatus> OPEN_REQUESTS = EnumSet.of(WaitingStatus.WAITING);
+    static final Set<WaitingStatus> OPEN_REQUESTS = EnumSet.of(WaitingStatus.WAITING, WaitingStatus.OFFERED);
     private static final Logger LOG = LoggerFactory.getLogger(PlanService.class);
 
     private final RentalPlanRepository planRepository;
@@ -44,16 +49,19 @@ public class PlanService {
     private final BikeService bikes;
     private final UserService users;
     private final FineService fines;
+    private final PriorityClaimService claims;
     private final PlanRules rules;
     private final Clock clock;
 
     public PlanService(RentalPlanRepository planRepository, WaitingListRepository waitingList, BikeService bikes,
-                       UserService users, FineService fines, PlanRules rules, Clock clock) {
+                       UserService users, FineService fines, PriorityClaimService claims, PlanRules rules,
+                       Clock clock) {
         this.planRepository = planRepository;
         this.waitingList = waitingList;
         this.bikes = bikes;
         this.users = users;
         this.fines = fines;
+        this.claims = claims;
         this.rules = rules;
         this.clock = clock;
     }
@@ -77,10 +85,13 @@ public class PlanService {
         LocalDate today = LocalDate.ofInstant(now, rules.timeZone());
         // Checked before a bike is held: a date outside the calendar is refused for everyone.
         rules.calendar().endOf(request.planType(), today);
-        Optional<BikeResponse> bike = bikes.holdFreePlanBike(request.bikeType());
+        // While anyone waits for the type, a free plan bike is theirs first: the newcomer joins the list (BR-17).
+        Optional<BikeResponse> bike = waitingList.existsByBikeTypeAndStatus(request.bikeType(), WaitingStatus.WAITING)
+            ? Optional.empty()
+            : bikes.holdFreePlanBike(request.bikeType());
         if (bike.isEmpty()) {
             WaitingListRequest waiting = waitingList.save(WaitingListRequest.join(UUID.randomUUID().toString(), userId,
-                request.planType(), request.bikeType(), now));
+                request.planType(), request.bikeType(), claims.tierOf(userId), now));
             LOG.info("no free {} plan bike: user {} joins the waiting list", request.bikeType(), userId);
             return SubscriptionResponse.waiting(WaitingRequestResponse.of(waiting, positionOf(waiting)));
         }
@@ -109,7 +120,32 @@ public class PlanService {
 
     /** The place of a waiting request among those for the same bike type, from 1 (BR-17). */
     private long positionOf(WaitingListRequest request) {
-        return waitingList.countAhead(request.getBikeType(), request.getRequestedAt(), request.getId()) + 1;
+        return waitingList.countAhead(request.getBikeType(), request.getPriorityTier().rank(),
+            request.getRequestedAt(), request.getId()) + 1;
+    }
+
+    /**
+     * Offers a plan bike that became free to the first request waiting for its type, in the order of tier, then time
+     * (BR-17), and holds the bike for that applicant (SCRUM-55); with nobody waiting, the bike stays free. It runs after
+     * the transaction that freed the bike commits, in its own transaction. Accepting the offer, declining it and its
+     * 48-hour validity are SCRUM-56.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void offerFreedBike(PlanBikeFreed freed) {
+        Optional<WaitingListRequest> next = waitingList.findNextForUpdate(freed.bikeType().name());
+        if (next.isEmpty()) {
+            return;
+        }
+        if (bikes.holdPlanBike(freed.bikeId()).isEmpty()) {
+            // Taken in the meantime: the request keeps its place for the next freed bike.
+            return;
+        }
+        WaitingListRequest request = next.get();
+        request.offer(freed.bikeId());
+        waitingList.save(request);
+        LOG.info("plan bike {} offered to waiting request {} (tier {})", freed.bikeId(), request.getId(),
+            request.getPriorityTier().rank());
     }
 
     /** The caller's plans, the latest first. */

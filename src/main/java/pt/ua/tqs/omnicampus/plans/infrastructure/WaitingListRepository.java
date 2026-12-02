@@ -3,6 +3,7 @@ package pt.ua.tqs.omnicampus.plans.infrastructure;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -20,13 +21,25 @@ public interface WaitingListRepository extends JpaRepository<WaitingListRequest,
 
     List<WaitingListRequest> findByUserIdOrderByRequestedAtDesc(String userId);
 
+    boolean existsByBikeTypeAndStatus(BikeType bikeType, WaitingStatus status);
+
     /**
-     * How many requests for the same bike type wait ahead of this one: made earlier, or at the same instant with a
-     * smaller id, so that every request has its own place (BR-17).
+     * How many requests for the same bike type wait ahead of this one (BR-17): a lower tier first, then within the
+     * tier those made earlier, or at the same instant with a smaller id, so that every request has its own place. The
+     * length of the plan asked for does not count.
      */
     @Query("select count(w) from WaitingListRequest w where w.bikeType = :bikeType "
         + "and w.status = pt.ua.tqs.omnicampus.plans.domain.WaitingStatus.WAITING "
-        + "and (w.requestedAt < :requestedAt or (w.requestedAt = :requestedAt and w.id < :id))")
-    long countAhead(@Param("bikeType") BikeType bikeType, @Param("requestedAt") Instant requestedAt,
-                    @Param("id") String id);
+        + "and (w.priorityTier < :tier or (w.priorityTier = :tier and (w.requestedAt < :requestedAt "
+        + "or (w.requestedAt = :requestedAt and w.id < :id))))")
+    long countAhead(@Param("bikeType") BikeType bikeType, @Param("tier") int tier,
+                    @Param("requestedAt") Instant requestedAt, @Param("id") String id);
+
+    /**
+     * The first request waiting for this bike type, in the order of {@link #countAhead}, locked until the transaction
+     * ends; a request locked by a concurrent offer is skipped, so two freed bikes never go to the same request.
+     */
+    @Query(value = "SELECT * FROM waiting_list_requests WHERE bike_type = :bikeType AND status = 'WAITING'"
+        + " ORDER BY priority_tier, requested_at, id LIMIT 1 FOR UPDATE SKIP LOCKED", nativeQuery = true)
+    Optional<WaitingListRequest> findNextForUpdate(@Param("bikeType") String bikeType);
 }
