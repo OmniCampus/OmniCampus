@@ -83,6 +83,9 @@ app:
     year-price: ${PLANS_YEAR_PRICE:100.00}
     semester-ends: ${PLANS_SEMESTER_ENDS:2027-02-05,2027-07-31}
     academic-year-ends: ${PLANS_ACADEMIC_YEAR_ENDS:2027-07-31}
+  # Demo accounts of every role (profile "demo", SCRUM-20); none are created without a password.
+  demo:
+    password: ${DEMO_PASSWORD:}
   jwt:
     # Development default only: every deployed environment sets APP_JWT_SECRET (docker-compose.prod.yml requires it).
     secret: ${APP_JWT_SECRET:omnicampus-super-secure-secret-key-that-is-at-least-256-bits-long!}
