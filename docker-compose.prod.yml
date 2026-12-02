@@ -15,7 +15,9 @@ services:
     environment:
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
       APP_JWT_SECRET: ${APP_JWT_SECRET:?set APP_JWT_SECRET}
-      # Representative data: the demo fleet of the simulator (SCRUM-81).
+      # Demo accounts of every role (personas), with this password; required, so the demo can be shown in every role.
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?set DEMO_PASSWORD}
+      # Representative data: the demo fleet of the simulator (SCRUM-81) and the demo accounts.
       SPRING_PROFILES_ACTIVE: demo
     restart: unless-stopped
 
