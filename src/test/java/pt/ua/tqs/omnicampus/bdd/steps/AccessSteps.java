@@ -16,8 +16,9 @@ import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 public class AccessSteps {
 
     private static final String PASSWORD = "securepassword123";
+    /** A real endpoint of each area; the client and admin ones are placeholders until SCRUM-67 and SCRUM-69. */
     private static final Map<String, String> AREA_PATHS = Map.of(
-        "operator", "/api/operator/fleet",
+        "operator", "/api/operator/not-charging-docks",
         "client", "/api/client/overview",
         "admin", "/api/admin/dashboard");
 

@@ -33,10 +33,7 @@ class RoleAccessIT extends AbstractOmniCampusIT {
         "CLIENT_MANAGER, admin, 403",
         "ADMIN, admin, 200",
         "ADMIN, operator, 200",
-        "ADMIN, client, 200",
-        "ADMIN, user, 200",
-        "END_USER, user, 200",
-        "OPERATOR, user, 403"
+        "ADMIN, client, 200"
     })
     void testAccessByRole(Role role, String area, int expectedStatus) throws Exception {
         String token = tokenProvider.generateToken(role.name().toLowerCase() + "@uvs.example", role);
@@ -49,8 +46,8 @@ class RoleAccessIT extends AbstractOmniCampusIT {
     @ParameterizedTest(name = "anonymous {0} -> 401")
     @DisplayName("An anonymous request to a protected endpoint is unauthorized")
     @ValueSource(strings = {
-        "/api/operator/fleet", "/api/client/overview", "/api/admin/dashboard",
-        "/api/user/bookings", "/api/nodes", "/api/reservations"
+        "/api/operator/not-charging-docks", "/api/client/overview", "/api/admin/dashboard",
+        "/api/terminals", "/api/reservations"
     })
     void testAnonymousRequest(String path) throws Exception {
         mvc.perform(get(path))
@@ -60,10 +57,9 @@ class RoleAccessIT extends AbstractOmniCampusIT {
 
     private static String endpointOf(String area) {
         return switch (area) {
-            case "operator" -> "fleet";
+            case "operator" -> "not-charging-docks";
             case "client" -> "overview";
-            case "admin" -> "dashboard";
-            default -> "bookings";
+            default -> "dashboard";
         };
     }
 }

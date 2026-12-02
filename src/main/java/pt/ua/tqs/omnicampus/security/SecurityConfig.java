@@ -56,7 +56,6 @@ public class SecurityConfig {
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 // Public endpoints
                 .requestMatchers("/api/auth/**").permitAll()
-                .requestMatchers("/api/health").permitAll()
                 // The deploy check and the availability probe (SCRUM-20); no other actuator endpoint is exposed
                 .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
@@ -65,8 +64,6 @@ public class SecurityConfig {
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/operator/**").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
                 .requestMatchers("/api/client/**").hasAnyRole("CLIENT_MANAGER", "ADMIN")
-                .requestMatchers("/api/user/**").hasAnyRole("END_USER", "ADMIN")
-                .requestMatchers(HttpMethod.GET, "/api/nodes/**").authenticated()
                 // Everyone reads terminals; only operators and admins write
                 .requestMatchers(HttpMethod.GET, "/api/terminals/**").authenticated()
                 .requestMatchers("/api/terminals/**").hasAnyRole("OPERATOR", "ADMIN")

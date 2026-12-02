@@ -289,7 +289,7 @@ A user story is done when all of the following hold:
 3. **Integration tested.** New persistence, REST endpoints and adapters (MQTT, Stripe) have integration tests (Testcontainers, WireMock), run in CI separately from the unit tests. New endpoints have authorization tests (401, 403 and the allowed roles).
 4. **Quality gate passed.** CI is green: Checkstyle, SpotBugs and the JaCoCo floor pass, and the SonarQube Cloud gate on new code passes (coverage, no new bugs or vulnerabilities, security hotspots reviewed).
 5. **Reviewed.** The pull request was approved by another member, and the decisions on the AI review findings are recorded in it.
-6. **Documented.** API changes are visible in the OpenAPI description (Swagger UI); the reports are updated if the change affects requirements, architecture or practices.
+6. **Documented.** API changes are visible in the OpenAPI description (Swagger UI): each controller has a `@Tag` described in `OpenApiConfig` and each endpoint an `@Operation` summary, which `OpenApiDocsIT` checks for every `/api` endpoint. The reports are updated if the change affects requirements, architecture or practices.
 7. **Traced.** The tests are linked to the story in Xray, and the story's Jira key appears in the branch, the commits and the pull request.
 8. **Delivered and accepted.** The change is merged to `main`, deployed, and accepted by the Product Owner.
 

@@ -58,7 +58,7 @@ class RealServerIT {
     @Test
     @DisplayName("END_USER on the operator area gets 403")
     void forbiddenOverRealHttp() throws Exception {
-        HttpResponse<String> response = send("GET", "/api/operator/fleet", Role.END_USER, null);
+        HttpResponse<String> response = send("GET", "/api/operator/not-charging-docks", Role.END_USER, null);
 
         assertThat(response.statusCode()).isEqualTo(403);
         assertProblem(response, 403);
@@ -67,7 +67,7 @@ class RealServerIT {
     @Test
     @DisplayName("Anonymous on a protected endpoint gets 401")
     void unauthorizedOverRealHttp() throws Exception {
-        HttpResponse<String> response = send("GET", "/api/operator/fleet", null, null);
+        HttpResponse<String> response = send("GET", "/api/operator/not-charging-docks", null, null);
 
         assertThat(response.statusCode()).isEqualTo(401);
         assertProblem(response, 401);

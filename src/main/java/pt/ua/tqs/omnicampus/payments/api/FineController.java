@@ -7,8 +7,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import pt.ua.tqs.omnicampus.config.OpenApiConfig;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
 
+@Tag(name = OpenApiConfig.FINES)
 @RestController
 @RequestMapping("/api/fines")
 public class FineController {
@@ -21,6 +25,7 @@ public class FineController {
 
     /** The caller's own fines (BR-02); paying and contesting them come with SCRUM-61 and SCRUM-63. */
     @GetMapping
+    @Operation(summary = "List the caller's fines")
     public List<FineResponse> listOwn(Authentication authentication) {
         return fines.listOwn(authentication.getName());
     }
