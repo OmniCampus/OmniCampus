@@ -56,6 +56,8 @@ public class SecurityConfig {
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 // Public endpoints
                 .requestMatchers("/api/auth/**").permitAll()
+                // The deploy check and the availability probe (SCRUM-20); no other actuator endpoint is exposed
+                .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
                 .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/login", "/register", "/home/*").permitAll()
                 // Role-based access control per area
