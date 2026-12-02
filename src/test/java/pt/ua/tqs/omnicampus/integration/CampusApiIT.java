@@ -31,22 +31,6 @@ class CampusApiIT extends AbstractOmniCampusIT {
     private final ObjectMapper mapper = new ObjectMapper();
 
     @Test
-    @DisplayName("GET /api/health is publicly accessible without token")
-    void testHealthEndpoint() throws Exception {
-        mvc.perform(get("/api/health"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("UP"))
-            .andExpect(jsonPath("$.message").value("OmniCampus API is operational"));
-    }
-
-    @Test
-    @DisplayName("GET /api/nodes requires authentication (401 when unauthenticated)")
-    void testNodesEndpointRequiresAuth() throws Exception {
-        mvc.perform(get("/api/nodes"))
-            .andExpect(status().isUnauthorized());
-    }
-
-    @Test
     @DisplayName("User registration and login flow generates valid JWT token")
     void testRegisterAndLoginFlow() throws Exception {
         String email = "new.user." + UUID.randomUUID() + "@uvs.example";
@@ -93,46 +77,50 @@ class CampusApiIT extends AbstractOmniCampusIT {
                 .content(mapper.writeValueAsString(new LoginRequest("nonexistent@ua.pt", "password"))))
             .andExpect(status().isUnauthorized());
 
-        // Access authenticated nodes endpoint with bearer token
-        mvc.perform(get("/api/nodes")
+        // Access an authenticated endpoint with the bearer token
+        mvc.perform(get("/api/terminals")
                 .header("Authorization", "Bearer " + token))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[0].id").value("node-core-1"));
+            .andExpect(jsonPath("$").isArray());
 
         // Access with malformed / non-bearer authorization header
-        mvc.perform(get("/api/nodes")
+        mvc.perform(get("/api/terminals")
                 .header("Authorization", "Basic 123456"))
             .andExpect(status().isUnauthorized());
     }
 
     @Test
-    @DisplayName("RBAC: End user cannot access operator endpoint, but operator can")
+    @DisplayName("The skeleton's placeholder endpoints are gone (SCRUM-21)")
+    void testPlaceholdersRemoved() throws Exception {
+        String adminToken = jwtTokenProvider.generateToken("admin@ua.pt", Role.ADMIN);
+        for (String path : new String[] {"/api/health", "/api/nodes", "/api/operator/fleet", "/api/user/bookings"}) {
+            mvc.perform(get(path).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
+    @DisplayName("RBAC: End user cannot access operator endpoint, but operator and admin can")
     void testRbacEnforcement() throws Exception {
         String userToken = jwtTokenProvider.generateToken("student@ua.pt", Role.END_USER);
         String operatorToken = jwtTokenProvider.generateToken("ops@ua.pt", Role.OPERATOR);
         String adminToken = jwtTokenProvider.generateToken("admin@ua.pt", Role.ADMIN);
 
         // User tries operator endpoint -> 403 Forbidden
-        mvc.perform(get("/api/operator/fleet")
+        mvc.perform(get("/api/operator/not-charging-docks")
                 .header("Authorization", "Bearer " + userToken))
             .andExpect(status().isForbidden());
 
         // Operator accesses operator endpoint -> 200 OK
-        mvc.perform(get("/api/operator/fleet")
+        mvc.perform(get("/api/operator/not-charging-docks")
                 .header("Authorization", "Bearer " + operatorToken))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.scope").value("OPERATOR_OR_TECHNICIAN"));
+            .andExpect(jsonPath("$").isArray());
 
         // Admin accesses admin endpoint -> 200 OK
         mvc.perform(get("/api/admin/dashboard")
                 .header("Authorization", "Bearer " + adminToken))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.scope").value("ADMIN_ONLY"));
-
-        // User accesses user bookings -> 200 OK
-        mvc.perform(get("/api/user/bookings")
-                .header("Authorization", "Bearer " + userToken))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.scope").value("USER"));
     }
 }
