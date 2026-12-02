@@ -18,8 +18,8 @@ interface Terminal {
 }
 
 const CAMPUS: L.LatLngTuple = [40.6303, -8.6575]
-/** The fleet moves slowly; refreshing every 30 seconds is enough to follow it. */
-const POLL_MS = 30_000
+/** The fleet moves slowly, and 20 seconds leaves room for the request inside the 30-second criterion (US-02). */
+const POLL_MS = 20_000
 
 function stateText(terminal: Terminal): string {
   switch (terminal.availability) {
