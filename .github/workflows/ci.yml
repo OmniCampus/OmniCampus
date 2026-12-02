@@ -336,8 +336,6 @@ jobs:
               '{client_id:$id,client_secret:$secret}')" \
             https://xray.cloud.getxray.app/api/v2/authenticate | jq -r .)
           echo "## Test issues created in ${project}" >> "$GITHUB_STEP_SUMMARY"
-          # TEMP: which site does this key belong to?
-          python3 -c 'import base64,json,sys; s=sys.argv[1].split(".")[1]; print("token tenant:", json.loads(base64.urlsafe_b64decode(s+"="*(-len(s)%4)))["tenant"])' "${token}"
           find src/test/resources -name '*.feature' -print0 | while IFS= read -r -d '' feature; do
             echo "importing ${feature}"
             response=$(curl -sfS --fail-with-body -H "Authorization: Bearer ${token}" -F "file=@${feature}" \
