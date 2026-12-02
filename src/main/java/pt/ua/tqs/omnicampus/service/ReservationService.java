@@ -72,7 +72,8 @@ public class ReservationService {
         AppUser user = userRepository.findByEmailForUpdate(email)
             .orElseThrow(() -> new ResourceNotFoundException("user not found"));
         Instant now = clock.instant();
-        ReservationPeriod period = ReservationPeriod.of(request.start(), request.end(), now, rules.maxDuration());
+        ReservationPeriod period = ReservationPeriod.of(request.start(), request.end(), now, rules.maxDuration(),
+            rules.maxLeadTime());
         if (hasActiveReservationOrRide(user.getId())) {
             throw new BusinessRuleViolationException(ACTIVE_RESERVATION);
         }
