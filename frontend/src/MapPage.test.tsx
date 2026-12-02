@@ -96,7 +96,7 @@ describe('MapPage', () => {
     expect(screen.getAllByRole('button', { name: /bikes available/ })).toHaveLength(TERMINALS.length)
   })
 
-  it('fetches the terminals on mount and again 30 seconds later', async () => {
+  it('fetches the terminals on mount and again 20 seconds later', async () => {
     vi.useFakeTimers()
     mocks.api.mockResolvedValue(TERMINALS)
 
@@ -106,7 +106,7 @@ describe('MapPage', () => {
     expect(mocks.api).toHaveBeenCalledWith('/api/terminals')
 
     await act(async () => {
-      vi.advanceTimersByTime(30_000)
+      vi.advanceTimersByTime(20_000)
     })
     expect(mocks.api).toHaveBeenCalledTimes(2)
   })
