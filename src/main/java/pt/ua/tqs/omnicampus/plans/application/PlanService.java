@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.PlanBikeFreed;
 import pt.ua.tqs.omnicampus.dto.BikeResponse;
@@ -86,14 +87,19 @@ public class PlanService {
         // Checked before a bike is held: a date outside the calendar is refused for everyone.
         rules.calendar().endOf(request.planType(), today);
         // While anyone waits for the type, a free plan bike is theirs first: the newcomer joins the list (BR-17).
-        Optional<BikeResponse> bike = waitingList.existsByBikeTypeAndStatus(request.bikeType(), WaitingStatus.WAITING)
-            ? Optional.empty()
-            : bikes.holdFreePlanBike(request.bikeType());
+        boolean othersWait = waitingList.existsByBikeTypeAndStatus(request.bikeType(), WaitingStatus.WAITING);
+        Optional<BikeResponse> bike = othersWait ? Optional.empty() : bikes.holdFreePlanBike(request.bikeType());
         if (bike.isEmpty()) {
             WaitingListRequest waiting = waitingList.save(WaitingListRequest.join(UUID.randomUUID().toString(), userId,
                 request.planType(), request.bikeType(), claims.tierOf(userId), now));
-            LOG.info("no free {} plan bike: user {} joins the waiting list", request.bikeType(), userId);
-            return SubscriptionResponse.waiting(WaitingRequestResponse.of(waiting, positionOf(waiting)));
+            waitingList.flush();
+            LOG.info("no free {} plan bike for user {}: joins the waiting list", request.bikeType(), userId);
+            if (othersWait) {
+                // A free plan bike whose offer was lost goes to the head of the list now, not when the next one is freed.
+                offerFreePlanBikes(request.bikeType());
+            }
+            Long position = waiting.getStatus() == WaitingStatus.WAITING ? positionOf(waiting) : null;
+            return SubscriptionResponse.waiting(WaitingRequestResponse.of(waiting, position));
         }
         RentalPlan plan = planRepository.save(RentalPlan.subscribe(UUID.randomUUID().toString(), userId,
             bike.get().id(), request.planType(), today, rules.calendar(), rules.priceOf(request.planType()), now));
@@ -125,27 +131,40 @@ public class PlanService {
     }
 
     /**
-     * Offers a plan bike that became free to the first request waiting for its type, in the order of tier, then time
-     * (BR-17), and holds the bike for that applicant (SCRUM-55); with nobody waiting, the bike stays free. It runs after
-     * the transaction that freed the bike commits, in its own transaction. Accepting the offer, declining it and its
-     * 48-hour validity are SCRUM-56.
+     * Offers a plan bike that became free to the waiting list (SCRUM-55). It runs after the transaction that freed the
+     * bike commits, in its own transaction; if it fails, the periodic sweep or the next request offers the bike.
      */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void offerFreedBike(PlanBikeFreed freed) {
-        Optional<WaitingListRequest> next = waitingList.findNextForUpdate(freed.bikeType().name());
-        if (next.isEmpty()) {
-            return;
+        offerFreePlanBikes(freed.bikeType());
+    }
+
+    /**
+     * Offers every free plan bike of this type to the requests waiting for it, in the order of tier, then time
+     * (BR-17), holding each bike for its applicant, until the bikes or the requests run out; returns how many offers
+     * were made. Requests and bikes are locked and skipped when locked, so concurrent runs never offer one bike twice
+     * or give one request two bikes. Accepting the offer, declining it and its 48-hour validity are SCRUM-56.
+     */
+    @Transactional
+    public int offerFreePlanBikes(BikeType type) {
+        int offers = 0;
+        Optional<WaitingListRequest> next = waitingList.findNextForUpdate(type.name());
+        while (next.isPresent()) {
+            Optional<BikeResponse> bike = bikes.holdFreePlanBike(type);
+            if (bike.isEmpty()) {
+                break;
+            }
+            WaitingListRequest request = next.get();
+            request.offer(bike.get().id());
+            waitingList.save(request);
+            waitingList.flush();
+            offers++;
+            LOG.info("plan bike {} offered to waiting request {} (tier {})", bike.get().id(), request.getId(),
+                request.getPriorityTier().rank());
+            next = waitingList.findNextForUpdate(type.name());
         }
-        if (bikes.holdPlanBike(freed.bikeId()).isEmpty()) {
-            // Taken in the meantime: the request keeps its place for the next freed bike.
-            return;
-        }
-        WaitingListRequest request = next.get();
-        request.offer(freed.bikeId());
-        waitingList.save(request);
-        LOG.info("plan bike {} offered to waiting request {} (tier {})", freed.bikeId(), request.getId(),
-            request.getPriorityTier().rank());
+        return offers;
     }
 
     /** The caller's plans, the latest first. */

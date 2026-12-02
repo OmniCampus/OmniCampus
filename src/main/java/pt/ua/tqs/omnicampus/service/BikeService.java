@@ -121,25 +121,6 @@ public class BikeService {
         return bike;
     }
 
-    /**
-     * Holds this plan bike for the applicant it is offered to (SCRUM-55), if it is still a free plan bike; a bike taken
-     * in the meantime, or changed concurrently, is not held.
-     */
-    @Transactional
-    public Optional<BikeResponse> holdPlanBike(String id) {
-        Optional<Bike> found = bikeRepository.findById(id);
-        if (found.isEmpty() || found.get().getUsage() != BikeUsage.PLAN || found.get().getState() != BikeState.AVAILABLE) {
-            return Optional.empty();
-        }
-        Bike bike = found.get();
-        bike.holdForPlan();
-        try {
-            return Optional.of(BikeResponse.of(bikeRepository.saveAndFlush(bike)));
-        } catch (OptimisticLockingFailureException e) {
-            return Optional.empty();
-        }
-    }
-
     /** Takes an AVAILABLE bike out of service (SCRUM-72). */
     @Transactional
     public BikeResponse deactivate(String id) {

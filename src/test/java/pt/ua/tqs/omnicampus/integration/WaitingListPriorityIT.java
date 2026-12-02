@@ -163,13 +163,14 @@ class WaitingListPriorityIT extends AbstractOmniCampusIT {
     }
 
     @Test
-    @DisplayName("A newcomer who finds others waiting joins the list, and a free plan bike goes to the head (BR-17)")
+    @DisplayName("A newcomer of the same tier joins the list behind those waiting, and a free plan bike goes to the head")
     void testNewcomerDoesNotJumpTheQueue() throws Exception {
         AppUser waiting = applicant(UserGroup.STUDENT, null);
         request(waiting, "MONTH", TYPE);
         String bike = forgottenFreePlanBike();
 
-        String newcomer = request(applicant(UserGroup.STUDENT, "REDUCED_MOBILITY"), "YEAR", TYPE);
+        // Same tier: the earlier request is the head (BR-17); a higher tier would legitimately come first.
+        String newcomer = request(applicant(UserGroup.STUDENT, null), "YEAR", TYPE);
 
         assertThat(intAt(newcomer, "$.waitingRequest.position")).isEqualTo(1);
         String head = myRequest(waiting);
