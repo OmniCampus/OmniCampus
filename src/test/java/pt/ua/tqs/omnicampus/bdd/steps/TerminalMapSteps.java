@@ -58,14 +58,6 @@ public class TerminalMapSteps {
         counts.put(name, new Counts(0, DOCKS - 1, "EMPTY"));
     }
 
-    @Given("the terminal {string} is full")
-    public void theTerminalIsFull(String name) {
-        // One dock and a bike on offer in it: nobody can return a bike, and the terminal is not empty either.
-        terminalIds.put(name, fleet.terminal(name, 1));
-        fleet.availableBike(name);
-        counts.put(name, new Counts(1, 0, "FULL"));
-    }
-
     @Given("I have the map open")
     public void iHaveTheMapOpen() {
         openTheMap();
@@ -149,9 +141,9 @@ public class TerminalMapSteps {
     }
 
     /**
-     * The API reflects a returned bike at once, which is what this step checks. The 30 seconds of the feature file
-     * are the refresh interval of the page, a property of the map page and not of the backend; the frontend test
-     * covers that interval.
+     * The API reflects a returned bike at once, which is what this step checks. The 30 seconds of the criterion are the
+     * refresh interval of the page plus the request, a property of the map page and not of the backend; the frontend
+     * test covers that interval.
      */
     @Then("the counts of {string} are updated within {int} seconds")
     public void theCountsAreUpdatedWithin(String name, int seconds) {
@@ -189,11 +181,11 @@ public class TerminalMapSteps {
     /** The marker of this scenario's terminal, or null when the map does not show it; never registers anything. */
     private JsonNode marker(String name) {
         String id = terminalIds.get(name);
-        if (id == null) {
-            return null;
-        }
+        // "the terminal ... has no free dock" belongs to the steps of SCRUM-41 and SCRUM-47, so the map learns that
+        // terminal's id from the API instead of registering it again; the fixture suffixes the name of the run.
+        String registered = id == null ? name + " " + fleet.suffix() : null;
         for (JsonNode t : map) {
-            if (t.get("id").asString().equals(id)) {
+            if (id != null ? t.get("id").asString().equals(id) : t.get("name").asString().equals(registered)) {
                 return t;
             }
         }
