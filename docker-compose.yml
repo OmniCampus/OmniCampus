@@ -31,6 +31,8 @@ services:
       # Telemetry from the simulator (SCRUM-81) and its demo fleet; the app starts without the broker.
       MQTT_URL: tcp://mqtt:1883
       SPRING_PROFILES_ACTIVE: demo
+      # Demo accounts of every role are created only when DEMO_PASSWORD is set (for example in a local .env file).
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
     ports:
       - "8080:8080"
 

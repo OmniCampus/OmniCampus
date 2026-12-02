@@ -46,6 +46,37 @@ jobs:
       - name: Fleet simulator (tests + Checkstyle, SpotBugs, JaCoCo)
         run: mvn -B -f simulator/pom.xml verify -Pquality
 
+      # Q3: scan the dependencies of the platform, the simulator and the SPA on every build (QA Manual 3.4). It fails
+      # on a HIGH or CRITICAL vulnerability that has a fixed version; accepted risks go in .trivyignore with a reason.
+      # It runs after the Maven builds and with --offline-scan, so the POMs are resolved from the local Maven cache:
+      # Maven Central rate-limits Trivy's own requests. Trivy is installed from its release, with a pinned version and
+      # a verified checksum, rather than through a third-party action.
+      - name: Dependency vulnerability scan (Trivy)
+        if: success() || failure()
+        env:
+          TRIVY_VERSION: 0.76.2
+        run: |
+          set -euo pipefail
+          archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          base="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
+          curl --proto '=https' --tlsv1.2 -sSfL -o "${RUNNER_TEMP}/${archive}" "${base}/${archive}"
+          curl --proto '=https' --tlsv1.2 -sSfL -o "${RUNNER_TEMP}/checksums.txt" "${base}/trivy_${TRIVY_VERSION}_checksums.txt"
+          (cd "${RUNNER_TEMP}" && grep " ${archive}\$" checksums.txt | sha256sum -c -)
+          tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}" trivy
+
+          status=0
+          "${RUNNER_TEMP}/trivy" fs --offline-scan --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+            --skip-dirs target --skip-dirs simulator/target --skip-dirs frontend/node_modules \
+            --exit-code 1 --format table --output trivy-report.txt . || status=$?
+          cat trivy-report.txt
+          {
+            echo "## Dependency scan (Trivy ${TRIVY_VERSION}): HIGH and CRITICAL with a fix"
+            echo '```'
+            cat trivy-report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "${status}"
+
       - name: SonarCloud analysis and blocking quality gate
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -104,3 +135,88 @@ jobs:
               if (m+c>0) printf "### Line coverage: %.1f%%\n", 100*c/(m+c)
             }' target/site/jacoco/jacoco.csv >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  # Continuous delivery (SCRUM-20, QA Manual 4.2, practice D4). The images are built on every pull request, so a broken
+  # Dockerfile is caught before the merge, and published only on a push to main, after the build job passed. Pushes to
+  # main never come from forks, so no untrusted code runs with write access (SonarCloud githubactions:S7631).
+  images:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    env:
+      APP_IMAGE: ghcr.io/omnicampus/omnicampus-app
+      SIMULATOR_IMAGE: ghcr.io/omnicampus/omnicampus-simulator
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image tag (the commit)
+        id: tag
+        run: echo "tag=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Build the platform and simulator images
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          docker build --pull -t "${APP_IMAGE}:${TAG}" .
+          docker build --pull -t "${SIMULATOR_IMAGE}:${TAG}" simulator
+
+      - name: Publish the images
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "${REGISTRY_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          for image in "${APP_IMAGE}" "${SIMULATOR_IMAGE}"; do
+            docker tag "${image}:${TAG}" "${image}:main"
+            docker push "${image}:${TAG}"
+            docker push "${image}:main"
+          done
+          echo "### Published images: \`${TAG}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  # Runs the published images on the course VM through a self-hosted runner (labels: self-hosted, omnicampus-vm), as the
+  # VM is reachable only from the university network. Off until the repository variable DEPLOY_ENABLED is "true", so no
+  # run waits for a runner that does not exist yet.
+  deploy:
+    needs: images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: [self-hosted, omnicampus-vm]
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy and wait for the platform to be healthy
+        env:
+          IMAGE_TAG: ${{ needs.images.outputs.tag }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          APP_JWT_SECRET: ${{ secrets.APP_JWT_SECRET }}
+          DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "${REGISTRY_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          compose="docker compose -p omnicampus -f docker-compose.yml -f docker-compose.prod.yml"
+          ${compose} pull app simulator
+          # Flyway migrates the schema when the platform starts.
+          ${compose} up -d --no-build --remove-orphans
+
+          for attempt in $(seq 1 36); do
+            if curl -fsS http://localhost:8080/actuator/health | grep -q '"status":"UP"'; then
+              echo "### Deployed \`${IMAGE_TAG}\`: health UP after ${attempt} checks" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::the platform did not report UP within 3 minutes"
+          ${compose} ps
+          ${compose} logs --tail 200 app
+          exit 1

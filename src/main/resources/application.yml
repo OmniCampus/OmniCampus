@@ -23,6 +23,17 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
 
+# Only the health endpoint is exposed, without details: the deploy job waits for UP and the availability probe of
+# SLO7 calls it (SCRUM-20). Metrics for observability (D6) are added with their own story.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
@@ -72,7 +83,11 @@ app:
     year-price: ${PLANS_YEAR_PRICE:100.00}
     semester-ends: ${PLANS_SEMESTER_ENDS:2027-02-05,2027-07-31}
     academic-year-ends: ${PLANS_ACADEMIC_YEAR_ENDS:2027-07-31}
+  # Demo accounts of every role (profile "demo", SCRUM-20); none are created without a password.
+  demo:
+    password: ${DEMO_PASSWORD:}
   jwt:
-    secret: "omnicampus-super-secure-secret-key-that-is-at-least-256-bits-long!"
+    # Development default only: every deployed environment sets APP_JWT_SECRET (docker-compose.prod.yml requires it).
+    secret: ${APP_JWT_SECRET:omnicampus-super-secure-secret-key-that-is-at-least-256-bits-long!}
     expiration-ms: 86400000 # 24 hours
 

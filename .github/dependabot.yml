@@ -1,0 +1,65 @@
+# Dependency updates (QA Manual 3.4, practice Q3). Security updates come from Dependabot alerts at any time;
+# these are the weekly version updates. Minor and patch updates are grouped per ecosystem, so each week brings at
+# most one pull request per ecosystem plus one per major update. Every update still goes through CI, the Trivy scan
+# and a human review; Dependabot pull requests are not AI-generated, hence `ai:none`.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencies, ai:none]
+    commit-message:
+      prefix: deps
+    groups:
+      platform-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: maven
+    directory: /simulator
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencies, ai:none]
+    commit-message:
+      prefix: deps
+    groups:
+      simulator-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencies, ai:none]
+    commit-message:
+      prefix: deps
+    groups:
+      frontend-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directories: [/, /simulator]
+    schedule:
+      interval: weekly
+      day: monday
+    labels: [dependencies, ai:none]
+    commit-message:
+      prefix: deps
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    labels: [dependencies, ai:none]
+    commit-message:
+      prefix: deps
+    groups:
+      actions:
+        patterns: ["*"]
