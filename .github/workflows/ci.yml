@@ -46,6 +46,37 @@ jobs:
       - name: Fleet simulator (tests + Checkstyle, SpotBugs, JaCoCo)
         run: mvn -B -f simulator/pom.xml verify -Pquality
 
+      # Q3: scan the dependencies of the platform, the simulator and the SPA on every build (QA Manual 3.4). It fails
+      # on a HIGH or CRITICAL vulnerability that has a fixed version; accepted risks go in .trivyignore with a reason.
+      # It runs after the Maven builds and with --offline-scan, so the POMs are resolved from the local Maven cache:
+      # Maven Central rate-limits Trivy's own requests. Trivy is installed from its release, with a pinned version and
+      # a verified checksum, rather than through a third-party action.
+      - name: Dependency vulnerability scan (Trivy)
+        if: success() || failure()
+        env:
+          TRIVY_VERSION: 0.76.2
+        run: |
+          set -euo pipefail
+          archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          base="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
+          curl --proto '=https' --tlsv1.2 -sSfL -o "${RUNNER_TEMP}/${archive}" "${base}/${archive}"
+          curl --proto '=https' --tlsv1.2 -sSfL -o "${RUNNER_TEMP}/checksums.txt" "${base}/trivy_${TRIVY_VERSION}_checksums.txt"
+          (cd "${RUNNER_TEMP}" && grep " ${archive}\$" checksums.txt | sha256sum -c -)
+          tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}" trivy
+
+          status=0
+          "${RUNNER_TEMP}/trivy" fs --offline-scan --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+            --skip-dirs target --skip-dirs simulator/target --skip-dirs frontend/node_modules \
+            --exit-code 1 --format table --output trivy-report.txt . || status=$?
+          cat trivy-report.txt
+          {
+            echo "## Dependency scan (Trivy ${TRIVY_VERSION}): HIGH and CRITICAL with a fix"
+            echo '```'
+            cat trivy-report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "${status}"
+
       - name: SonarCloud analysis and blocking quality gate
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

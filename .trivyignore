@@ -1,0 +1,6 @@
+# Vulnerabilities accepted as a risk (QA Manual 3.4). The CI dependency scan (Trivy) ignores the ids listed here.
+# Each entry needs, on the line above it: why it does not affect OmniCampus, who accepted it, and when to review it.
+# Entries are added and removed only through a reviewed pull request. Example:
+#
+#   # jackson-core regex backtracking: input never reaches the affected parser; accepted by <name>, review 2027-01-15
+#   CVE-0000-00000
