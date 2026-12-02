@@ -70,14 +70,30 @@ public class FleetFixture {
 
     /** Registers the terminal with this Gherkin name and number of docks. */
     public String terminal(String name, int docks) {
+        return terminal(name, docks, 40.6310, -8.6592);
+    }
+
+    /** Registers the terminal with this Gherkin name at a given location. */
+    public String terminal(String name, int docks, double latitude, double longitude) {
         String id = asOperator(() -> {
             api.send("POST", "/api/terminals", Map.of("name", name + " " + suffix, "docks", docks,
-                "latitude", 40.6310, "longitude", -8.6592));
+                "latitude", latitude, "longitude", longitude));
             assertThat(api.status()).as("terminal registered").isEqualTo(201);
             return api.json().get("id").asString();
         });
         terminalIds.put(name, id);
         return id;
+    }
+
+    /**
+     * Deactivates the terminal as the operator (SCRUM-70) and returns the response status. The only place that sends
+     * the deactivation request, so both the terminal and the map scenarios go through it.
+     */
+    public int deactivateTerminal(String terminalId) {
+        return asOperator(() -> {
+            api.send("PATCH", "/api/terminals/" + terminalId + "/deactivate", null);
+            return api.status();
+        });
     }
 
     /** The terminal as an end user sees it in the list, or null if it is not listed. */
