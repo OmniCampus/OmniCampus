@@ -300,9 +300,9 @@ class PriorityProfileIT extends AbstractOmniCampusIT {
     }
 
     @ParameterizedTest(name = "{0} reading the pending claims -> {1}")
-    @DisplayName("Only the client manager and the admin read the claims; an operator is refused")
+    @DisplayName("Only the client manager reads the claims; every other role is refused, the admin included (BR-03)")
     @CsvSource({"END_USER, 403, 403", "OPERATOR, 403, 403", "TECHNICIAN, 403, 403",
-        "CLIENT_MANAGER, 200, 404", "ADMIN, 200, 404"})
+        "CLIENT_MANAGER, 200, 404", "ADMIN, 403, 403"})
     void testClaimsVisibility(Role role, int listStatus, int decisionStatus) throws Exception {
         AppUser user = api.user(role);
         mvc.perform(get("/api/client/priority-claims").header("Authorization", api.bearer(user)))
@@ -312,6 +312,23 @@ class PriorityProfileIT extends AbstractOmniCampusIT {
                 .header("Authorization", api.bearer(user)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"decision\":\"VERIFIED\"}"))
             .andExpect(status().is(decisionStatus));
+    }
+
+    @Test
+    @DisplayName("An admin cannot read or decide a real claim: the criterion is health data (BR-03)")
+    void testAdminCannotSeeTheClaims() throws Exception {
+        String owner = register(UserGroup.STUDENT);
+        String claim = JsonPath.read(declare(owner, "REDUCED_MOBILITY").andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        String admin = api.bearer(api.user(Role.ADMIN));
+
+        mvc.perform(get("/api/client/priority-claims").header("Authorization", admin))
+            .andExpect(status().isForbidden());
+        decide(admin, claim, "VERIFIED", null).andExpect(status().isForbidden());
+
+        // The claim is untouched, so the client manager still decides it.
+        String manager = api.bearer(api.user(Role.CLIENT_MANAGER));
+        decide(manager, claim, "VERIFIED", null).andExpect(status().isOk());
     }
 
     @Test
