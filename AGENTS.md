@@ -43,6 +43,7 @@ OmniCampus is a campus e-bike service: an operator runs a fleet of e-bikes for a
 - Roles (`domain/Role`): `END_USER, OPERATOR, TECHNICIAN, CLIENT_MANAGER, ADMIN`. The JWT carries the bare name and authorities are `ROLE_<name>`, so use `hasRole("OPERATOR")`, never `hasRole("ROLE_OPERATOR")`.
 - Areas by URL prefix: `/api/operator/**` OPERATOR, TECHNICIAN, ADMIN; `/api/client/**` CLIENT_MANAGER, ADMIN; `/api/admin/**` ADMIN; `/api/user/**` END_USER, ADMIN. Resource paths from the spec table (for example `/api/terminals`) get method-specific matchers in `SecurityConfig`.
 - Anonymous → **401**, wrong role → **403**, another user's data → **403** (ADMIN excepted). Every new endpoint gets tests for all three plus the allowed roles.
+- A specific business rule beats the role set of its area: priority claims (`/api/client/priority-claims/**`) are visible only to the user and the client manager (BR-03), so their matcher allows `CLIENT_MANAGER` alone and sits **before** `/api/client/**`; an admin gets **403** there. Do the same for any rule that narrows an area.
 
 ## Tests (QA Manual 5.2, 5.3)
 
