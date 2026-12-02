@@ -16,5 +16,6 @@ public interface PriorityClaimRepository extends JpaRepository<PriorityClaim, St
 
     List<PriorityClaim> findByStatusOrderByDeclaredAt(PriorityClaimStatus status);
 
-    Optional<PriorityClaim> findByUserIdAndCriterion(String userId, PriorityCriterion criterion);
+    Optional<PriorityClaim> findByUserIdAndCriterionAndStatusNot(String userId, PriorityCriterion criterion,
+        PriorityClaimStatus status);
 }

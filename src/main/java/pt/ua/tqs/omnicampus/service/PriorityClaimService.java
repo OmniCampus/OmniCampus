@@ -65,14 +65,15 @@ public class PriorityClaimService {
             own.stream().map(PriorityClaimResponse::of).toList());
     }
 
-    /** Declares one criterion for the caller; a rejected one may be declared again, the others only once. */
+    /** Declares one criterion for the caller; a rejected claim stays on record, so the caller gets a new one. */
     @Transactional
     public PriorityClaimResponse declare(String email, PriorityClaimRequest request) {
         AppUser user = require(email);
-        Optional<PriorityClaim> existing =
-            claimRepository.findByUserIdAndCriterion(user.getId(), request.criterion());
-        if (existing.isPresent()) {
-            return declareAgain(existing.get(), user);
+        // Only a pending or verified claim of the same criterion is a duplicate (BR-03).
+        Optional<PriorityClaim> live = claimRepository.findByUserIdAndCriterionAndStatusNot(user.getId(),
+            request.criterion(), PriorityClaimStatus.REJECTED);
+        if (live.isPresent()) {
+            throw new BusinessRuleViolationException(DUPLICATE_CLAIM);
         }
         try {
             PriorityClaim claim = claimRepository.saveAndFlush(PriorityClaim.declare(UUID.randomUUID().toString(),
@@ -80,19 +81,9 @@ public class PriorityClaimService {
             LOG.info("claim {} declared by user {}", claim.getId(), user.getId());
             return PriorityClaimResponse.of(claim);
         } catch (DataIntegrityViolationException e) {
-            // Lost a race against a concurrent declaration of the same criterion.
+            // Lost a race against a concurrent declaration of the same criterion (uq_priority_claims_live).
             throw new BusinessRuleViolationException(DUPLICATE_CLAIM);
         }
-    }
-
-    /** AC 1: a rejection is terminal, so the user can tell the client manager again; a pending or verified one cannot. */
-    private PriorityClaimResponse declareAgain(PriorityClaim claim, AppUser user) {
-        if (claim.getStatus() != PriorityClaimStatus.REJECTED) {
-            throw new BusinessRuleViolationException(DUPLICATE_CLAIM);
-        }
-        claim.redeclare(clock.instant());
-        LOG.info("rejected claim {} declared again by user {}", claim.getId(), user.getId());
-        return PriorityClaimResponse.of(claim);
     }
 
     /** The claims in one state, pending by default: what the client manager has to review, with its claimant. */

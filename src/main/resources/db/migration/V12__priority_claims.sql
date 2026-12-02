@@ -13,9 +13,11 @@ CREATE TABLE priority_claims (
     declared_at TIMESTAMP WITH TIME ZONE NOT NULL,
     decided_at TIMESTAMP WITH TIME ZONE,
     decision_reason VARCHAR(255),
-    decided_by VARCHAR(64) REFERENCES app_users (id),
-    -- Each criterion is declared once per user; the service maps the violation to a 409.
-    CONSTRAINT uq_priority_claims_user_criterion UNIQUE (user_id, criterion)
+    decided_by VARCHAR(64) REFERENCES app_users (id)
 );
+
+-- One live claim per user and criterion; a rejection stays on record, so declaring the criterion again
+-- inserts a new row and the history is kept. The service maps the violation to a 409.
+CREATE UNIQUE INDEX uq_priority_claims_live ON priority_claims (user_id, criterion) WHERE status <> 'REJECTED';
 
 CREATE INDEX idx_claims_status ON priority_claims (status, declared_at);
