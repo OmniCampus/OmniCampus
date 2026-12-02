@@ -4,6 +4,14 @@ on:
   push:
     branches: [ master, main ]
   pull_request:
+  # PM5: the one-off import of the .feature files into Xray, which creates the Test issues. After it, each scenario
+  # gets its Test key as a tag (see QA Manual 2.3); a second run would duplicate the Tests, so it is manual only.
+  workflow_dispatch:
+    inputs:
+      import_features:
+        description: "Import the .feature files into Xray and create the Test issues"
+        type: boolean
+        default: false
  
 jobs:
   build:
@@ -136,6 +144,79 @@ jobs:
               if (m+c>0) printf "### Line coverage: %.1f%%\n", 100*c/(m+c)
             }' target/site/jacoco/jacoco.csv >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      # PM5: the acceptance and integration results of main reach Xray (QA Manual 2.3). The Cucumber JSON keeps the
+      # step-level detail; the Failsafe XML adds the integration tests as Generic tests. The API key pair comes from
+      # the repository secrets (Xray > Apps > Manage your apps > Api Keys) and the Test Plan of the iteration from
+      # the repository variable XRAY_TEST_PLAN_KEY (project in XRAY_PROJECT, default SCRUM). Without them the import
+      # is skipped with a notice, so this lands before the credentials exist and pull requests are unaffected.
+      # continue-on-error: an Xray outage must not block a green commit; the next run of main retries the import.
+      - name: Check for Xray credentials
+        id: xray
+        env:
+          XRAY_CLIENT_ID: ${{ secrets.XRAY_CLIENT_ID }}
+          XRAY_CLIENT_SECRET: ${{ secrets.XRAY_CLIENT_SECRET }}
+          XRAY_TEST_PLAN_KEY: ${{ vars.XRAY_TEST_PLAN_KEY }}
+        run: |
+          if [ -n "${XRAY_CLIENT_ID}" ] && [ -n "${XRAY_CLIENT_SECRET}" ] && [ -n "${XRAY_TEST_PLAN_KEY}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Xray is not configured yet (secrets or XRAY_TEST_PLAN_KEY missing); the results are not imported"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A scenario only matches its Test when the Test key is one of its tags (QA Manual 2.3), so the first imports
+      # after the one-off feature import may report unmatched scenarios until the tags are added.
+      - name: Import the results into Xray
+        if: steps.xray.outputs.enabled == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          XRAY_CLIENT_ID: ${{ secrets.XRAY_CLIENT_ID }}
+          XRAY_CLIENT_SECRET: ${{ secrets.XRAY_CLIENT_SECRET }}
+          XRAY_TEST_PLAN_KEY: ${{ vars.XRAY_TEST_PLAN_KEY }}
+          XRAY_PROJECT: ${{ vars.XRAY_PROJECT }}
+        run: |
+          set -euo pipefail
+          project="${XRAY_PROJECT:-SCRUM}"
+          query="projectKey=${project}&testPlanKey=${XRAY_TEST_PLAN_KEY}"
+          token=$(curl -sf -H "Content-Type: application/json" -X POST \
+            --data "{\"client_id\":\"${XRAY_CLIENT_ID}\",\"client_secret\":\"${XRAY_CLIENT_SECRET}\"}" \
+            https://xray.cloud.getxray.app/api/v2/authenticate | jq -r .)
+
+          cucumber=$(curl -sf -H "Content-Type: application/json" -H "Authorization: Bearer ${token}" \
+            --data @target/cucumber.json \
+            "https://xray.cloud.getxray.app/api/v2/import/execution/cucumber?${query}")
+          echo "### Cucumber import: \`$(jq -r .key <<< "${cucumber}")\`" >> "$GITHUB_STEP_SUMMARY"
+
+          for report in target/failsafe-reports/TEST-*.xml; do
+            [ -e "${report}" ] || continue
+            key=$(curl -sf -H "Content-Type: text/xml" -H "Authorization: Bearer ${token}" \
+              --data @"${report}" \
+              "https://xray.cloud.getxray.app/api/v2/import/execution/junit?${query}" | jq -r .key)
+            echo "- JUnit import from \`$(basename "${report}")\`: \`${key}\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      # The scenarios are edited in the repository (QA Manual 2.3), so the Test issues are created from the .feature
+      # files once, and never on a push: importing them again would duplicate the Tests.
+      - name: Import the scenarios into Xray
+        if: github.event_name == 'workflow_dispatch' && inputs.import_features
+        env:
+          XRAY_CLIENT_ID: ${{ secrets.XRAY_CLIENT_ID }}
+          XRAY_CLIENT_SECRET: ${{ secrets.XRAY_CLIENT_SECRET }}
+          XRAY_PROJECT: ${{ vars.XRAY_PROJECT }}
+        run: |
+          set -euo pipefail
+          project="${XRAY_PROJECT:-SCRUM}"
+          token=$(curl -sf -H "Content-Type: application/json" -X POST \
+            --data "{\"client_id\":\"${XRAY_CLIENT_ID}\",\"client_secret\":\"${XRAY_CLIENT_SECRET}\"}" \
+            https://xray.cloud.getxray.app/api/v2/authenticate | jq -r .)
+          echo "## Test issues created in ${project}" >> "$GITHUB_STEP_SUMMARY"
+          find src/test/resources -name '*.feature' -print0 | while IFS= read -r -d '' feature; do
+            echo "importing ${feature}"
+            curl -sf -H "Authorization: Bearer ${token}" -F "file=@${feature}" \
+              "https://xray.cloud.getxray.app/api/v2/import/feature?projectKey=${project}" \
+              | jq -r '.testIssues[]?' | tee -a "$GITHUB_STEP_SUMMARY"
+          done
 
   # Continuous delivery (SCRUM-20, QA Manual 4.2, practice D4). The images are built on every pull request, so a broken
   # Dockerfile is caught before the merge, and published only on a push to main, after the build job passed. Pushes to
