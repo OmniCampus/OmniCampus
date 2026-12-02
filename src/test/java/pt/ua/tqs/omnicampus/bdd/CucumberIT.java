@@ -12,7 +12,6 @@ import org.junit.platform.suite.api.Suite;
 @IncludeEngines("cucumber")
 @SelectPackages("pt.ua.tqs.omnicampus.bdd")
 @ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = "pt.ua.tqs.omnicampus.bdd")
-// The JSON report is what CI imports into Xray on every push to main (QA Manual 2.3).
-@ConfigurationParameter(key = PLUGIN_PROPERTY_NAME, value = "pretty, json:target/cucumber-reports/cucumber.json")
+@ConfigurationParameter(key = PLUGIN_PROPERTY_NAME, value = "pretty")
 public class CucumberIT {
 }
