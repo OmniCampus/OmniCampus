@@ -22,6 +22,7 @@ import com.jayway.jsonpath.JsonPath;
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.UserGroup;
+import pt.ua.tqs.omnicampus.plans.application.WaitingListSweeper;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 
@@ -41,6 +42,9 @@ class WaitingListPriorityIT extends AbstractOmniCampusIT {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private WaitingListSweeper sweeper;
 
     private ApiFixture api;
 
@@ -151,18 +155,41 @@ class WaitingListPriorityIT extends AbstractOmniCampusIT {
         assertThat(api.bikeState(bike)).isEqualTo("AVAILABLE");
     }
 
+    /** A plan bike that became free without an announcement: an offer lost after a failure or a restart. */
+    private String forgottenFreePlanBike() throws Exception {
+        String bike = api.bike(api.terminal(10), "PLAN", TYPE);
+        jdbc.update("UPDATE bikes SET state = 'AVAILABLE' WHERE id = ?", bike);
+        return bike;
+    }
+
     @Test
-    @DisplayName("While someone waits for the type, a newcomer joins the list even if a plan bike is free (BR-17)")
+    @DisplayName("A newcomer who finds others waiting joins the list, and a free plan bike goes to the head (BR-17)")
     void testNewcomerDoesNotJumpTheQueue() throws Exception {
         AppUser waiting = applicant(UserGroup.STUDENT, null);
         request(waiting, "MONTH", TYPE);
-        // A plan bike that became free without going through activation, e.g. loaded by the demo data.
-        String bike = api.bike(api.terminal(10), "PLAN", TYPE);
-        jdbc.update("UPDATE bikes SET state = 'AVAILABLE' WHERE id = ?", bike);
+        String bike = forgottenFreePlanBike();
 
         String newcomer = request(applicant(UserGroup.STUDENT, "REDUCED_MOBILITY"), "YEAR", TYPE);
 
         assertThat(intAt(newcomer, "$.waitingRequest.position")).isEqualTo(1);
-        assertThat(api.bikeState(bike)).isEqualTo("AVAILABLE");
+        String head = myRequest(waiting);
+        assertThat((String) JsonPath.read(head, "$[0].status")).isEqualTo("OFFERED");
+        assertThat((String) JsonPath.read(head, "$[0].offeredBikeId")).isEqualTo(bike);
+        assertThat(api.bikeState(bike)).isEqualTo("RESERVED");
+    }
+
+    @Test
+    @DisplayName("The periodic sweep offers a free plan bike whose offer was lost to the head of the list")
+    void testSweepRecoversALostOffer() throws Exception {
+        AppUser waiting = applicant(UserGroup.STUDENT, "DISTANCE_OVER_3_KM");
+        request(waiting, "SEMESTER", TYPE);
+        String bike = forgottenFreePlanBike();
+
+        sweeper.sweep();
+
+        String head = myRequest(waiting);
+        assertThat((String) JsonPath.read(head, "$[0].status")).isEqualTo("OFFERED");
+        assertThat((String) JsonPath.read(head, "$[0].offeredBikeId")).isEqualTo(bike);
+        assertThat(api.bikeState(bike)).isEqualTo("RESERVED");
     }
 }

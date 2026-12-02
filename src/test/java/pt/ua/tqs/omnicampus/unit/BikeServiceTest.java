@@ -230,22 +230,4 @@ class BikeServiceTest {
 
         verify(events, never()).publishEvent(any());
     }
-
-    @Test
-    @DisplayName("A free plan bike is held for the applicant it is offered to")
-    void testHoldPlanBike() {
-        Bike bike = inMaintenance("b-9", BikeUsage.PLAN, BikeType.E_BIKE);
-        bike.activate();
-
-        assertThat(service.holdPlanBike("b-9")).get().extracting(BikeResponse::state).isEqualTo(BikeState.RESERVED);
-    }
-
-    @Test
-    @DisplayName("A plan bike that is no longer free is not held")
-    void testHoldPlanBikeNoLongerFree() {
-        inMaintenance("b-9", BikeUsage.PLAN, BikeType.E_BIKE);
-
-        assertThat(service.holdPlanBike("b-9")).isEmpty();
-        assertThat(service.holdPlanBike("unknown")).isEmpty();
-    }
 }

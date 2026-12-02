@@ -204,13 +204,21 @@ class PlanServiceTest {
         verify(plans, never()).save(any());
     }
 
+    private WaitingListRequest waitingRequest(String id, PriorityTier tier) {
+        return WaitingListRequest.join(id, "u-" + id, PlanType.MONTH, BikeType.E_BIKE, tier, NOW);
+    }
+
+    private BikeResponse freeBike(String id) {
+        return new BikeResponse(id, "UVS-" + id, BikeType.E_BIKE, BikeUsage.PLAN, BikeState.RESERVED, "t-1", 80, true,
+            40.6, -8.6, true, NOW);
+    }
+
     @Test
-    @DisplayName("A freed plan bike is offered to the first request for its type, and held for that applicant")
+    @DisplayName("A freed plan bike goes to the first request for its type, and is held for that applicant")
     void testOfferToTheHeadOfTheList() {
-        WaitingListRequest head = WaitingListRequest.join("w-2", "u-2", PlanType.MONTH, BikeType.E_BIKE,
-            PriorityTier.TIER_2, NOW);
-        when(waiting.findNextForUpdate("E_BIKE")).thenReturn(Optional.of(head));
-        when(bikes.holdPlanBike("b-9")).thenReturn(Optional.of(bike));
+        WaitingListRequest head = waitingRequest("w-2", PriorityTier.TIER_2);
+        when(waiting.findNextForUpdate("E_BIKE")).thenReturn(Optional.of(head), Optional.empty());
+        when(bikes.holdFreePlanBike(BikeType.E_BIKE)).thenReturn(Optional.of(freeBike("b-9")));
 
         service.offerFreedBike(new PlanBikeFreed("b-9", BikeType.E_BIKE));
 
@@ -220,28 +228,57 @@ class PlanServiceTest {
     }
 
     @Test
+    @DisplayName("Every free plan bike of the type goes to the next request, until bikes or requests run out")
+    void testOfferEveryFreeBike() {
+        WaitingListRequest first = waitingRequest("w-1", PriorityTier.TIER_1);
+        WaitingListRequest second = waitingRequest("w-2", PriorityTier.TIER_3);
+        when(waiting.findNextForUpdate("E_BIKE")).thenReturn(Optional.of(first), Optional.of(second), Optional.empty());
+        when(bikes.holdFreePlanBike(BikeType.E_BIKE)).thenReturn(Optional.of(freeBike("b-1")),
+            Optional.of(freeBike("b-2")));
+
+        assertThat(service.offerFreePlanBikes(BikeType.E_BIKE)).isEqualTo(2);
+
+        assertThat(first.getOfferedBikeId()).isEqualTo("b-1");
+        assertThat(second.getOfferedBikeId()).isEqualTo("b-2");
+    }
+
+    @Test
     @DisplayName("With nobody waiting for the type, the freed bike stays free")
     void testNobodyWaiting() {
         when(waiting.findNextForUpdate("CARGO_BIKE")).thenReturn(Optional.empty());
 
         service.offerFreedBike(new PlanBikeFreed("b-9", BikeType.CARGO_BIKE));
 
-        verify(bikes, never()).holdPlanBike(any());
+        verify(bikes, never()).holdFreePlanBike(any());
         verify(waiting, never()).save(any());
     }
 
     @Test
-    @DisplayName("If the bike was taken in the meantime, the head of the list keeps waiting")
-    void testBikeTakenMeanwhile() {
-        WaitingListRequest head = WaitingListRequest.join("w-2", "u-2", PlanType.MONTH, BikeType.E_BIKE,
-            PriorityTier.TIER_1, NOW);
+    @DisplayName("If no free plan bike is left (taken in the meantime), the head of the list keeps waiting")
+    void testNoFreeBikeLeft() {
+        WaitingListRequest head = waitingRequest("w-2", PriorityTier.TIER_1);
         when(waiting.findNextForUpdate("E_BIKE")).thenReturn(Optional.of(head));
-        when(bikes.holdPlanBike("b-9")).thenReturn(Optional.empty());
+        when(bikes.holdFreePlanBike(BikeType.E_BIKE)).thenReturn(Optional.empty());
 
-        service.offerFreedBike(new PlanBikeFreed("b-9", BikeType.E_BIKE));
+        assertThat(service.offerFreePlanBikes(BikeType.E_BIKE)).isZero();
 
         assertThat(head.getStatus()).isEqualTo(WaitingStatus.WAITING);
         verify(waiting, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("A newcomer who finds others waiting and a free plan bike joins the list, and the bike goes to the head")
+    void testNewcomerFreesAForgottenBikeForTheHead() {
+        WaitingListRequest head = waitingRequest("w-0", PriorityTier.TIER_3);
+        when(waiting.existsByBikeTypeAndStatus(BikeType.E_BIKE, WaitingStatus.WAITING)).thenReturn(true);
+        when(waiting.findNextForUpdate("E_BIKE")).thenReturn(Optional.of(head), Optional.empty());
+        when(bikes.holdFreePlanBike(BikeType.E_BIKE)).thenReturn(Optional.of(freeBike("b-5")));
+
+        SubscriptionResponse response = service.subscribe(EMAIL, new SubscribeRequest(PlanType.YEAR, BikeType.E_BIKE));
+
+        assertThat(response.outcome()).isEqualTo(SubscriptionResponse.Outcome.WAITING);
+        assertThat(head.getOfferedBikeId()).isEqualTo("b-5");
+        verify(plans, never()).save(any());
     }
 
     @Test
