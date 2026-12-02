@@ -36,6 +36,13 @@ function stateWord(terminal: Terminal): string {
   return terminal.availability.toLowerCase()
 }
 
+/** What the permanent label reads: the counts of AC 1 plus the state word, never the state by shape or colour alone. */
+function markerLabel(terminal: Terminal): string {
+  const bikes = terminal.availableBikes === 1 ? 'bike' : 'bikes'
+  const docks = terminal.freeDocks === 1 ? 'dock' : 'docks'
+  return `${terminal.availableBikes} ${bikes} · ${terminal.freeDocks} ${docks} — ${stateWord(terminal)}`
+}
+
 function markerText(terminal: Terminal): string {
   return `${terminal.name} — ${terminal.availableBikes} bikes available, ${terminal.freeDocks} free docks, ${stateText(terminal)}`
 }
@@ -107,12 +114,12 @@ export default function MapPage() {
       const existing = markers.current.get(terminal.id)
       if (existing) {
         existing.setLatLng(at).setRadius(RADIUS[terminal.availability])
-          .setPopupContent(markerText(terminal)).setTooltipContent(stateWord(terminal))
+          .setPopupContent(markerText(terminal)).setTooltipContent(markerLabel(terminal))
       } else {
-        // A circle marker needs no image assets, so the bundler serves no broken icon. The permanent label states
-        // the empty or full state without a click, and the popup adds the counts.
+        // A circle marker needs no image assets, so the bundler serves no broken icon. The permanent label carries
+        // the counts and the empty or full state without a click, and the popup repeats them in words.
         markers.current.set(terminal.id, L.circleMarker(at, { radius: RADIUS[terminal.availability] })
-          .bindTooltip(stateWord(terminal), { permanent: true, direction: 'top' })
+          .bindTooltip(markerLabel(terminal), { permanent: true, direction: 'top' })
           .bindPopup(markerText(terminal)).addTo(current))
       }
     }
