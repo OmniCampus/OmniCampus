@@ -33,7 +33,7 @@
         <paho.version>1.2.5</paho.version>
         <archunit.version>1.5.1</archunit.version>
         <!-- Frontend build (profile "frontend") -->
-        <frontend-maven-plugin.version>1.15.1</frontend-maven-plugin.version>
+        <frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
         <node.version>v22.11.0</node.version>
         <npm.version>10.9.0</npm.version>
         <!-- static analysis and the local/CI Sonar workflow -->
