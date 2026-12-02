@@ -129,14 +129,17 @@ describe('MapPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Error: backend is down')
   })
 
-  it('labels the empty and full markers in words, larger and without a click', async () => {
+  it('shows the counts and the state in words on every marker label', async () => {
     mocks.api.mockResolvedValue(TERMINALS)
 
     render(<MapPage />)
 
     await waitFor(() => expect(mocks.markers).toHaveLength(TERMINALS.length))
-    expect(mocks.markers.map((marker) => `${marker.tooltip}/${marker.permanent}`))
-      .toEqual(['available/true', 'full/true', 'empty/true'])
+    expect(mocks.markers.map((marker) => `${marker.tooltip}/${marker.permanent}`)).toEqual([
+      '2 bikes · 10 docks — available/true',
+      '1 bike · 0 docks — full/true',
+      '0 bikes · 12 docks — empty/true',
+    ])
     expect(mocks.markers[1].radius).toBeGreaterThan(mocks.markers[0].radius)
     expect(mocks.markers[2].radius).toBeGreaterThan(mocks.markers[0].radius)
   })
