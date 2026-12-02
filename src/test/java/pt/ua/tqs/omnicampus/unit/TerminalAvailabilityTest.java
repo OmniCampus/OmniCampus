@@ -26,6 +26,8 @@ class TerminalAvailabilityTest {
         "0, 0, FULL",
         // Boundary: one free dock and one available bike, which is still usable.
         "1, 1, AVAILABLE",
+        // More bikes than docks reads a negative free dock and is still full: nobody can return a bike there.
+        "3, -1, FULL",
     })
     @DisplayName("Occupancy follows the available bikes and the free docks")
     void testAvailability(long availableBikes, int freeDocks, TerminalAvailability expected) {
