@@ -89,7 +89,10 @@ public class PriorityQueueSteps {
 
     @Given("a tier {int} request made on {word}")
     public void aTierRequestMadeOn(int tier, String day) {
-        scarce(TYPE);
+        // Only before the scenario's first request: emptying the list again would remove the requests just made.
+        if (applicants.isEmpty()) {
+            scarce(TYPE);
+        }
         at(MONDAY.with(TemporalAdjusters.nextOrSame(DayOfWeek.valueOf(day.toUpperCase()))), LocalTime.of(9, 0));
         request("tier " + tier, tier, "MONTH");
     }
