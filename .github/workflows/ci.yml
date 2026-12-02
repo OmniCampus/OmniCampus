@@ -15,6 +15,9 @@ on:
  
 jobs:
   build:
+    # A manual dispatch only imports the .feature files (xray-features); the suite and the SonarCloud analysis would
+    # be an extra, useless run.
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -152,8 +155,11 @@ jobs:
       # variable XRAY_TEST_PLAN_KEY (project in XRAY_PROJECT, default SCRUM). Without them the import is skipped with a
       # notice, so this lands before the credentials exist and pull requests are unaffected.
       # continue-on-error: an Xray outage must not block a green commit; the next run of main retries the import.
+      # success() || failure(): a red run is exactly what the coverage review needs to see in Xray, so a failed test or
+      # quality gate must not hide the results.
       - name: Check for Xray credentials
         id: xray
+        if: success() || failure()
         env:
           XRAY_CLIENT_ID: ${{ secrets.XRAY_CLIENT_ID }}
           XRAY_CLIENT_SECRET: ${{ secrets.XRAY_CLIENT_SECRET }}
@@ -170,7 +176,7 @@ jobs:
       # after the one-off feature import may report unmatched scenarios until the tags are added. Both imports run even
       # if one of them fails, and the step fails at the end so that the other result is not lost.
       - name: Import the results into Xray
-        if: steps.xray.outputs.enabled == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (success() || failure()) && steps.xray.outputs.enabled == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         continue-on-error: true
         env:
           XRAY_CLIENT_ID: ${{ secrets.XRAY_CLIENT_ID }}
@@ -191,7 +197,7 @@ jobs:
           # parameters, only the multipart one and its xrayFields (Xray REST v2 docs).
           jq -n --arg project "${project}" --arg plan "${XRAY_TEST_PLAN_KEY}" \
             --arg summary "CI run ${GIT_SHA:0:7}" \
-            '{fields:{project:{key:$project},summary:$summary},xrayFields:{testPlanKey:$plan}}' \
+            '{fields:{project:{key:$project},summary:$summary,issuetype:{name:"Test Execution"}},xrayFields:{testPlanKey:$plan}}' \
             > target/xray-test-execution.json
           cucumber=$(curl -sf -H "Authorization: Bearer ${token}" \
             -F "info=@target/xray-test-execution.json" -F "results=@target/cucumber.json" \
@@ -308,6 +314,8 @@ jobs:
   xray-features:
     if: github.event_name == 'workflow_dispatch' && inputs.import_features
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
