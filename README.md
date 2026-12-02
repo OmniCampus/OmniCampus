@@ -14,10 +14,10 @@ Built with Spring Boot (Java 21), PostgreSQL, a React web UI, an MQTT fleet simu
 
 | Name | Student number | Role |
 |---|---|---|
-| David Cálix | 125043 | *to be assigned* |
-| João Silva | 120610 | *to be assigned* |
-| Gabriel Riquito | 126427 | *to be assigned* |
-| Afonso Santos | 125834 | *to be assigned* |
+| David Cálix | 125043 | QA Engineer |
+| João Silva | 120610 | Product Owner |
+| Gabriel Riquito | 126427 | DevOps Master |
+| Afonso Santos | 125834 | Team Coordinator |
 
 All members are developers. Roles: Team Coordinator, Product Owner, QA Engineer, DevOps Master.
 
