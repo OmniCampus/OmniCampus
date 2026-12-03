@@ -189,6 +189,20 @@ public class ReservationSteps {
         assertThat(api.json().get("detail").asString()).isNotBlank();
     }
 
+    // ---- Period that starts too far ahead
+
+    @Given("a reservation can start at most {int} hours ahead")
+    public void aReservationCanStartAtMostHoursAhead(int hours) {
+        assertThat(rules.maxLeadTime()).isEqualTo(Duration.ofHours(hours));
+    }
+
+    /** With the clock at 13:00, "15:00 tomorrow" is 26 hours ahead (24 hours after 15:00 today). */
+    @When("I reserve a bike from {hourMinute} to {hourMinute} tomorrow")
+    public void iReserveABikeFromToTomorrow(LocalTime start, LocalTime end) {
+        reserve(fleet.myToken(), fleet.availableBike("Library"), today(start).plus(Duration.ofDays(1)),
+            today(end).plus(Duration.ofDays(1)));
+    }
+
     // ---- Period in the past
 
     @When("I reserve a bike for a period that starts in the past")

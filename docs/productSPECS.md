@@ -123,7 +123,7 @@ The business rules are the policy the product enforces. Every user story is assi
 | BR-03 | Accounts | A priority claim (reduced mobility, social support grant, distance > 3 km) counts only after the client manager verifies it; the claim itself is visible only to the user and the client manager. | SCRUM-55, SCRUM-67 |
 | BR-04 | Availability | A bike is offered for use only if it is AVAILABLE, its battery is at or above the threshold (default 20 %), its telemetry is less than 5 minutes old, it is not held by a rental plan, and its type is allowed for the user's group. | SCRUM-41, SCRUM-42, SCRUM-43, SCRUM-44, SCRUM-45, SCRUM-49, SCRUM-50, SCRUM-73 |
 | BR-05 | Availability | A bike can only be docked at an active terminal with a free dock and below the terminal's allowed capacity. | SCRUM-42, SCRUM-44, SCRUM-47, SCRUM-74 |
-| BR-06 | Short reservations | A short reservation lasts at most the maximum duration (default 120 minutes) and cannot start in the past. | SCRUM-45 |
+| BR-06 | Short reservations | A short reservation lasts at most the maximum duration (default 120 minutes), cannot start in the past and starts at most the maximum lead time ahead (default 24 hours). | SCRUM-45 |
 | BR-07 | Short reservations | A user has at most one active short reservation or ride at a time. | SCRUM-45, SCRUM-46 |
 | BR-08 | Short reservations | A bike has at most one active reservation or ride at a time, even under concurrent requests. | SCRUM-45, SCRUM-46 |
 | BR-09 | Short reservations | A reservation not started within 15 minutes of its start time expires as a NO_SHOW and releases the bike; a reservation can be cancelled without penalty before its start time. | SCRUM-48, SCRUM-59 |
