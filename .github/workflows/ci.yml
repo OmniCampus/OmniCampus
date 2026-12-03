@@ -199,7 +199,7 @@ jobs:
             --arg summary "CI run ${GIT_SHA:0:7}" \
             '{fields:{project:{key:$project},summary:$summary,issuetype:{name:"Test Execution"}},xrayFields:{testPlanKey:$plan}}' \
             > target/xray-test-execution.json
-          cucumber=$(curl -sfS --fail-with-body -H "Authorization: Bearer ${token}" \
+          cucumber=$(curl -sS --fail-with-body -H "Authorization: Bearer ${token}" \
             -F "info=@target/xray-test-execution.json" -F "results=@target/cucumber.json" \
             https://xray.cloud.getxray.app/api/v2/import/execution/cucumber/multipart) \
             || { echo "::warning::the Cucumber results were not imported: ${cucumber}"; status=1; }
@@ -215,7 +215,7 @@ jobs:
           ET.ElementTree(root).write("target/xray-junit.xml", encoding="utf-8", xml_declaration=True)
           print(f"aggregated {len(reports)} JUnit reports")
           PY
-          junit=$(curl -sfS --fail-with-body -H "Content-Type: text/xml" -H "Authorization: Bearer ${token}" \
+          junit=$(curl -sS --fail-with-body -H "Content-Type: text/xml" -H "Authorization: Bearer ${token}" \
             --data @target/xray-junit.xml \
             "https://xray.cloud.getxray.app/api/v2/import/execution/junit?projectKey=${project}&testPlanKey=${XRAY_TEST_PLAN_KEY}") \
             || { echo "::warning::the JUnit results were not imported: ${junit}"; status=1; }
@@ -338,7 +338,7 @@ jobs:
           echo "## Test issues created in ${project}" >> "$GITHUB_STEP_SUMMARY"
           find src/test/resources -name '*.feature' -print0 | while IFS= read -r -d '' feature; do
             echo "importing ${feature}"
-            response=$(curl -sfS --fail-with-body -H "Authorization: Bearer ${token}" -F "file=@${feature}" \
+            response=$(curl -sS --fail-with-body -H "Authorization: Bearer ${token}" -F "file=@${feature}" \
               "https://xray.cloud.getxray.app/api/v2/import/feature?projectKey=${project}") \
               || { echo "::error::${feature} was not imported: ${response}"; exit 1; }
             jq -r '.updatedOrCreatedTests[]?.key' <<< "${response}" | tee -a "$GITHUB_STEP_SUMMARY"
