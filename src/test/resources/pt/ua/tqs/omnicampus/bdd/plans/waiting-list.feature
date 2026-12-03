@@ -14,7 +14,7 @@ Feature: SCRUM-54 Join the waiting list
     When I ask for another plan
     Then the request is rejected
 
-  @SCRUM-148
+  @SCRUM-167
   Scenario: User with unpaid fines
     Given I have an unpaid fine
     When I ask for a plan

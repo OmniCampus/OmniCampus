@@ -22,7 +22,7 @@ Feature: SCRUM-46 Start a ride
     When I try to start a ride on it
     Then the operation is rejected
 
-  @SCRUM-148
+  @SCRUM-168
   Scenario: User with unpaid fines
     Given I have an unpaid fine
     And an available e-bike at the terminal "Library"
