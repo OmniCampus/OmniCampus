@@ -19,6 +19,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import pt.ua.tqs.omnicampus.config.OpenApiConfig;
 import pt.ua.tqs.omnicampus.domain.BikeType;
+import pt.ua.tqs.omnicampus.domain.TerminalNeed;
+import pt.ua.tqs.omnicampus.dto.NearestTerminalResponse;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.security.CurrentUser;
@@ -46,6 +48,20 @@ public class TerminalController {
     public List<TerminalResponse> list(Authentication authentication,
             @RequestParam(required = false) BikeType type) {
         return terminalService.list(CurrentUser.roleOf(authentication), type);
+    }
+
+    /**
+     * The terminals nearest to the caller's location, or to a terminal they choose when they do not share it, with an
+     * available bike of a type or with a free dock (SCRUM-44).
+     */
+    @GetMapping("/nearest")
+    @Operation(summary = "List the active terminals nearest to a location or a terminal, with a bike or a free dock")
+    public List<NearestTerminalResponse> nearest(@RequestParam(required = false) Double latitude,
+                                                 @RequestParam(required = false) Double longitude,
+                                                 @RequestParam(required = false) String from,
+                                                 @RequestParam(required = false) BikeType type,
+                                                 @RequestParam(required = false) TerminalNeed need) {
+        return terminalService.nearest(latitude, longitude, from, type, need);
     }
 
     @PatchMapping("/{id}/deactivate")

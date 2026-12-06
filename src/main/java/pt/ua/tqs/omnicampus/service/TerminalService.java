@@ -9,8 +9,10 @@ import java.util.stream.Collectors;
 
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import pt.ua.tqs.omnicampus.domain.AvailabilityCriteria;
 import pt.ua.tqs.omnicampus.domain.Bike;
@@ -23,7 +25,9 @@ import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.domain.TerminalFullException;
 import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
+import pt.ua.tqs.omnicampus.domain.TerminalNeed;
 import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
+import pt.ua.tqs.omnicampus.dto.NearestTerminalResponse;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
@@ -37,6 +41,10 @@ public class TerminalService {
     public static final String TERMINAL_NOT_ACTIVE = "terminal is not active";
     /** How many nearby terminals are offered when a terminal is full. */
     static final int NEAREST = 3;
+    public static final String NO_STARTING_POINT = "location or starting terminal required";
+    public static final String INVALID_LOCATION = "invalid location";
+    private static final double MAX_LATITUDE = 90;
+    private static final double MAX_LONGITUDE = 180;
 
     private final TerminalRepository terminalRepository;
     private final BikeRepository bikeRepository;
@@ -96,6 +104,32 @@ public class TerminalService {
                 return TerminalResponse.of(t, docked, available, type);
             })
             .toList();
+    }
+
+    /**
+     * The active terminals nearest to the user (SCRUM-44), from their location or, when they do not share it, from a
+     * terminal they choose: the ones with an available bike of the type, with a free dock, or all of them.
+     */
+    @Transactional(readOnly = true)
+    public List<NearestTerminalResponse> nearest(Double latitude, Double longitude, String from, BikeType type,
+                                                 TerminalNeed need) {
+        double fromLatitude;
+        double fromLongitude;
+        if (latitude != null && longitude != null) {
+            if (Math.abs(latitude) > MAX_LATITUDE || Math.abs(longitude) > MAX_LONGITUDE) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID_LOCATION);
+            }
+            fromLatitude = latitude;
+            fromLongitude = longitude;
+        } else if (from != null && latitude == null && longitude == null) {
+            Terminal start = terminalRepository.findById(from).orElseThrow(TerminalNotFoundException::new);
+            fromLatitude = start.getLatitude();
+            fromLongitude = start.getLongitude();
+        } else {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, NO_STARTING_POINT);
+        }
+        // As an end user sees them: active terminals only, with the bikes on offer (BR-04).
+        return NearestTerminals.rank(list(Role.END_USER, type), fromLatitude, fromLongitude, need);
     }
 
     /**
