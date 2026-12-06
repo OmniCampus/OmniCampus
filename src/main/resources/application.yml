@@ -60,10 +60,13 @@ app:
   # BR-10: a dock is flagged as not charging when its bike's battery has not risen for this long below 100 %.
   charging:
     not-charging-after: ${CHARGING_NOT_CHARGING_AFTER:60m}
-  # BR-06: the longest short reservation, and how far ahead it may start.
+  # BR-06: the longest short reservation, and how far ahead it may start. BR-09: a reservation not started this long
+  # after its start time expires as a no-show; the no-show check runs this often (SCRUM-48).
   reservations:
     max-duration: ${RESERVATION_MAX_DURATION:120m}
     max-lead-time: ${RESERVATION_MAX_LEAD_TIME:24h}
+    no-show-after: ${RESERVATION_NO_SHOW_AFTER:15m}
+    no-show-check: ${RESERVATION_NO_SHOW_CHECK:1m}
   # BR-19: overtime on a short ride is fined per started block, capped per ride (EUR).
   fines:
     overtime-per-block: ${FINES_OVERTIME_PER_BLOCK:0.50}

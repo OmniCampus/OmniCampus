@@ -1,5 +1,6 @@
 package pt.ua.tqs.omnicampus.repository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,6 +21,14 @@ public interface ReservationRepository extends JpaRepository<Reservation, String
     @Query("select r from Reservation r join fetch r.bike where r.userId = :userId and r.status = :status")
     Optional<Reservation> findByUserIdAndStatus(@Param("userId") String userId,
                                                 @Param("status") ReservationStatus status);
+
+    /** A reservation with its bike, to cancel it (SCRUM-48). */
+    @Query("select r from Reservation r join fetch r.bike where r.id = :id")
+    Optional<Reservation> findByIdWithBike(@Param("id") String id);
+
+    /** The reservations in this status, with their bikes, whose period started at or before {@code cutoff} (BR-09). */
+    @Query("select r from Reservation r join fetch r.bike where r.status = :status and r.startAt <= :cutoff")
+    List<Reservation> findByStatusStartedBy(@Param("status") ReservationStatus status, @Param("cutoff") Instant cutoff);
 
     /** A user's reservations with their bikes, the latest first. */
     @Query("select r from Reservation r join fetch r.bike where r.userId = :userId order by r.startAt desc")
