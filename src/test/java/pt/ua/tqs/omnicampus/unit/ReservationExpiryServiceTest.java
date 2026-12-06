@@ -1,0 +1,170 @@
+package pt.ua.tqs.omnicampus.unit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import pt.ua.tqs.omnicampus.domain.AppUser;
+import pt.ua.tqs.omnicampus.domain.Bike;
+import pt.ua.tqs.omnicampus.domain.BikeState;
+import pt.ua.tqs.omnicampus.domain.BikeType;
+import pt.ua.tqs.omnicampus.domain.BikeUsage;
+import pt.ua.tqs.omnicampus.domain.Reservation;
+import pt.ua.tqs.omnicampus.domain.ReservationAccessDeniedException;
+import pt.ua.tqs.omnicampus.domain.ReservationPeriod;
+import pt.ua.tqs.omnicampus.domain.ReservationStatus;
+import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
+import pt.ua.tqs.omnicampus.domain.Role;
+import pt.ua.tqs.omnicampus.domain.Terminal;
+import pt.ua.tqs.omnicampus.dto.ReservationRequest;
+import pt.ua.tqs.omnicampus.dto.ReservationResponse;
+import pt.ua.tqs.omnicampus.payments.application.FineService;
+import pt.ua.tqs.omnicampus.repository.AppUserRepository;
+import pt.ua.tqs.omnicampus.repository.BikeRepository;
+import pt.ua.tqs.omnicampus.repository.ReservationRepository;
+import pt.ua.tqs.omnicampus.repository.RideRepository;
+import pt.ua.tqs.omnicampus.service.AvailabilityRules;
+import pt.ua.tqs.omnicampus.service.ReservationRules;
+import pt.ua.tqs.omnicampus.service.ReservationService;
+
+/** Cancelling reservations and expiring no-shows in the reservation service (SCRUM-48, BR-09). */
+class ReservationExpiryServiceTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-07T13:00:00Z");
+    private static final Duration NO_SHOW_AFTER = Duration.ofMinutes(15);
+    private static final String EMAIL = "ines.carvalho@uvs.example";
+    private static final Terminal LIBRARY = new Terminal("t-1", "Library", 12, 40.63, -8.65);
+
+    private final ReservationRepository reservations = mock(ReservationRepository.class);
+    private final RideRepository rides = mock(RideRepository.class);
+    private final BikeRepository bikes = mock(BikeRepository.class);
+    private final AppUserRepository users = mock(AppUserRepository.class);
+    private final FineService fines = mock(FineService.class);
+    private final ReservationService service = new ReservationService(reservations, rides, bikes, users,
+        new ReservationRules(Duration.ofMinutes(120), Duration.ofHours(24), NO_SHOW_AFTER),
+        new AvailabilityRules(Duration.ofMinutes(5), 20), fines, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);
+
+    private static Bike bike(String id, BikeState state) {
+        Bike bike = Bike.register(id, "UVS-" + id, BikeType.E_BIKE, BikeUsage.SHORT, LIBRARY);
+        ReflectionTestUtils.setField(bike, "state", state);
+        ReflectionTestUtils.setField(bike, "lastTelemetryAt", NOW.minusSeconds(30));
+        ReflectionTestUtils.setField(bike, "batteryPct", 80);
+        return bike;
+    }
+
+    /** A confirmed reservation of user {@code userId} on a RESERVED bike, starting at {@code start}. */
+    private static Reservation reservation(String id, String userId, Instant start) {
+        return Reservation.confirm(id, userId, bike("b-" + id, BikeState.RESERVED),
+            new ReservationPeriod(start, start.plus(Duration.ofHours(1))), start.minus(Duration.ofHours(1)));
+    }
+
+    @Test
+    @DisplayName("A user cancels their reservation before its start: it is CANCELLED and the bike AVAILABLE again")
+    void testCancelOwn() {
+        Reservation mine = reservation("r-1", "u-1", NOW.plus(Duration.ofMinutes(30)));
+        when(users.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(ines));
+        when(reservations.findByIdWithBike("r-1")).thenReturn(Optional.of(mine));
+
+        ReservationResponse response = service.cancel(EMAIL, "r-1");
+
+        assertThat(response.status()).isEqualTo(ReservationStatus.CANCELLED);
+        assertThat(mine.getBike().getState()).isEqualTo(BikeState.AVAILABLE);
+        verify(reservations).saveAndFlush(mine);
+        verify(bikes).saveAndFlush(mine.getBike());
+    }
+
+    @Test
+    @DisplayName("A user cannot cancel another user's reservation, and it stays CONFIRMED (BR-02)")
+    void testCancelOthers() {
+        Reservation theirs = reservation("r-2", "u-2", NOW.plus(Duration.ofMinutes(30)));
+        when(users.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(ines));
+        when(reservations.findByIdWithBike("r-2")).thenReturn(Optional.of(theirs));
+
+        assertThatThrownBy(() -> service.cancel(EMAIL, "r-2")).isInstanceOf(ReservationAccessDeniedException.class);
+        assertThat(theirs.getStatus()).isEqualTo(ReservationStatus.CONFIRMED);
+        assertThat(theirs.getBike().getState()).isEqualTo(BikeState.RESERVED);
+        verify(reservations, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("Cancelling an unknown reservation is answered with \"reservation not found\"")
+    void testCancelUnknown() {
+        when(users.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(ines));
+        when(reservations.findByIdWithBike("nope")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.cancel(EMAIL, "nope"))
+            .isInstanceOf(ResourceNotFoundException.class)
+            .hasMessage("reservation not found");
+    }
+
+    @Test
+    @DisplayName("The no-show check expires every reservation not started 15 minutes after its start (BR-09)")
+    void testExpireNoShows() {
+        Reservation first = reservation("r-1", "u-1", NOW.minus(NO_SHOW_AFTER));
+        Reservation second = reservation("r-2", "u-2", NOW.minus(Duration.ofHours(1)));
+        when(reservations.findByStatusStartedBy(ReservationStatus.CONFIRMED, NOW.minus(NO_SHOW_AFTER)))
+            .thenReturn(List.of(first, second));
+
+        int expired = service.expireNoShows();
+
+        assertThat(expired).isEqualTo(2);
+        assertThat(List.of(first, second)).extracting(Reservation::getStatus).containsOnly(ReservationStatus.NO_SHOW);
+        assertThat(List.of(first, second)).extracting(r -> r.getBike().getState()).containsOnly(BikeState.AVAILABLE);
+        verify(reservations).saveAllAndFlush(List.of(first, second));
+    }
+
+    @Test
+    @DisplayName("Starting a ride after the 15 minutes finds no reservation: it expired as NO_SHOW (BR-09)")
+    void testConfirmedOfOverdue() {
+        Reservation mine = reservation("r-1", "u-1", NOW.minus(NO_SHOW_AFTER));
+        when(reservations.findByUserIdAndStatus("u-1", ReservationStatus.CONFIRMED)).thenReturn(Optional.of(mine));
+
+        assertThat(service.confirmedOf("u-1")).isEmpty();
+        assertThat(mine.getStatus()).isEqualTo(ReservationStatus.NO_SHOW);
+        assertThat(mine.getBike().getState()).isEqualTo(BikeState.AVAILABLE);
+        verify(reservations).saveAndFlush(mine);
+    }
+
+    @Test
+    @DisplayName("Within the 15 minutes the reservation is still the user's, ready for their ride")
+    void testConfirmedOfInTime() {
+        Reservation mine = reservation("r-1", "u-1", NOW.minus(NO_SHOW_AFTER).plusSeconds(1));
+        when(reservations.findByUserIdAndStatus("u-1", ReservationStatus.CONFIRMED)).thenReturn(Optional.of(mine));
+
+        assertThat(service.confirmedOf("u-1")).contains(mine);
+        assertThat(mine.getStatus()).isEqualTo(ReservationStatus.CONFIRMED);
+    }
+
+    @Test
+    @DisplayName("A user whose reservation became a no-show can reserve again before the next check runs (BR-07)")
+    void testReserveAfterNoShow() {
+        Reservation old = reservation("r-1", "u-1", NOW.minus(Duration.ofMinutes(20)));
+        Bike bike = bike("b-9", BikeState.AVAILABLE);
+        when(users.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(ines));
+        when(reservations.findByUserIdAndStatus("u-1", ReservationStatus.CONFIRMED)).thenReturn(Optional.of(old));
+        when(bikes.findById("b-9")).thenReturn(Optional.of(bike));
+
+        ReservationResponse response = service.reserve(EMAIL,
+            new ReservationRequest("b-9", NOW.plus(Duration.ofHours(1)), NOW.plus(Duration.ofHours(2))));
+
+        assertThat(old.getStatus()).isEqualTo(ReservationStatus.NO_SHOW);
+        assertThat(response.status()).isEqualTo(ReservationStatus.CONFIRMED);
+        assertThat(bike.getState()).isEqualTo(BikeState.RESERVED);
+    }
+}
