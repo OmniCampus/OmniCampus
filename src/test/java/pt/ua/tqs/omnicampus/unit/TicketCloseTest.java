@@ -119,7 +119,8 @@ class TicketCloseTest {
     void testNoOpenTicket() {
         Bike bike = bike(BikeState.MAINTENANCE, 0);
 
-        assertThatThrownBy(bike::ticketClosed).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(bike::ticketClosed).isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("bike has no open ticket");
         assertThat(bike.getState()).isEqualTo(BikeState.MAINTENANCE);
     }
 }
