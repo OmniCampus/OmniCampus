@@ -43,12 +43,12 @@ public class CommonSteps {
     }
 
     /**
-     * A business rule refused the operation: 409 with Problem Details, the message the When step expects if it set
-     * one, and the checks it registered that nothing changed.
+     * A business rule refused the operation: the status the When step expects, 409 by default, with Problem Details,
+     * the message the When step expects if it set one, and the checks it registered that nothing changed.
      */
     @Then("the operation is rejected")
     public void theOperationIsRejected() {
-        assertThat(api.status()).isEqualTo(409);
+        assertThat(api.status()).isEqualTo(api.expectedStatus());
         assertThat(api.contentType()).startsWith("application/problem+json");
         if (api.expectedRejection() != null) {
             assertThat(api.json().get("detail").asString()).isEqualTo(api.expectedRejection());

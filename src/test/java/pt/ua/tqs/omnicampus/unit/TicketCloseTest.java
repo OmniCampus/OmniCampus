@@ -18,6 +18,7 @@ import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.Terminal;
+import pt.ua.tqs.omnicampus.domain.TicketAccessDeniedException;
 import pt.ua.tqs.omnicampus.maintenance.domain.MaintenanceTicket;
 import pt.ua.tqs.omnicampus.maintenance.domain.TicketSeverity;
 import pt.ua.tqs.omnicampus.maintenance.domain.TicketStatus;
@@ -62,7 +63,7 @@ class TicketCloseTest {
         MaintenanceTicket ticket = assignedTo("tech-1");
 
         assertThatThrownBy(() -> ticket.close("tech-2", "done", OPENED.plusSeconds(60)))
-            .isInstanceOf(BusinessRuleViolationException.class)
+            .isInstanceOf(TicketAccessDeniedException.class)
             .hasMessage("only the assigned technician can close the ticket");
         assertThat(ticket.getStatus()).isEqualTo(TicketStatus.ASSIGNED);
         assertThat(ticket.getClosedAt()).isNull();
@@ -76,7 +77,7 @@ class TicketCloseTest {
             Duration.ofHours(48));
 
         assertThatThrownBy(() -> ticket.close("tech-1", "done", OPENED.plusSeconds(60)))
-            .isInstanceOf(BusinessRuleViolationException.class)
+            .isInstanceOf(TicketAccessDeniedException.class)
             .hasMessage("only the assigned technician can close the ticket");
         assertThat(ticket.getStatus()).isEqualTo(TicketStatus.OPEN);
     }

@@ -95,12 +95,12 @@ class TicketCloseIT extends AbstractOmniCampusIT {
     }
 
     @Test
-    @DisplayName("Another technician cannot close the ticket: 409, and it stays ASSIGNED")
+    @DisplayName("Another technician cannot close the ticket: 403, and it stays ASSIGNED")
     void testAnotherTechnician() throws Exception {
         String ticket = assignedTicket(technician);
 
         close(api.bearer(api.user(Role.TECHNICIAN)), ticket, "done")
-            .andExpect(status().isConflict())
+            .andExpect(status().isForbidden())
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
             .andExpect(jsonPath("$.detail").value("only the assigned technician can close the ticket"));
         mvc.perform(get("/api/tickets/" + ticket).header("Authorization", api.operator()))

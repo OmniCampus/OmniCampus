@@ -111,7 +111,7 @@ public class CloseTicketSteps {
         technician();
         AppUser other = fleet.newUser(Role.TECHNICIAN, "Other Technician");
         String theirs = assignedTicket(other, "NORMAL");
-        api.expectRejection("only the assigned technician can close the ticket");
+        api.expectRejection(403, "only the assigned technician can close the ticket");
         api.afterRejection(() -> {
             api.token(fleet.operatorToken());
             api.send("GET", "/api/tickets/" + theirs, null);
