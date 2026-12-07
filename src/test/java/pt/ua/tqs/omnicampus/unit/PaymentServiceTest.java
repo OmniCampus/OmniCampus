@@ -121,6 +121,21 @@ class PaymentServiceTest {
     }
 
     @Test
+    @DisplayName("An attempt the gateway never saw is sent again under the same key, never under a new one")
+    void testReconcileUnknown() {
+        when(attempts.begin("f-1", EMAIL)).thenReturn(RECONCILE);
+        when(gateway.status("fine-f-1-0")).thenReturn(ChargeOutcome.PENDING);
+        when(gateway.charge("tok_visa", new BigDecimal("1.50"), "fine-f-1-0")).thenReturn(ChargeOutcome.AUTHORISED);
+        fine.markPaid();
+        when(attempts.settle("p-1", ChargeOutcome.AUTHORISED)).thenReturn(fine);
+
+        FineResponse paid = service.payFine(EMAIL, "f-1");
+
+        assertThat(paid.status()).isEqualTo(FineStatus.PAID);
+        verify(gateway).charge("tok_visa", new BigDecimal("1.50"), "fine-f-1-0");
+    }
+
+    @Test
     @DisplayName("A fine that is created is charged at once, without the caller waiting for a ride event")
     void testChargeOnCreation() {
         when(attempts.beginQuietly("f-1")).thenReturn(Optional.of(CHARGE));
