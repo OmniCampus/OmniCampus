@@ -1,0 +1,144 @@
+import { cleanup, render, screen } from '@testing-library/react'
+import '@testing-library/jest-dom/vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import ActivityPage from './ActivityPage'
+
+const mocks = vi.hoisted(() => ({
+  api: vi.fn(),
+  getSession: vi.fn(),
+  clearSession: vi.fn(),
+}))
+
+vi.mock('./api', () => ({
+  api: mocks.api,
+  getSession: mocks.getSession,
+  clearSession: mocks.clearSession,
+}))
+
+const RIDE = {
+  kind: 'RIDE', id: 'r-1', bikeId: 'b-1',
+  start: '2026-12-07T13:00:00Z', end: '2026-12-07T14:00:00Z', minutesLeft: 25,
+}
+
+const PLAN = {
+  id: 'p-1', planType: 'SEMESTER', bikeId: 'b-9', frameNumber: 'UVS-0009',
+  startDate: '2026-12-01', endDate: '2027-02-05', price: 60.0, deposit: 50.0, status: 'ACTIVE',
+}
+
+const WAITING = {
+  id: 'w-1', planType: 'MONTH', bikeType: 'CARGO_BIKE', status: 'WAITING',
+  requestedAt: '2026-12-07T13:00:00Z', position: 3, offerDeadline: null,
+}
+
+const PAST_RIDE = {
+  id: 'r-0', startedAt: '2026-12-06T10:00:00Z', endedAt: '2026-12-06T12:10:00Z',
+  fromTerminal: 'Library', toTerminal: 'Engineering', durationMinutes: 130, overtimeMinutes: 10, fine: 0.5,
+}
+
+const MONEY = [
+  { kind: 'FINE', id: 'f-1', amount: 0.5, reason: 'overtime of 10 minutes', status: 'UNPAID', at: '2026-12-06T12:10:00Z' },
+  { kind: 'PAYMENT', id: 'pay-1', amount: 60.0, reason: 'SEMESTER plan', status: 'PAID', at: '2026-12-01T10:00:00Z' },
+  { kind: 'REFUND', id: 'ref-1', amount: 50.0, reason: 'deposit of an ended plan', status: 'REFUNDED', at: '2026-12-02T10:00:00Z' },
+]
+
+function activity(overrides: Record<string, unknown> = {}) {
+  return { current: RIDE, plan: PLAN, waitingRequest: null, pastRides: [PAST_RIDE], money: MONEY, ...overrides }
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter>
+      <ActivityPage />
+    </MemoryRouter>,
+  )
+}
+
+describe('ActivityPage', () => {
+  beforeEach(() => {
+    mocks.api.mockReset()
+    mocks.getSession.mockReturnValue({ token: 'token', email: 'rider@uvs.example', role: 'END_USER' })
+  })
+
+  afterEach(cleanup)
+
+  it('shows the ride in progress with the time left before overtime', async () => {
+    mocks.api.mockResolvedValue(activity())
+
+    renderPage()
+
+    expect(await screen.findByText(/ride in progress/i)).toBeInTheDocument()
+    expect(screen.getByText(/25 minutes left before overtime/i)).toBeInTheDocument()
+    expect(mocks.api).toHaveBeenCalledWith('/api/me/activity')
+  })
+
+  it('says an overdue ride is overdue, not due now', async () => {
+    mocks.api.mockResolvedValue(activity({ current: { ...RIDE, minutesLeft: -10 } }))
+
+    renderPage()
+
+    expect(await screen.findByText(/overdue by 10 minutes/i)).toBeInTheDocument()
+    expect(screen.queryByText(/0 minutes left/i)).not.toBeInTheDocument()
+  })
+
+  it('shows the plan with its end date and the refundable deposit', async () => {
+    mocks.api.mockResolvedValue(activity({ pastRides: [], money: [] }))
+
+    renderPage()
+
+    expect(await screen.findByText(/2027-02-05/)).toBeInTheDocument()
+    expect(screen.getByText(/deposit/i)).toBeInTheDocument()
+    expect(screen.getByText('50.00 EUR')).toBeInTheDocument()
+  })
+
+  it('shows the waiting-list position and no offer yet', async () => {
+    mocks.api.mockResolvedValue(activity({ plan: null, waitingRequest: WAITING }))
+
+    renderPage()
+
+    expect(await screen.findByText(/position 3/i)).toBeInTheDocument()
+    expect(screen.getByText(/no offer yet/i)).toBeInTheDocument()
+  })
+
+  it('lists past rides with their terminals, duration and fine', async () => {
+    mocks.api.mockResolvedValue(activity())
+
+    renderPage()
+
+    const rides = await screen.findByRole('table', { name: /past rides/i })
+    expect(rides).toHaveTextContent('Library')
+    expect(rides).toHaveTextContent('Engineering')
+    expect(rides).toHaveTextContent('130 minutes')
+    expect(rides).toHaveTextContent('0.50 EUR')
+  })
+
+  it('lists every payment, fine and refund with amount, reason and status', async () => {
+    mocks.api.mockResolvedValue(activity())
+
+    renderPage()
+
+    const money = await screen.findByRole('table', { name: /payments, fines and refunds/i })
+    expect(money).toHaveTextContent('Fine')
+    expect(money).toHaveTextContent('overtime of 10 minutes')
+    expect(money).toHaveTextContent('UNPAID')
+    expect(money).toHaveTextContent('Payment')
+    expect(money).toHaveTextContent('Refund')
+    expect(money).toHaveTextContent('50.00 EUR')
+  })
+
+  it('shows an alert when the activity cannot be loaded', async () => {
+    mocks.api.mockRejectedValue(new Error('backend is down'))
+
+    renderPage()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Error: backend is down')
+  })
+
+  it('sends the user to the login page without a session', () => {
+    mocks.getSession.mockReturnValue(null)
+
+    renderPage()
+
+    expect(screen.queryByRole('heading', { name: /my activity/i })).not.toBeInTheDocument()
+  })
+})
