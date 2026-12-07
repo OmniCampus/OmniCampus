@@ -18,3 +18,7 @@ Feature: SCRUM-57 Overtime fine on short rides
   Scenario: No fine without overtime
     When a ride ends within the allowed time
     Then no fine is created
+
+  Scenario: Fine after the reserved time
+    When a ride from a reservation ends 20 minutes after the reserved period
+    Then the user is fined 1.00 EUR

@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
 
 import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
@@ -55,6 +56,26 @@ public class OvertimeFineSteps {
     @When("a ride ends within the allowed time")
     public void aRideEndsWithinTheAllowedTime() {
         endRide(Duration.ofMinutes(-10));
+    }
+
+    @When("a ride from a reservation ends {int} minutes after the reserved period")
+    public void aRideFromAReservationEndsAfterTheReservedPeriod(int minutes) {
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MINUTES);
+        Instant start = now.plus(Duration.ofMinutes(2));
+        Instant end = start.plus(Duration.ofMinutes(30));
+        clock.set(now.plus(Duration.ofMinutes(1)));
+        String bike = fleet.availableBike("Library");
+        api.token(fleet.myToken());
+        api.send("POST", "/api/reservations", Map.of("bikeId", bike, "start", start.toString(),
+            "end", end.toString()));
+        assertThat(api.status()).as("reserved").isEqualTo(201);
+        clock.set(start);
+        rideId = fleet.startMyRide();
+        assertThat(Instant.parse(api.json().get("dueAt").asString())).as("due at the end of the period")
+            .isEqualTo(end);
+        clock.set(end.plus(Duration.ofMinutes(minutes)));
+        JsonNode ride = fleet.endMyRide("Engineering");
+        assertThat(ride.get("overtimeMinutes").asInt()).isEqualTo(minutes);
     }
 
     @Then("the user is fined {bigdecimal} EUR")
