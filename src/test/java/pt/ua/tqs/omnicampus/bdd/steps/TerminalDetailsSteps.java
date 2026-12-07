@@ -65,7 +65,8 @@ public class TerminalDetailsSteps {
 
     @Then("only the {string} can be reserved")
     public void onlyTheCanBeReserved(String type) {
-        details.get("bikes").forEach(bike -> assertThat(bike.get("reservable").asBoolean())
+        // Only an AVAILABLE bike can be reserved (BR-04); the server decides it, the page shows it.
+        details.get("bikes").forEach(bike -> assertThat("AVAILABLE".equals(bike.get("offer").asString()))
             .as("reservable " + bike.get("type").asString())
             .isEqualTo(bike.get("type").asString().equals(type)));
     }
@@ -82,7 +83,10 @@ public class TerminalDetailsSteps {
         assertThat(details.get("bikes").isArray()).isTrue();
     }
 
-    /** A short-use bike of this type docked at the terminal, in service and reporting this battery now. */
+    /**
+     * A short-use bike of this type docked at the terminal, in service and reporting this battery now; a docked bike
+     * below 100 % reports that it charges (BR-10).
+     */
     private void dockedBike(String terminal, String type, int battery) {
         String bike = fleet.registerBike(terminal, type, "SHORT");
         fleet.activate(bike);

@@ -27,40 +27,45 @@ class BikeOfferTest {
     private final Terminal library = new Terminal("t-1", "Library", 12, 40.63, -8.65);
 
     private Bike bike(BikeState state, Integer battery, long telemetryAgeSeconds) {
-        Bike bike = Bike.register("b-1", "UVS-0043", BikeType.E_BIKE, BikeUsage.SHORT, library);
+        return bike(BikeUsage.SHORT, state, battery, false, telemetryAgeSeconds);
+    }
+
+    private Bike bike(BikeUsage usage, BikeState state, Integer battery, boolean charging, long telemetryAgeSeconds) {
+        Bike bike = Bike.register("b-1", "UVS-0043", BikeType.E_BIKE, usage, library);
         ReflectionTestUtils.setField(bike, "state", state);
         ReflectionTestUtils.setField(bike, "batteryPct", battery);
+        ReflectionTestUtils.setField(bike, "charging", charging);
         ReflectionTestUtils.setField(bike, "lastTelemetryAt", NOW.minusSeconds(telemetryAgeSeconds));
         return bike;
     }
 
-    @ParameterizedTest(name = "battery {0}% -> {1}")
-    @DisplayName("A free bike with fresh telemetry is AVAILABLE from the threshold up, CHARGING below it (BR-04)")
-    @CsvSource({"100, AVAILABLE", "20, AVAILABLE", "19, CHARGING", "0, CHARGING"})
-    void testBatteryThreshold(int battery, BikeOffer offer) {
-        assertThat(BikeOffer.of(bike(BikeState.AVAILABLE, battery, 10), CRITERIA)).isEqualTo(offer);
+    @ParameterizedTest(name = "battery {0}%, charging {1} -> {2}")
+    @DisplayName("A free bike is AVAILABLE from the threshold up (BR-04); below it, CHARGING or NOT_CHARGING by its flag (BR-10)")
+    @CsvSource({"100, false, AVAILABLE", "20, false, AVAILABLE", "20, true, AVAILABLE", "19, true, CHARGING",
+        "0, true, CHARGING", "19, false, NOT_CHARGING", "0, false, NOT_CHARGING"})
+    void testBatteryThreshold(int battery, boolean charging, BikeOffer offer) {
+        assertThat(BikeOffer.of(bike(BikeUsage.SHORT, BikeState.AVAILABLE, battery, charging, 10), CRITERIA))
+            .isEqualTo(offer);
     }
 
     @ParameterizedTest(name = "telemetry {0} s old -> {1}")
-    @DisplayName("A bike whose telemetry is too old is UNAVAILABLE: its battery and position are not known (BR-04)")
-    @CsvSource({"299, AVAILABLE", "300, UNAVAILABLE"})
+    @DisplayName("A bike whose telemetry is too old has NO_RECENT_TELEMETRY: its battery and position are not known (BR-04)")
+    @CsvSource({"299, AVAILABLE", "300, NO_RECENT_TELEMETRY"})
     void testFreshness(long age, BikeOffer offer) {
         assertThat(BikeOffer.of(bike(BikeState.AVAILABLE, 80, age), CRITERIA)).isEqualTo(offer);
-        assertThat(BikeOffer.of(bike(BikeState.AVAILABLE, 5, age), CRITERIA))
-            .isEqualTo(offer == BikeOffer.AVAILABLE ? BikeOffer.CHARGING : BikeOffer.UNAVAILABLE);
     }
 
     @Test
-    @DisplayName("A bike that never reported its battery is UNAVAILABLE")
+    @DisplayName("A bike that never reported its battery has NO_RECENT_TELEMETRY")
     void testUnknownBattery() {
-        assertThat(BikeOffer.of(bike(BikeState.AVAILABLE, null, 10), CRITERIA)).isEqualTo(BikeOffer.UNAVAILABLE);
+        assertThat(BikeOffer.of(bike(BikeState.AVAILABLE, null, 10), CRITERIA)).isEqualTo(BikeOffer.NO_RECENT_TELEMETRY);
     }
 
-    @Test
-    @DisplayName("Only AVAILABLE is reservable")
-    void testReservable() {
-        assertThat(BikeOffer.AVAILABLE.isReservable()).isTrue();
-        assertThat(BikeOffer.CHARGING.isReservable()).isFalse();
-        assertThat(BikeOffer.UNAVAILABLE.isReservable()).isFalse();
+    @ParameterizedTest(name = "{0} {1} -> {2}")
+    @DisplayName("Every other docked bike says why it cannot be taken: reserved, in maintenance or held for plans")
+    @CsvSource({"SHORT, RESERVED, RESERVED", "SHORT, MAINTENANCE, IN_MAINTENANCE", "PLAN, AVAILABLE, PLAN_BIKE",
+        "PLAN, RESERVED, RESERVED", "SHORT, RETIRED, UNAVAILABLE", "SHORT, IN_USE, UNAVAILABLE"})
+    void testOtherBikes(BikeUsage usage, BikeState state, BikeOffer offer) {
+        assertThat(BikeOffer.of(bike(usage, state, 90, false, 10), CRITERIA)).isEqualTo(offer);
     }
 }
