@@ -3,6 +3,7 @@ import { Navigate } from 'react-router-dom'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { api, getSession } from './api'
+import TerminalDetails from './TerminalDetails'
 
 interface Terminal {
   id: string
@@ -58,6 +59,8 @@ export default function MapPage() {
   const markers = useRef(new Map<string, L.CircleMarker>())
   const [terminals, setTerminals] = useState<Terminal[]>([])
   const [error, setError] = useState<string | null>(null)
+  /** The terminal whose bikes are shown (US-03), opened from its marker or from the list. */
+  const [selected, setSelected] = useState<string | null>(null)
 
   useEffect(() => {
     if (!container.current || map.current) {
@@ -120,7 +123,7 @@ export default function MapPage() {
         // the counts and the empty or full state without a click, and the popup repeats them in words.
         markers.current.set(terminal.id, L.circleMarker(at, { radius: RADIUS[terminal.availability] })
           .bindTooltip(markerLabel(terminal), { permanent: true, direction: 'top' })
-          .bindPopup(markerText(terminal)).addTo(current))
+          .bindPopup(markerText(terminal)).on('click', () => setSelected(terminal.id)).addTo(current))
       }
     }
     for (const [id, marker] of markers.current) {
@@ -155,10 +158,14 @@ export default function MapPage() {
               onClick={() => map.current?.setView([terminal.latitude, terminal.longitude], 17)}
             >
               {markerText(terminal)}
+            </button>{' '}
+            <button type="button" onClick={() => setSelected(terminal.id)}>
+              Bikes at {terminal.name}
             </button>
           </li>
         ))}
       </ul>
+      {selected && <TerminalDetails terminalId={selected} onClose={() => setSelected(null)} />}
     </main>
   )
 }
