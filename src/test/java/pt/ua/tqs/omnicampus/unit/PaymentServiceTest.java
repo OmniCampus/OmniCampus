@@ -1,208 +1,172 @@
 package pt.ua.tqs.omnicampus.unit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
-import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
-import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
-import pt.ua.tqs.omnicampus.domain.RideEnded;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
 import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
+import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts;
+import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts.ChargeStep;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGateway;
+import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayTimeoutException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentService;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
-import pt.ua.tqs.omnicampus.payments.domain.FineAccessDeniedException;
+import pt.ua.tqs.omnicampus.payments.domain.FineCreated;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
-import pt.ua.tqs.omnicampus.payments.domain.Payment;
-import pt.ua.tqs.omnicampus.payments.domain.PaymentCard;
-import pt.ua.tqs.omnicampus.payments.domain.PaymentStatus;
-import pt.ua.tqs.omnicampus.payments.infrastructure.FineRepository;
-import pt.ua.tqs.omnicampus.payments.infrastructure.PaymentCardRepository;
-import pt.ua.tqs.omnicampus.payments.infrastructure.PaymentRepository;
-import pt.ua.tqs.omnicampus.service.UserService;
+import pt.ua.tqs.omnicampus.payments.domain.PaymentGatewayUnavailableException;
 
-/** Paying fines through the payment gateway (SCRUM-61, BR-25). */
+/** Paying fines through the payment gateway (SCRUM-61, BR-25), around the attempts the ledger keeps. */
 class PaymentServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-07T13:00:00Z");
     private static final String EMAIL = "ines.carvalho@uvs.example";
+    private static final ChargeStep CHARGE = new ChargeStep("p-1", "tok_visa", new BigDecimal("1.50"), "fine-f-1-0",
+        true);
+    private static final ChargeStep RECONCILE = new ChargeStep("p-1", "tok_visa", new BigDecimal("1.50"), "fine-f-1-0",
+        false);
 
-    private final FineRepository fines = mock(FineRepository.class);
-    private final PaymentRepository payments = mock(PaymentRepository.class);
-    private final PaymentCardRepository cards = mock(PaymentCardRepository.class);
+    private final PaymentAttempts attempts = mock(PaymentAttempts.class);
     private final PaymentGateway gateway = mock(PaymentGateway.class);
-    private final UserService users = mock(UserService.class);
-    private final PaymentService service = new PaymentService(fines, payments, cards, gateway, users,
-        Clock.fixed(NOW, ZoneOffset.UTC));
+    private final PaymentService service = new PaymentService(attempts, gateway);
 
     private Fine fine;
 
     @BeforeEach
     void setUp() {
-        when(users.idOf(EMAIL)).thenReturn("u-1");
         fine = Fine.overtime("f-1", "u-1", "r-1", 40, new BigDecimal("1.50"), NOW.minusSeconds(60));
-        when(fines.findByIdForUpdate("f-1")).thenReturn(Optional.of(fine));
-        when(cards.findById("u-1")).thenReturn(Optional.of(new PaymentCard("u-1", "tok_visa", NOW)));
-    }
-
-    private Payment savedPayment() {
-        ArgumentCaptor<Payment> saved = ArgumentCaptor.forClass(Payment.class);
-        verify(payments).save(saved.capture());
-        return saved.getValue();
+        when(attempts.begin("f-1", EMAIL)).thenReturn(CHARGE);
     }
 
     @Test
-    @DisplayName("An authorised charge pays the fine: PAID, and the payment is recorded as AUTHORISED")
+    @DisplayName("An authorised charge pays the fine")
     void testAuthorised() {
         when(gateway.charge("tok_visa", new BigDecimal("1.50"), "fine-f-1-0")).thenReturn(ChargeOutcome.AUTHORISED);
+        fine.markPaid();
+        when(attempts.settle("p-1", ChargeOutcome.AUTHORISED)).thenReturn(fine);
 
         FineResponse paid = service.payFine(EMAIL, "f-1");
 
         assertThat(paid.status()).isEqualTo(FineStatus.PAID);
-        Payment payment = savedPayment();
-        assertThat(payment.getStatus()).isEqualTo(PaymentStatus.AUTHORISED);
-        assertThat(payment.getAmount()).isEqualByComparingTo("1.50");
-        assertThat(payment.getFineId()).isEqualTo("f-1");
-        assertThat(payment.getUserId()).isEqualTo("u-1");
+        assertThat(paid.amount()).isEqualByComparingTo("1.50");
     }
 
     @Test
     @DisplayName("A declined charge leaves the fine UNPAID and is answered with \"payment declined\"")
     void testDeclined() {
         when(gateway.charge(anyString(), any(), anyString())).thenReturn(ChargeOutcome.DECLINED);
+        when(attempts.settle("p-1", ChargeOutcome.DECLINED)).thenReturn(fine);
 
         assertThatThrownBy(() -> service.payFine(EMAIL, "f-1"))
             .isInstanceOf(BusinessRuleViolationException.class)
             .hasMessage("payment declined");
         assertThat(fine.getStatus()).isEqualTo(FineStatus.UNPAID);
-        assertThat(savedPayment().getStatus()).isEqualTo(PaymentStatus.DECLINED);
     }
 
     @Test
-    @DisplayName("When the gateway does not answer, the user is told to try again later and the fine stays UNPAID")
+    @DisplayName("When the gateway does not answer, the user is told to try again later")
     void testNoAnswer() {
         when(gateway.charge(anyString(), any(), anyString())).thenThrow(new PaymentGatewayTimeoutException());
+        when(attempts.settle("p-1", ChargeOutcome.PENDING)).thenReturn(fine);
 
         assertThatThrownBy(() -> service.payFine(EMAIL, "f-1"))
-            .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
-                assertThat(e.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-                assertThat(e.getReason()).isEqualTo("payment gateway did not answer, try again later");
-            });
+            .isInstanceOf(PaymentGatewayUnavailableException.class)
+            .hasMessage("payment gateway did not answer, try again later");
         assertThat(fine.getStatus()).isEqualTo(FineStatus.UNPAID);
-        assertThat(savedPayment().getStatus()).isEqualTo(PaymentStatus.NO_ANSWER);
     }
 
     @Test
-    @DisplayName("A retry after no answer uses the same idempotency key; after a decline, a new one")
-    void testIdempotencyKey() {
-        when(payments.countByFineIdAndStatus("f-1", PaymentStatus.DECLINED)).thenReturn(2L);
+    @DisplayName("A gateway failure is recorded as a failed attempt, so the payment record is not lost")
+    void testGatewayFailure() {
+        when(gateway.charge(anyString(), any(), anyString())).thenThrow(new PaymentGatewayException("gateway down"));
+        when(attempts.settle("p-1", ChargeOutcome.FAILED)).thenReturn(fine);
+
+        assertThatThrownBy(() -> service.payFine(EMAIL, "f-1"))
+            .isInstanceOf(PaymentGatewayUnavailableException.class)
+            .hasMessage("payment gateway unavailable, try again later");
+        assertThat(fine.getStatus()).isEqualTo(FineStatus.UNPAID);
+    }
+
+    @Test
+    @DisplayName("A stored attempt that got no answer is asked for its status, not charged again (BR-25)")
+    void testReconcile() {
+        when(attempts.begin("f-1", EMAIL)).thenReturn(RECONCILE);
+        when(gateway.status("fine-f-1-0")).thenReturn(ChargeOutcome.AUTHORISED);
+        fine.markPaid();
+        when(attempts.settle("p-1", ChargeOutcome.AUTHORISED)).thenReturn(fine);
+
+        FineResponse paid = service.payFine(EMAIL, "f-1");
+
+        assertThat(paid.status()).isEqualTo(FineStatus.PAID);
+        verify(gateway, never()).charge(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("A fine that is created is charged at once, without the caller waiting for a ride event")
+    void testChargeOnCreation() {
+        when(attempts.beginQuietly("f-1")).thenReturn(Optional.of(CHARGE));
         when(gateway.charge(anyString(), any(), anyString())).thenReturn(ChargeOutcome.AUTHORISED);
 
-        service.payFine(EMAIL, "f-1");
+        service.onFineCreated(new FineCreated("f-1"));
 
-        verify(gateway).charge("tok_visa", new BigDecimal("1.50"), "fine-f-1-2");
+        verify(attempts).settle("p-1", ChargeOutcome.AUTHORISED);
     }
 
     @Test
-    @DisplayName("Without a registered card the fine cannot be paid")
-    void testNoCard() {
-        when(cards.findById("u-1")).thenReturn(Optional.empty());
+    @DisplayName("A fine that needs no charge (paid, or without a card) is not sent to the gateway")
+    void testNothingToCharge() {
+        when(attempts.beginQuietly("f-1")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.payFine(EMAIL, "f-1"))
-            .isInstanceOf(BusinessRuleViolationException.class)
-            .hasMessage("no payment card registered");
+        service.onFineCreated(new FineCreated("f-1"));
+
         verifyNoInteractions(gateway);
     }
 
     @Test
-    @DisplayName("A paid fine is not charged again")
-    void testAlreadyPaid() {
-        fine.markPaid();
-
-        assertThatThrownBy(() -> service.payFine(EMAIL, "f-1"))
-            .isInstanceOf(BusinessRuleViolationException.class)
-            .hasMessage("fine is already paid");
-        verifyNoInteractions(gateway);
-    }
-
-    @Test
-    @DisplayName("Another user's fine is refused, and an unknown one is not found")
-    void testOthersAndUnknown() {
-        when(users.idOf("other@uvs.example")).thenReturn("u-2");
-        when(fines.findByIdForUpdate("nope")).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.payFine("other@uvs.example", "f-1"))
-            .isInstanceOf(FineAccessDeniedException.class);
-        assertThatThrownBy(() -> service.payFine(EMAIL, "nope"))
-            .isInstanceOf(ResourceNotFoundException.class)
-            .hasMessage("fine not found");
-        verifyNoInteractions(gateway);
-    }
-
-    @Test
-    @DisplayName("When a ride ends with a fine, the fine is charged at once to the user's card")
-    void testChargedAutomatically() {
-        when(fines.findByRideIdAndStatus("r-1", FineStatus.UNPAID)).thenReturn(List.of(fine));
-        when(gateway.charge("tok_visa", new BigDecimal("1.50"), "fine-f-1-0")).thenReturn(ChargeOutcome.AUTHORISED);
-
-        service.onRideEnded(new RideEnded("r-1", "u-1", 40, NOW));
-
-        assertThat(fine.getStatus()).isEqualTo(FineStatus.PAID);
-    }
-
-    @Test
-    @DisplayName("Automatic charging never fails the ride: a decline or no answer only leaves the fine UNPAID")
+    @DisplayName("A gateway problem while charging a new fine never escapes to the ride that created it")
     void testAutomaticChargeFails() {
-        when(fines.findByRideIdAndStatus("r-1", FineStatus.UNPAID)).thenReturn(List.of(fine));
-        when(gateway.charge(anyString(), any(), anyString())).thenThrow(new PaymentGatewayTimeoutException());
+        when(attempts.beginQuietly("f-1")).thenReturn(Optional.of(CHARGE));
+        when(gateway.charge(anyString(), any(), anyString())).thenThrow(new PaymentGatewayException("gateway down"));
 
-        service.onRideEnded(new RideEnded("r-1", "u-1", 40, NOW));
-
-        assertThat(fine.getStatus()).isEqualTo(FineStatus.UNPAID);
+        assertThatCode(() -> service.onFineCreated(new FineCreated("f-1"))).doesNotThrowAnyException();
+        verify(attempts).settle("p-1", ChargeOutcome.FAILED);
     }
 
     @Test
-    @DisplayName("Without a card, a new fine waits for the user to pay it")
-    void testNoCardNoAutomaticCharge() {
-        when(cards.findById("u-1")).thenReturn(Optional.empty());
-        when(fines.findByRideIdAndStatus("r-1", FineStatus.UNPAID)).thenReturn(List.of(fine));
+    @DisplayName("The fines that were never sent to the gateway are charged by the sweeper")
+    void testSweep() {
+        when(attempts.outstandingFineIds()).thenReturn(List.of("f-1", "f-2"));
+        when(attempts.beginQuietly(anyString())).thenReturn(Optional.empty());
 
-        service.onRideEnded(new RideEnded("r-1", "u-1", 40, NOW));
+        service.chargeOutstandingFines();
 
-        verifyNoInteractions(gateway);
-        verify(payments, never()).save(any());
+        verify(attempts, times(2)).beginQuietly(anyString());
     }
 
     @Test
-    @DisplayName("Registering a card replaces the previous one")
+    @DisplayName("Registering a card is delegated to the ledger")
     void testRegisterCard() {
-        service.registerCard(EMAIL, "tok_mastercard");
+        service.registerCard(EMAIL, "tok_visa");
 
-        ArgumentCaptor<PaymentCard> saved = ArgumentCaptor.forClass(PaymentCard.class);
-        verify(cards).save(saved.capture());
-        assertThat(saved.getValue().getUserId()).isEqualTo("u-1");
-        assertThat(saved.getValue().getCardToken()).isEqualTo("tok_mastercard");
+        verify(attempts).registerCard(EMAIL, "tok_visa");
     }
 }

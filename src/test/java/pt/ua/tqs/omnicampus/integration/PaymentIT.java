@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,11 +29,12 @@ import com.jayway.jsonpath.JsonPath;
 
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Role;
-import pt.ua.tqs.omnicampus.payments.infrastructure.SimulatedPaymentGateway;
+import pt.ua.tqs.omnicampus.payments.application.PaymentService;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 
 /** Paying fines (SCRUM-61, BR-25) through the API and the simulated payment gateway, against PostgreSQL. */
+@Import(RecordingGatewayConfig.class)
 class PaymentIT extends AbstractOmniCampusIT {
 
     @Autowired
@@ -47,7 +50,10 @@ class PaymentIT extends AbstractOmniCampusIT {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private SimulatedPaymentGateway gateway;
+    private RecordingPaymentGateway gateway;
+
+    @Autowired
+    private PaymentService payments;
 
     private ApiFixture api;
     private AppUser rider;
@@ -80,8 +86,13 @@ class PaymentIT extends AbstractOmniCampusIT {
         return mvc.perform(post("/api/fines/" + fine + "/payment").header("Authorization", bearer));
     }
 
+    private List<String> paymentStatuses(String fine) {
+        return jdbc.queryForList("SELECT status FROM payments WHERE fine_id = ? ORDER BY created_at", String.class,
+            fine);
+    }
+
     @Test
-    @DisplayName("With a card registered, a new fine is charged at once and is PAID")
+    @DisplayName("With a card registered, a new fine is charged at once for its amount and is PAID")
     void testChargedAutomatically() throws Exception {
         registerCard(rider, "tok_visa").andExpect(status().isNoContent());
 
@@ -89,7 +100,7 @@ class PaymentIT extends AbstractOmniCampusIT {
 
         fines(rider).andExpect(jsonPath("$[0].status").value("PAID"))
             .andExpect(jsonPath("$[0].amount").value(1.50));
-        assertThat(gateway.chargesWith("fine-" + fine + "-0")).singleElement()
+        assertThat(gateway.charges("fine-" + fine + "-0")).singleElement()
             .satisfies(charge -> assertThat(charge.amount()).isEqualByComparingTo("1.50"));
     }
 
@@ -125,7 +136,7 @@ class PaymentIT extends AbstractOmniCampusIT {
     }
 
     @Test
-    @DisplayName("After the gateway did not answer, paying again uses the same key: PAID, charged only once")
+    @DisplayName("After the gateway did not answer, paying again asks for the status of the same key and is PAID")
     void testRetryAfterNoAnswer() throws Exception {
         registerCard(rider, "tok_timeout_once").andExpect(status().isNoContent());
         String fine = lateFine(rider);
@@ -133,7 +144,39 @@ class PaymentIT extends AbstractOmniCampusIT {
 
         pay(api.bearer(rider), fine).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAID"));
 
-        assertThat(gateway.chargesWith("fine-" + fine + "-0")).hasSize(1);
+        String key = "fine-" + fine + "-0";
+        assertThat(gateway.charges(key)).hasSize(1);
+        assertThat(gateway.statuses(key)).hasSize(1);
+        assertThat(paymentStatuses(fine)).containsExactly("NO_ANSWER", "AUTHORISED");
+    }
+
+    @Test
+    @DisplayName("A gateway failure is 503, the attempt is kept, and the fine can be paid later")
+    void testGatewayFailure() throws Exception {
+        registerCard(rider, "tok_unavailable").andExpect(status().isNoContent());
+        String fine = lateFine(rider);
+
+        fines(rider).andExpect(jsonPath("$[0].status").value("UNPAID"));
+        pay(api.bearer(rider), fine).andExpect(status().isServiceUnavailable())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.detail").value("payment gateway unavailable, try again later"));
+        assertThat(paymentStatuses(fine)).containsExactly("FAILED", "FAILED");
+
+        registerCard(rider, "tok_visa").andExpect(status().isNoContent());
+        pay(api.bearer(rider), fine).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAID"));
+    }
+
+    @Test
+    @DisplayName("A fine that was never sent to the gateway is charged by the reconciliation sweep")
+    void testSweepChargesAnUnsentFine() throws Exception {
+        String fine = lateFine(rider);
+        fines(rider).andExpect(jsonPath("$[0].status").value("UNPAID"));
+        registerCard(rider, "tok_visa").andExpect(status().isNoContent());
+
+        payments.chargeOutstandingFines();
+
+        fines(rider).andExpect(jsonPath("$[0].status").value("PAID"));
+        assertThat(gateway.charges("fine-" + fine + "-0")).hasSize(1);
     }
 
     @Test
@@ -164,6 +207,18 @@ class PaymentIT extends AbstractOmniCampusIT {
     void testInvalidCardToken() throws Exception {
         registerCard(rider, "4111 1111 1111 1111").andExpect(status().isBadRequest());
         registerCard(rider, "").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("The database keeps one attempt per idempotency key, so a key is never charged twice (BR-25)")
+    void testIdempotencyKeyUnique() throws Exception {
+        String fine = lateFine(rider);
+        String insert = "INSERT INTO payments (id, user_id, fine_id, amount, idempotency_key, status, created_at) "
+            + "VALUES (?, ?, ?, 1.50, ?, 'DECLINED', now())";
+        jdbc.update(insert, UUID.randomUUID().toString(), rider.getId(), fine, "k-1");
+
+        assertThatThrownBy(() -> jdbc.update(insert, UUID.randomUUID().toString(), rider.getId(), fine, "k-1"))
+            .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test

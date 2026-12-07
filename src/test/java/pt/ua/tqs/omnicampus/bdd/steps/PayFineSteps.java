@@ -14,8 +14,8 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import pt.ua.tqs.omnicampus.integration.MutableClock;
+import pt.ua.tqs.omnicampus.integration.RecordingPaymentGateway;
 import pt.ua.tqs.omnicampus.payments.application.FineRules;
-import pt.ua.tqs.omnicampus.payments.infrastructure.SimulatedPaymentGateway;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -28,12 +28,12 @@ public class PayFineSteps {
     private final FleetFixture fleet;
     private final MutableClock clock;
     private final FineRules rules;
-    private final SimulatedPaymentGateway gateway;
+    private final RecordingPaymentGateway gateway;
 
     private String fineId;
 
     public PayFineSteps(ApiSession api, FleetFixture fleet, MutableClock clock, FineRules rules,
-                        SimulatedPaymentGateway gateway) {
+                        RecordingPaymentGateway gateway) {
         this.api = api;
         this.fleet = fleet;
         this.clock = clock;
@@ -60,7 +60,7 @@ public class PayFineSteps {
 
     @Then("the gateway is asked to charge {bigdecimal} EUR")
     public void theGatewayIsAskedToCharge(BigDecimal amount) {
-        assertThat(gateway.chargesWith(firstKey())).singleElement()
+        assertThat(gateway.charges(firstKey())).singleElement()
             .satisfies(charge -> assertThat(charge.amount()).isEqualByComparingTo(amount));
     }
 
@@ -73,7 +73,6 @@ public class PayFineSteps {
     public void thePaymentGatewayDeclinesTheChargeOfAFine() {
         registerCard("tok_declined");
         rideEndedLate(20);
-        assertThat(gateway.chargesWith(firstKey())).isEmpty();
     }
 
     @Then("the fine is {string}")
@@ -81,7 +80,10 @@ public class PayFineSteps {
         assertThat(myFine().get("status").asString()).isEqualTo(status);
     }
 
-    /** The unpaid fine is listed for the user, who can pay it once they have a card the gateway accepts. */
+    /**
+     * The unpaid fine is what the dashboard lists, and the pay action is the endpoint the dashboard calls; the SPA
+     * page itself is SCRUM-68.
+     */
     @Then("it appears in my dashboard with a pay action")
     public void itAppearsInMyDashboardWithAPayAction() {
         assertThat(myFine().get("status").asString()).isEqualTo("UNPAID");
@@ -106,7 +108,8 @@ public class PayFineSteps {
 
     @Then("I am charged only once")
     public void iAmChargedOnlyOnce() {
-        assertThat(gateway.chargesWith(firstKey())).hasSize(1);
+        assertThat(gateway.charges(firstKey())).hasSize(1);
+        assertThat(gateway.statuses(firstKey())).hasSize(1);
         assertThat(myFine().get("status").asString()).isEqualTo("PAID");
     }
 
