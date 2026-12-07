@@ -90,7 +90,7 @@ public class TicketService {
     /** The caller's work list: the tickets assigned to them, the nearest deadline first. */
     @Transactional(readOnly = true)
     public List<TicketResponse> workList(String technicianEmail) {
-        return ticketRepository.findByAssignedTechnicianIdAndStatusOrderByDeadlineAsc(users.idOf(technicianEmail),
+        return ticketRepository.findByAssignedTechnicianIdAndStatusOrderByDeadlineAscIdAsc(users.idOf(technicianEmail),
             TicketStatus.ASSIGNED).stream().map(TicketResponse::of).toList();
     }
 
