@@ -74,7 +74,8 @@ class ActivityIT extends AbstractOmniCampusIT {
     void testOverdueRide() throws Exception {
         AppUser rider = api.endUser();
         String ride = api.rideOf(rider);
-        jdbc.update("UPDATE rides SET due_at = now() - interval '10 minutes' WHERE id = ?", ride);
+        jdbc.update("UPDATE rides SET started_at = now() - interval '2 hours', due_at = now() - interval '10 minutes' "
+            + "WHERE id = ?", ride);
 
         mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(rider)))
             .andExpect(status().isOk())
