@@ -3,6 +3,7 @@ package pt.ua.tqs.omnicampus.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.ua.tqs.omnicampus.integration.ApiFixture.inMinutes;
@@ -22,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
 
@@ -30,7 +32,7 @@ import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 
-/** Subscribing to rental plans (SCRUM-51): BR-11, BR-12 and BR-13 against PostgreSQL. */
+/** Subscribing to rental plans (SCRUM-51) and paying them (SCRUM-52): BR-11 to BR-14 against PostgreSQL. */
 class PlanIT extends AbstractOmniCampusIT {
 
     private static final String ACTIVE_PLAN = "user already has an active plan or waiting request";
@@ -54,6 +56,29 @@ class PlanIT extends AbstractOmniCampusIT {
         api = new ApiFixture(mvc, tokenProvider, jdbc, users);
     }
 
+    private ResultActions registerCard(AppUser user) throws Exception {
+        return mvc.perform(put("/api/me/payment-card").header("Authorization", api.bearer(user))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"cardToken\":\"tok_visa\"}"));
+    }
+
+    /**
+     * Subscribes the user and pays the plan (SCRUM-52, BR-14); returns the subscription JSON, whose plan is PENDING
+     * in the response and ACTIVE in the database.
+     */
+    private String paidPlan(AppUser user, String planType, String bikeType) throws Exception {
+        registerCard(user).andExpect(status().isNoContent());
+        String json = api.subscribe(user, planType, bikeType)
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.outcome").value("PENDING_PAYMENT"))
+            .andExpect(jsonPath("$.plan.status").value("PENDING_PAYMENT"))
+            .andReturn().getResponse().getContentAsString();
+        String plan = JsonPath.read(json, "$.plan.id");
+        mvc.perform(post("/api/plans/" + plan + "/payment").header("Authorization", api.bearer(user)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("ACTIVE"));
+        return json;
+    }
+
     @Test
     @DisplayName("Anonymous requests to subscribe or list plans get 401")
     void testAnonymous() throws Exception {
@@ -75,19 +100,16 @@ class PlanIT extends AbstractOmniCampusIT {
         AppUser holder = api.endUser();
         api.freePlanBike("E_BIKE");
 
-        String json = api.subscribe(holder, "SEMESTER", "E_BIKE")
-            .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.outcome").value("ACTIVE"))
-            .andExpect(jsonPath("$.plan.status").value("ACTIVE"))
-            .andExpect(jsonPath("$.plan.planType").value("SEMESTER"))
-            .andExpect(jsonPath("$.plan.price").value(60.00))
-            .andReturn().getResponse().getContentAsString();
+        String json = paidPlan(holder, "SEMESTER", "E_BIKE");
         String bike = JsonPath.read(json, "$.plan.bikeId");
 
         assertThat(api.bikeState(bike)).isEqualTo("RESERVED");
         mvc.perform(get("/api/plans").header("Authorization", api.bearer(holder)))
             .andExpect(jsonPath("$.length()").value(1))
-            .andExpect(jsonPath("$[0].bikeId").value(bike));
+            .andExpect(jsonPath("$[0].bikeId").value(bike))
+            .andExpect(jsonPath("$[0].planType").value("SEMESTER"))
+            .andExpect(jsonPath("$[0].price").value(60.00))
+            .andExpect(jsonPath("$[0].status").value("ACTIVE"));
         mvc.perform(get("/api/plans").header("Authorization", api.bearer(api.endUser())))
             .andExpect(jsonPath("$.length()").value(0));
     }
@@ -110,7 +132,7 @@ class PlanIT extends AbstractOmniCampusIT {
     void testOnePlanOrRequestPerUser() throws Exception {
         AppUser holder = api.endUser();
         api.freePlanBike("E_BIKE");
-        api.subscribe(holder, "MONTH", "E_BIKE").andExpect(status().isCreated());
+        paidPlan(holder, "MONTH", "E_BIKE");
         api.subscribe(holder, "YEAR", "E_BIKE").andExpect(status().isConflict())
             .andExpect(jsonPath("$.detail").value(ACTIVE_PLAN));
 
@@ -122,12 +144,25 @@ class PlanIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("A plan awaiting payment already holds the bike and the user's place (BR-12, BR-14)")
+    void testUnpaidPlanHoldsTheBike() throws Exception {
+        AppUser holder = api.endUser();
+        api.freePlanBike("E_BIKE");
+
+        api.subscribe(holder, "MONTH", "E_BIKE")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.outcome").value("PENDING_PAYMENT"))
+            .andExpect(jsonPath("$.plan.depositStatus").doesNotExist());
+        api.subscribe(holder, "YEAR", "E_BIKE").andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value(ACTIVE_PLAN));
+    }
+
+    @Test
     @DisplayName("The holder rides the plan bike without a reservation and it is held again when docked; others cannot")
     void testPlanBikeHeldForItsHolder() throws Exception {
         AppUser holder = api.endUser();
         api.freePlanBike("E_BIKE");
-        String bike = JsonPath.read(api.subscribe(holder, "MONTH", "E_BIKE").andReturn().getResponse()
-            .getContentAsString(), "$.plan.bikeId");
+        String bike = JsonPath.read(paidPlan(holder, "MONTH", "E_BIKE"), "$.plan.bikeId");
         jdbc.update("UPDATE bikes SET last_telemetry_at = now(), battery_pct = 90 WHERE id = ?", bike);
 
         AppUser other = api.endUser();
@@ -146,8 +181,7 @@ class PlanIT extends AbstractOmniCampusIT {
     void testPlanBikeWithTicket() throws Exception {
         AppUser holder = api.endUser();
         api.freePlanBike("E_BIKE");
-        String bike = JsonPath.read(api.subscribe(holder, "MONTH", "E_BIKE").andReturn().getResponse()
-            .getContentAsString(), "$.plan.bikeId");
+        String bike = JsonPath.read(paidPlan(holder, "MONTH", "E_BIKE"), "$.plan.bikeId");
 
         mvc.perform(post("/api/tickets").header("Authorization", api.operator()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"bikeId\":\"%s\",\"severity\":\"HIGH\",\"description\":\"brakes\"}".formatted(bike)))
@@ -165,6 +199,13 @@ class PlanIT extends AbstractOmniCampusIT {
         api.noFreePlanBike("CARGO_BIKE");
         api.freePlanBike("CARGO_BIKE");
         List<AppUser> applicants = List.of(api.endUser(), api.endUser());
+        applicants.forEach(user -> {
+            try {
+                registerCard(user).andExpect(status().isNoContent());
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
         CountDownLatch start = new CountDownLatch(1);
 
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
@@ -175,7 +216,7 @@ class PlanIT extends AbstractOmniCampusIT {
             })).toList();
             start.countDown();
             assertThat(List.of(outcomes.get(0).get(), outcomes.get(1).get()))
-                .containsExactlyInAnyOrder("ACTIVE", "WAITING");
+                .containsExactlyInAnyOrder("PENDING_PAYMENT", "WAITING");
         }
     }
 

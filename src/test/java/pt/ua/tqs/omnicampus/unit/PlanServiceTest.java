@@ -69,15 +69,15 @@ class PlanServiceTest {
     }
 
     @Test
-    @DisplayName("With a free plan bike of the type, the plan is ACTIVE from today with that bike held (BR-13)")
+    @DisplayName("With a free plan bike of the type, the plan waits for payment from today with that bike held (BR-14)")
     void testSubscribe() {
         when(bikes.holdFreePlanBike(BikeType.E_BIKE)).thenReturn(Optional.of(bike));
 
         SubscriptionResponse response = service.subscribe(EMAIL, new SubscribeRequest(PlanType.MONTH, BikeType.E_BIKE));
 
-        assertThat(response.outcome()).isEqualTo(SubscriptionResponse.Outcome.ACTIVE);
+        assertThat(response.outcome()).isEqualTo(SubscriptionResponse.Outcome.PENDING_PAYMENT);
         PlanResponse plan = response.plan();
-        assertThat(plan.status()).isEqualTo(PlanStatus.ACTIVE);
+        assertThat(plan.status()).isEqualTo(PlanStatus.PENDING_PAYMENT);
         assertThat(plan.startDate()).isEqualTo(LocalDate.parse("2026-11-20"));
         assertThat(plan.endDate()).isEqualTo(LocalDate.parse("2026-12-19"));
         assertThat(plan.price()).isEqualTo(new BigDecimal("15.00"));

@@ -68,9 +68,11 @@ public class PlanSteps {
     @Then("my plan is active until the end of {isoDate}")
     public void myPlanIsActiveUntilTheEndOf(LocalDate end) {
         assertThat(api.status()).isEqualTo(201);
-        assertThat(subscription.get("outcome").asString()).isEqualTo("ACTIVE");
-        assertThat(subscription.get("plan").get("status").asString()).isEqualTo("ACTIVE");
-        assertThat(LocalDate.parse(subscription.get("plan").get("endDate").asString())).isEqualTo(end);
+        // The subscription holds the bike but waits for its payment (SCRUM-52, BR-14).
+        assertThat(subscription.get("outcome").asString()).isEqualTo("PENDING_PAYMENT");
+        JsonNode plan = myPlan();
+        assertThat(plan.get("status").asString()).isEqualTo("ACTIVE");
+        assertThat(LocalDate.parse(plan.get("endDate").asString())).isEqualTo(end);
     }
 
     @Given("I have an active plan with the bike {string}")
@@ -115,7 +117,7 @@ public class PlanSteps {
     public void iHaveAnActivePlan() {
         aPlanBikeOfTypeIsFree("E_BIKE");
         subscribe(PlanType.SEMESTER.name(), "E_BIKE");
-        assertThat(subscription.get("outcome").asString()).isEqualTo("ACTIVE");
+        assertThat(myPlan().get("status").asString()).isEqualTo("ACTIVE");
     }
 
     @When("I subscribe to another plan")
@@ -150,7 +152,22 @@ public class PlanSteps {
 
     private void subscribe(String plan, String bikeType) {
         api.token(fleet.myToken());
+        // A plan is paid with the user's card: the simulated gateway authorises "tok_visa" (SCRUM-52, BR-14).
+        api.send("PUT", "/api/me/payment-card", Map.of("cardToken", "tok_visa"));
+        assertThat(api.status()).isEqualTo(204);
         api.send("POST", "/api/plans", Map.of("planType", plan, "bikeType", bikeType));
         subscription = api.json();
+        if (api.status() == 201 && "PENDING_PAYMENT".equals(subscription.path("outcome").asString())) {
+            api.send("POST", "/api/plans/" + subscription.get("plan").get("id").asString() + "/payment", null);
+            assertThat(api.status()).as("plan paid (SCRUM-52)").isEqualTo(200);
+        }
+    }
+
+    /** The caller's latest plan, as the plan screen reads it. */
+    private JsonNode myPlan() {
+        api.token(fleet.myToken());
+        api.send("GET", "/api/plans", null);
+        assertThat(api.status()).isEqualTo(200);
+        return api.json().get(0);
     }
 }
