@@ -236,6 +236,20 @@ public class Bike {
         }
     }
 
+    /**
+     * A maintenance ticket of the bike was closed (SCRUM-78, BR-31): with no other ticket open, a bike in MAINTENANCE
+     * goes back into service; a bike in use or reserved keeps its state.
+     */
+    public void ticketClosed() {
+        if (openTickets <= 0) {
+            throw new IllegalStateException("the bike has no open ticket");
+        }
+        openTickets--;
+        if (openTickets == 0 && state == BikeState.MAINTENANCE) {
+            state = BikeState.AVAILABLE;
+        }
+    }
+
     private void leaveDock() {
         state = BikeState.IN_USE;
         terminal = null;

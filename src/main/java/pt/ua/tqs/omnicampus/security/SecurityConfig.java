@@ -84,6 +84,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/tickets").hasAnyRole("OPERATOR", "ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/tickets/*/assignee").hasAnyRole("OPERATOR", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/tickets/work-list").hasRole("TECHNICIAN")
+                // Only the assigned technician closes a ticket (SCRUM-78, BR-31)
+                .requestMatchers(HttpMethod.PATCH, "/api/tickets/*/close").hasRole("TECHNICIAN")
                 .requestMatchers("/api/tickets/**").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
                 .anyRequest().authenticated()
             )
