@@ -26,13 +26,19 @@ import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.dto.BikeResponse;
+import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
+import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts.ChargeStep;
+import pt.ua.tqs.omnicampus.payments.application.PaymentService;
+import pt.ua.tqs.omnicampus.payments.domain.PaymentGatewayUnavailableException;
 import pt.ua.tqs.omnicampus.plans.api.PlanResponse;
 import pt.ua.tqs.omnicampus.plans.api.SubscribeRequest;
 import pt.ua.tqs.omnicampus.plans.api.SubscriptionResponse;
 import pt.ua.tqs.omnicampus.plans.application.ActivePlan;
+import pt.ua.tqs.omnicampus.plans.application.PlanCheckout;
 import pt.ua.tqs.omnicampus.plans.application.PlanRules;
 import pt.ua.tqs.omnicampus.plans.application.PlanService;
+import pt.ua.tqs.omnicampus.plans.domain.DepositStatus;
 import pt.ua.tqs.omnicampus.plans.domain.PlanStatus;
 import pt.ua.tqs.omnicampus.plans.domain.PlanType;
 import pt.ua.tqs.omnicampus.plans.domain.RentalPlan;
@@ -54,9 +60,12 @@ class PlanServiceTest {
     private final BikeService bikes = mock(BikeService.class);
     private final UserService users = mock(UserService.class);
     private final FineService fines = mock(FineService.class);
+    private final PlanCheckout checkout = mock(PlanCheckout.class);
+    private final PaymentService payments = mock(PaymentService.class);
     private final PlanRules rules = new PlanRules(CAMPUS, 30, new BigDecimal("15.00"), new BigDecimal("60.00"),
-        new BigDecimal("100.00"), List.of(LocalDate.parse("2027-02-05")), List.of(LocalDate.parse("2027-07-31")));
-    private final PlanService service = new PlanService(plans, waiting, bikes, users, fines, rules,
+        new BigDecimal("100.00"), new BigDecimal("50.00"), List.of(LocalDate.parse("2027-02-05")),
+        List.of(LocalDate.parse("2027-07-31")));
+    private final PlanService service = new PlanService(plans, waiting, bikes, users, fines, rules, checkout, payments,
         Clock.fixed(NOW, ZoneOffset.UTC));
     private final BikeResponse bike = new BikeResponse("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.PLAN,
         BikeState.RESERVED, "t-1", 80, true, 40.6, -8.6, true, NOW);
@@ -81,9 +90,12 @@ class PlanServiceTest {
         assertThat(plan.startDate()).isEqualTo(LocalDate.parse("2026-11-20"));
         assertThat(plan.endDate()).isEqualTo(LocalDate.parse("2026-12-19"));
         assertThat(plan.price()).isEqualTo(new BigDecimal("15.00"));
+        assertThat(plan.depositAmount()).isEqualByComparingTo("50.00");
+        assertThat(plan.depositStatus()).isNull();
         assertThat(plan.bikeId()).isEqualTo("b-1");
         assertThat(plan.frameNumber()).isEqualTo("UVS-0042");
         assertThat(response.waitingRequest()).isNull();
+        verify(checkout).requireCard("u-1");
     }
 
     @Test
@@ -168,5 +180,103 @@ class PlanServiceTest {
 
         assertThat(service.listOwn(EMAIL)).singleElement()
             .satisfies(p -> assertThat(p.frameNumber()).isEqualTo("UVS-0042"));
+    }
+
+    private RentalPlan paidPlan(String id) {
+        RentalPlan plan = RentalPlan.subscribe(id, "u-1", "b-1", PlanType.SEMESTER, LocalDate.parse("2026-11-20"),
+            rules.calendar(), new BigDecimal("60.00"), new BigDecimal("50.00"), NOW);
+        plan.activate();
+        return plan;
+    }
+
+    @Test
+    @DisplayName("Paying the plan activates it with the deposit held (BR-14)")
+    void testPayAuthorised() {
+        ChargeStep step = new ChargeStep("pay-1", "tok_visa", new BigDecimal("110.00"), "plan-p-1-0", true);
+        when(checkout.beginCharge(EMAIL, "p-1")).thenReturn(step);
+        when(payments.send(step)).thenReturn(ChargeOutcome.AUTHORISED);
+        RentalPlan plan = paidPlan("p-1");
+        when(checkout.settleCharge("pay-1", ChargeOutcome.AUTHORISED)).thenReturn(plan);
+        when(bikes.get("b-1")).thenReturn(bike);
+
+        PlanResponse paid = service.pay(EMAIL, "p-1");
+
+        assertThat(paid.status()).isEqualTo(PlanStatus.ACTIVE);
+        assertThat(paid.depositStatus()).isEqualTo(DepositStatus.HELD);
+        assertThat(paid.depositAmount()).isEqualByComparingTo("50.00");
+    }
+
+    @Test
+    @DisplayName("A declined charge leaves the plan waiting for payment, and the user is told \"payment declined\"")
+    void testPayDeclined() {
+        ChargeStep step = new ChargeStep("pay-1", "tok_declined", new BigDecimal("110.00"), "plan-p-1-0", true);
+        when(checkout.beginCharge(EMAIL, "p-1")).thenReturn(step);
+        when(payments.send(step)).thenReturn(ChargeOutcome.DECLINED);
+        when(checkout.settleCharge("pay-1", ChargeOutcome.DECLINED)).thenReturn(
+            RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.SEMESTER, LocalDate.parse("2026-11-20"),
+                rules.calendar(), new BigDecimal("60.00"), new BigDecimal("50.00"), NOW));
+
+        assertThatThrownBy(() -> service.pay(EMAIL, "p-1"))
+            .isInstanceOf(BusinessRuleViolationException.class).hasMessage("payment declined");
+    }
+
+    @Test
+    @DisplayName("When the gateway does not answer, the user is told to try again later (BR-25)")
+    void testPayNoAnswer() {
+        ChargeStep step = new ChargeStep("pay-1", "tok_timeout_once", new BigDecimal("110.00"), "plan-p-1-0", true);
+        when(checkout.beginCharge(EMAIL, "p-1")).thenReturn(step);
+        when(payments.send(step)).thenReturn(ChargeOutcome.PENDING);
+        when(checkout.settleCharge("pay-1", ChargeOutcome.PENDING)).thenReturn(
+            RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.SEMESTER, LocalDate.parse("2026-11-20"),
+                rules.calendar(), new BigDecimal("60.00"), new BigDecimal("50.00"), NOW));
+
+        assertThatThrownBy(() -> service.pay(EMAIL, "p-1"))
+            .isInstanceOf(PaymentGatewayUnavailableException.class)
+            .hasMessage("payment gateway did not answer, try again later");
+    }
+
+    @Test
+    @DisplayName("Closing the plan returns its deposit (BR-14)")
+    void testCloseReturnsTheDeposit() {
+        ChargeStep refund = new ChargeStep("pay-2", "tok_visa", new BigDecimal("50.00"), "refund-plan-p-1-0", true);
+        RentalPlan held = paidPlan("p-1");
+        when(checkout.beginRefund(EMAIL, "p-1")).thenReturn(new PlanCheckout.Closing(held, Optional.of(refund)));
+        when(payments.send(refund)).thenReturn(ChargeOutcome.AUTHORISED);
+        RentalPlan closed = paidPlan("p-1");
+        closed.close();
+        closed.refundDeposit();
+        when(checkout.settleRefund("pay-2", ChargeOutcome.AUTHORISED)).thenReturn(closed);
+        when(bikes.get("b-1")).thenReturn(bike);
+
+        PlanResponse closedPlan = service.close(EMAIL, "p-1");
+
+        assertThat(closedPlan.status()).isEqualTo(PlanStatus.CLOSED);
+        assertThat(closedPlan.depositStatus()).isEqualTo(DepositStatus.REFUNDED);
+    }
+
+    @Test
+    @DisplayName("A refused refund leaves the deposit held, and the user is told the refund was declined")
+    void testCloseRefundDeclined() {
+        ChargeStep refund = new ChargeStep("pay-2", "tok_declined", new BigDecimal("50.00"), "refund-plan-p-1-0", true);
+        RentalPlan held = paidPlan("p-1");
+        when(checkout.beginRefund(EMAIL, "p-1")).thenReturn(new PlanCheckout.Closing(held, Optional.of(refund)));
+        when(payments.send(refund)).thenReturn(ChargeOutcome.DECLINED);
+        when(checkout.settleRefund("pay-2", ChargeOutcome.DECLINED)).thenReturn(held);
+
+        assertThatThrownBy(() -> service.close(EMAIL, "p-1"))
+            .isInstanceOf(BusinessRuleViolationException.class).hasMessage("deposit refund declined");
+    }
+
+    @Test
+    @DisplayName("A plan without a deposit closes without a refund (boundary)")
+    void testCloseWithoutDeposit() {
+        RentalPlan plan = RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.MONTH, LocalDate.parse("2026-11-20"),
+            rules.calendar(), new BigDecimal("15.00"), BigDecimal.ZERO, NOW);
+        plan.close();
+        when(checkout.beginRefund(EMAIL, "p-1")).thenReturn(new PlanCheckout.Closing(plan, Optional.empty()));
+        when(bikes.get("b-1")).thenReturn(bike);
+
+        assertThat(service.close(EMAIL, "p-1").status()).isEqualTo(PlanStatus.CLOSED);
+        verify(payments, never()).send(any());
     }
 }

@@ -30,6 +30,7 @@ import pt.ua.tqs.omnicampus.payments.domain.FineAccessDeniedException;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
 import pt.ua.tqs.omnicampus.payments.domain.Payment;
 import pt.ua.tqs.omnicampus.payments.domain.PaymentCard;
+import pt.ua.tqs.omnicampus.payments.domain.PaymentKind;
 import pt.ua.tqs.omnicampus.payments.domain.PaymentStatus;
 import pt.ua.tqs.omnicampus.payments.infrastructure.FineRepository;
 import pt.ua.tqs.omnicampus.payments.infrastructure.PaymentCardRepository;
@@ -201,5 +202,90 @@ class PaymentAttemptsTest {
         verify(cards).save(saved.capture());
         assertThat(saved.getValue().getUserId()).isEqualTo("u-1");
         assertThat(saved.getValue().getCardToken()).isEqualTo("tok_mastercard");
+    }
+
+    private static Payment planAttempt(String planId, String key, PaymentKind kind, BigDecimal amount) {
+        return Payment.forPlan("pay-1", "u-1", planId, amount, kind, key, NOW);
+    }
+
+    @Test
+    @DisplayName("The first attempt to charge a plan holds its price and deposit under one key (BR-14)")
+    void testFirstPlanCharge() {
+        when(payments.countByPlanIdAndKind("p-1", PaymentKind.CHARGE)).thenReturn(0L);
+
+        ChargeStep step = attempts.beginPlanCharge("p-1", "u-1", new BigDecimal("110.00"));
+
+        assertThat(step.send()).isTrue();
+        assertThat(step.idempotencyKey()).isEqualTo("plan-p-1-0");
+        assertThat(step.amount()).isEqualByComparingTo("110.00");
+        assertThat(step.cardToken()).isEqualTo("tok_visa");
+        ArgumentCaptor<Payment> saved = ArgumentCaptor.forClass(Payment.class);
+        verify(payments).save(saved.capture());
+        assertThat(saved.getValue().getPlanId()).isEqualTo("p-1");
+        assertThat(saved.getValue().getKind()).isEqualTo(PaymentKind.CHARGE);
+        assertThat(saved.getValue().getStatus()).isEqualTo(PaymentStatus.PENDING);
+    }
+
+    @Test
+    @DisplayName("A plan charge that got no answer is asked for its status under the same key (BR-25)")
+    void testPlanReconcile() {
+        Payment payment = planAttempt("p-1", "plan-p-1-0", PaymentKind.CHARGE, new BigDecimal("110.00"));
+        payment.settle(PaymentStatus.NO_ANSWER);
+        when(payments.findFirstByPlanIdAndKindOrderByCreatedAtDesc("p-1", PaymentKind.CHARGE))
+            .thenReturn(Optional.of(payment));
+
+        ChargeStep step = attempts.beginPlanCharge("p-1", "u-1", new BigDecimal("110.00"));
+
+        assertThat(step.send()).isFalse();
+        assertThat(step.idempotencyKey()).isEqualTo("plan-p-1-0");
+        verify(payments, never()).save(any(Payment.class));
+    }
+
+    @Test
+    @DisplayName("After a decline, a new charge of the plan gets a new key")
+    void testPlanNewKeyAfterDecline() {
+        Payment payment = planAttempt("p-1", "plan-p-1-0", PaymentKind.CHARGE, new BigDecimal("110.00"));
+        payment.settle(PaymentStatus.DECLINED);
+        when(payments.findFirstByPlanIdAndKindOrderByCreatedAtDesc("p-1", PaymentKind.CHARGE))
+            .thenReturn(Optional.of(payment));
+        when(payments.countByPlanIdAndKind("p-1", PaymentKind.CHARGE)).thenReturn(1L);
+
+        assertThat(attempts.beginPlanCharge("p-1", "u-1", new BigDecimal("110.00")).idempotencyKey())
+            .isEqualTo("plan-p-1-1");
+    }
+
+    @Test
+    @DisplayName("The refund of a deposit is an attempt of its own, with its own key (BR-14, BR-25)")
+    void testPlanRefund() {
+        when(payments.countByPlanIdAndKind("p-1", PaymentKind.REFUND)).thenReturn(0L);
+
+        ChargeStep step = attempts.beginPlanRefund("p-1", "u-1", new BigDecimal("50.00"));
+
+        assertThat(step.send()).isTrue();
+        assertThat(step.idempotencyKey()).isEqualTo("refund-plan-p-1-0");
+        ArgumentCaptor<Payment> saved = ArgumentCaptor.forClass(Payment.class);
+        verify(payments).save(saved.capture());
+        assertThat(saved.getValue().getKind()).isEqualTo(PaymentKind.REFUND);
+        assertThat(saved.getValue().getAmount()).isEqualByComparingTo("50.00");
+    }
+
+    @Test
+    @DisplayName("The gateway's answer to a plan payment is recorded without touching a fine")
+    void testSettlePlan() {
+        Payment payment = planAttempt("p-1", "plan-p-1-0", PaymentKind.CHARGE, new BigDecimal("110.00"));
+        when(payments.findById("pay-1")).thenReturn(Optional.of(payment));
+
+        assertThat(attempts.settlePlan("pay-1", ChargeOutcome.AUTHORISED).getStatus())
+            .isEqualTo(PaymentStatus.AUTHORISED);
+        verify(fines, never()).findByIdForUpdate(any());
+    }
+
+    @Test
+    @DisplayName("Only a user with a registered card can be charged for a plan (BR-14)")
+    void testHasCard() {
+        when(cards.existsById("u-1")).thenReturn(true);
+
+        assertThat(attempts.hasCard("u-1")).isTrue();
+        assertThat(attempts.hasCard("u-2")).isFalse();
     }
 }

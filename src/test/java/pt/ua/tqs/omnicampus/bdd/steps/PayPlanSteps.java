@@ -3,6 +3,8 @@ package pt.ua.tqs.omnicampus.bdd.steps;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.Map;
 
 import io.cucumber.java.After;
@@ -49,6 +51,7 @@ public class PayPlanSteps {
     @Given("the {string} plan costs {bigdecimal} EUR and the deposit is {bigdecimal} EUR")
     public void thePlanCostsAndTheDepositIs(String type, BigDecimal price, BigDecimal deposit) {
         assertThat(rules.priceOf(PlanType.valueOf(type))).isEqualByComparingTo(price);
+        assertThat(rules.deposit()).isEqualByComparingTo(deposit);
     }
 
     @Given("the payment gateway does not answer")
@@ -118,6 +121,33 @@ public class PayPlanSteps {
         assertThat(plan.get("status").asString()).isEqualTo("ACTIVE");
         assertThat(gateway.charges(key())).hasSize(1);
         assertThat(gateway.statuses(key())).hasSize(1);
+    }
+
+    @Given("my plan ended and the bike was returned with no unpaid fines")
+    public void myPlanEndedAndTheBikeWasReturned() {
+        subscribe();
+        confirm();
+        assertThat(api.status()).isEqualTo(200);
+        plan = api.json();
+        assertThat(fleet.bikeAsOperator(plan.get("bikeId").asString()).get("state").asString()).isNotEqualTo("IN_USE");
+        // The first campus day after the last day of the plan.
+        LocalDate end = LocalDate.parse(plan.get("endDate").asString());
+        clock.set(end.plusDays(1).atTime(LocalTime.NOON).atZone(rules.timeZone()).toInstant());
+    }
+
+    @When("the plan is closed")
+    public void thePlanIsClosed() {
+        api.token(fleet.myToken());
+        api.send("POST", "/api/plans/" + planId + "/close", null);
+        assertThat(api.status()).isEqualTo(200);
+        plan = api.json();
+    }
+
+    @Then("the deposit of {bigdecimal} EUR is refunded")
+    public void theDepositIsRefunded(BigDecimal amount) {
+        assertThat(plan.get("depositStatus").asString()).isEqualTo("REFUNDED");
+        assertThat(gateway.refunds("refund-" + key())).singleElement()
+            .satisfies(refund -> assertThat(refund.amount()).isEqualByComparingTo(amount));
     }
 
     /** Asks for a SEMESTER plan of an e-bike, with the card the gateway answers to. */
