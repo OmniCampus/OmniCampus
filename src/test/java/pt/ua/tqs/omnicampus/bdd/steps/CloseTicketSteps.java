@@ -79,6 +79,12 @@ public class CloseTicketSteps {
         assertThat(ids.getFirst()).isEqualTo(myTickets.get(1));
     }
 
+    @Given("a ticket assigned to me and another open ticket on the same bike")
+    public void aTicketAssignedToMeAndAnotherOpenTicket() {
+        aTicketAssignedToMe();
+        openTicket(bikeId, fleet.newUser(Role.TECHNICIAN, "Other Technician"), "NORMAL");
+    }
+
     @Given("a ticket assigned to me")
     public void aTicketAssignedToMe() {
         clock.set(Instant.now().truncatedTo(ChronoUnit.MINUTES));
@@ -103,6 +109,15 @@ public class CloseTicketSteps {
     @Then("the bike is {string} if it has no other open ticket")
     public void theBikeIsIfItHasNoOtherOpenTicket(String state) {
         // The bike of this scenario had this ticket only.
+        assertBikeState(state);
+    }
+
+    @Then("the bike is {string} with another ticket still open")
+    public void theBikeIsWithAnotherTicketStillOpen(String state) {
+        assertBikeState(state);
+    }
+
+    private void assertBikeState(String state) {
         assertThat(fleet.bikeAsOperator(bikeId).get("state").asString()).isEqualTo(state);
     }
 
@@ -130,8 +145,13 @@ public class CloseTicketSteps {
     /** The operator opens a ticket for a new bike and assigns it to the technician; returns the ticket id. */
     private String assignedTicket(AppUser technician, String severity) {
         bikeId = fleet.registerBike("Workshop", "E_BIKE", "SHORT");
+        return openTicket(bikeId, technician, severity);
+    }
+
+    /** The operator opens a ticket for the bike and assigns it to the technician; returns the ticket id. */
+    private String openTicket(String bike, AppUser technician, String severity) {
         api.token(fleet.operatorToken());
-        api.send("POST", "/api/tickets", Map.of("bikeId", bikeId, "severity", severity));
+        api.send("POST", "/api/tickets", Map.of("bikeId", bike, "severity", severity));
         assertThat(api.status()).isEqualTo(201);
         String id = api.json().get("id").asString();
         openedAt = Instant.parse(api.json().get("openedAt").asString());
