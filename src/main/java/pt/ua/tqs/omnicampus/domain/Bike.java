@@ -115,7 +115,8 @@ public class Bike {
     /**
      * Whether the bike is offered for a short reservation or ride (BR-04): it is AVAILABLE, belongs to the
      * short-reservation pool (so it is not held for rental plans), its last telemetry is fresh and its battery is at
-     * or above the threshold (SCRUM-50). The bike types allowed per user group are added with SCRUM-84.
+     * or above the threshold (SCRUM-50). Whether its type is allowed for the user's group is checked by the policy
+     * module (SCRUM-84).
      */
     public boolean isAvailableForShortUse(AvailabilityCriteria criteria) {
         return isFreeWithFreshTelemetry(criteria) && hasBatteryFor(criteria);

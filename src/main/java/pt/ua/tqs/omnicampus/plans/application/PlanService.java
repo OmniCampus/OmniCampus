@@ -27,6 +27,7 @@ import pt.ua.tqs.omnicampus.plans.domain.WaitingListRequest;
 import pt.ua.tqs.omnicampus.plans.domain.WaitingStatus;
 import pt.ua.tqs.omnicampus.plans.infrastructure.RentalPlanRepository;
 import pt.ua.tqs.omnicampus.plans.infrastructure.WaitingListRepository;
+import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.service.BikeService;
 import pt.ua.tqs.omnicampus.service.UserService;
 
@@ -45,16 +46,18 @@ public class PlanService {
     private final UserService users;
     private final FineService fines;
     private final PlanRules rules;
+    private final PolicyService policy;
     private final Clock clock;
 
     public PlanService(RentalPlanRepository planRepository, WaitingListRepository waitingList, BikeService bikes,
-                       UserService users, FineService fines, PlanRules rules, Clock clock) {
+                       UserService users, FineService fines, PlanRules rules, PolicyService policy, Clock clock) {
         this.planRepository = planRepository;
         this.waitingList = waitingList;
         this.bikes = bikes;
         this.users = users;
         this.fines = fines;
         this.rules = rules;
+        this.policy = policy;
         this.clock = clock;
     }
 
@@ -76,7 +79,7 @@ public class PlanService {
         Instant now = clock.instant();
         LocalDate today = LocalDate.ofInstant(now, rules.timeZone());
         // Checked before a bike is held: a date outside the calendar is refused for everyone.
-        rules.calendar().endOf(request.planType(), today);
+        policy.calendar().endOf(request.planType(), today);
         Optional<BikeResponse> bike = bikes.holdFreePlanBike(request.bikeType());
         if (bike.isEmpty()) {
             WaitingListRequest waiting = waitingList.save(WaitingListRequest.join(UUID.randomUUID().toString(), userId,
@@ -85,7 +88,7 @@ public class PlanService {
             return SubscriptionResponse.waiting(WaitingRequestResponse.of(waiting, positionOf(waiting)));
         }
         RentalPlan plan = planRepository.save(RentalPlan.subscribe(UUID.randomUUID().toString(), userId,
-            bike.get().id(), request.planType(), today, rules.calendar(), rules.priceOf(request.planType()), now));
+            bike.get().id(), request.planType(), today, policy.calendar(), policy.planPrice(request.planType()), now));
         LOG.info("{} plan {} for user {} with bike {}", plan.getPlanType(), plan.getId(), userId, plan.getBikeId());
         return SubscriptionResponse.active(PlanResponse.of(plan, bike.get().frameNumber()));
     }

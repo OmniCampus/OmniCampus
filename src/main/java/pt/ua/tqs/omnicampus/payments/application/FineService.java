@@ -17,6 +17,7 @@ import pt.ua.tqs.omnicampus.payments.api.FineResponse;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
 import pt.ua.tqs.omnicampus.payments.infrastructure.FineRepository;
+import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.service.UserService;
 
 /** Fines (payments module): the overtime fine of a ride (BR-19), and each user's fines. */
@@ -29,13 +30,13 @@ public class FineService {
     private static final Logger LOG = LoggerFactory.getLogger(FineService.class);
 
     private final FineRepository fineRepository;
-    private final FineRules rules;
+    private final PolicyService policy;
     private final UserService users;
     private final Clock clock;
 
-    public FineService(FineRepository fineRepository, FineRules rules, UserService users, Clock clock) {
+    public FineService(FineRepository fineRepository, PolicyService policy, UserService users, Clock clock) {
         this.fineRepository = fineRepository;
-        this.rules = rules;
+        this.policy = policy;
         this.users = users;
         this.clock = clock;
     }
@@ -46,7 +47,7 @@ public class FineService {
      */
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onRideEnded(RideEnded event) {
-        BigDecimal amount = rules.overtimeAmount(event.overtimeMinutes());
+        BigDecimal amount = policy.overtimeFineAmount(event.overtimeMinutes());
         if (amount.signum() == 0) {
             return;
         }

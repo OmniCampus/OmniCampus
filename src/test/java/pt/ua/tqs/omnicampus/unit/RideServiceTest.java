@@ -50,6 +50,7 @@ import pt.ua.tqs.omnicampus.repository.ReservationRepository;
 import pt.ua.tqs.omnicampus.repository.RideRepository;
 import pt.ua.tqs.omnicampus.plans.application.ActivePlan;
 import pt.ua.tqs.omnicampus.plans.application.PlanService;
+import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.service.AvailabilityRules;
 import pt.ua.tqs.omnicampus.service.ReservationRules;
 import pt.ua.tqs.omnicampus.service.ReservationService;
@@ -70,11 +71,12 @@ class RideServiceTest {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final PlanService plans = mock(PlanService.class);
     private final FineService fines = mock(FineService.class);
+    private final PolicyService policy = mock(PolicyService.class);
     private final ReservationRules reservationRules = new ReservationRules(Duration.ofMinutes(120), Duration.ofHours(24));
     private final AvailabilityRules availabilityRules = new AvailabilityRules(Duration.ofMinutes(5), 20);
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final ReservationService reservationService = new ReservationService(reservations, rides, bikes, users,
-        reservationRules, availabilityRules, fines, clock);
+        reservationRules, availabilityRules, fines, policy, clock);
     private final RideService service = new RideService(rides, reservationService, bikes, users, reservationRules,
         availabilityRules, terminals, plans, events, clock);
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);

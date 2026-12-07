@@ -2,8 +2,10 @@ package pt.ua.tqs.omnicampus.service;
 
 import java.time.Clock;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -26,6 +28,7 @@ import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
+import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.TerminalBikeCount;
 import pt.ua.tqs.omnicampus.repository.TerminalOccupancy;
@@ -42,13 +45,17 @@ public class TerminalService {
     private final BikeRepository bikeRepository;
     private final Clock clock;
     private final AvailabilityRules availability;
+    private final UserService users;
+    private final PolicyService policy;
 
     public TerminalService(TerminalRepository terminalRepository, BikeRepository bikeRepository, Clock clock,
-                           AvailabilityRules availability) {
+                           AvailabilityRules availability, UserService users, PolicyService policy) {
         this.terminalRepository = terminalRepository;
         this.bikeRepository = bikeRepository;
         this.clock = clock;
         this.availability = availability;
+        this.users = users;
+        this.policy = policy;
     }
 
     public TerminalResponse register(TerminalRequest request) {
@@ -73,18 +80,21 @@ public class TerminalService {
 
     /**
      * Lists the terminals with their free docks and the bikes available for short use (BR-04), of one type or
-     * all. End users only see terminals they can use; staff, technicians and client managers included, also see
-     * deactivated ones.
+     * all. End users only see terminals they can use and the bike types allowed for their group; staff, technicians and
+     * client managers included, also see deactivated ones and every bike type.
      */
     @Transactional(readOnly = true)
-    public List<TerminalResponse> list(Role viewer, BikeType type) {
+    public List<TerminalResponse> list(Role viewer, String email, BikeType type) {
         boolean staff = viewer.isStaff();
+        Set<BikeType> allowed = staff ? EnumSet.allOf(BikeType.class)
+            : policy.allowedBikeTypes(users.groupOf(email));
         // Telemetry older than the maximum age no longer says where the bike is or that it works, and a bike below
         // the battery threshold is left to charge (BR-04).
         AvailabilityCriteria criteria = availability.at(clock.instant());
         Map<String, List<TerminalBikeCount>> counts = bikeRepository
             .countDockedByTerminalAndType(Bike.OFFERED_STATE, Bike.OFFERED_USAGE, criteria.telemetrySince(),
                 criteria.batteryThreshold()).stream()
+            .filter(row -> allowed.contains(row.type()))
             .collect(Collectors.groupingBy(TerminalBikeCount::terminalId));
         List<Terminal> terminals = staff ? terminalRepository.findAll() : terminalRepository.findByActiveTrue();
         return terminals.stream()

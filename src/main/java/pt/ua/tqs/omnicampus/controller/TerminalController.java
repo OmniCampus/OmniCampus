@@ -45,7 +45,7 @@ public class TerminalController {
     @Operation(summary = "List terminals with their availability and free docks")
     public List<TerminalResponse> list(Authentication authentication,
             @RequestParam(required = false) BikeType type) {
-        return terminalService.list(CurrentUser.roleOf(authentication), type);
+        return terminalService.list(CurrentUser.roleOf(authentication), authentication.getName(), type);
     }
 
     @PatchMapping("/{id}/deactivate")

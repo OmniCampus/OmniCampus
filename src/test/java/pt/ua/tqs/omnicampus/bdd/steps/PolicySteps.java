@@ -2,7 +2,6 @@ package pt.ua.tqs.omnicampus.bdd.steps;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -72,6 +71,7 @@ public class PolicySteps {
     public void startScenario() {
         clock.set(SCENARIO_DATE.atTime(SCENARIO_TIME).atZone(CAMPUS).toInstant());
         jdbc.update("DELETE FROM rule_overrides");
+        jdbc.update("DELETE FROM rule_changes");
         // Registration creates only END_USER, so the client manager is seeded; every assertion goes through the API.
         manager = users.save(new AppUser(UUID.randomUUID().toString(), "policy." + suffix.toLowerCase() + "@uvs.example",
             "hash", "Policy Manager " + suffix, Role.CLIENT_MANAGER));
@@ -82,6 +82,7 @@ public class PolicySteps {
     @After("@SCRUM-84")
     public void endScenario() {
         jdbc.update("DELETE FROM rule_overrides");
+        jdbc.update("DELETE FROM rule_changes");
         clock.reset();
     }
 
@@ -182,7 +183,7 @@ public class PolicySteps {
         subscribe(fleet.tokenFor(fleet.newEndUser(), Role.END_USER));
         assertThat(api.status()).isEqualTo(201);
         JsonNode plan = api.json().get("plan");
-        assertThat(plan.get("price").decimalValue()).isEqualTo(new BigDecimal("55.00"));
+        assertThat(plan.get("price").decimalValue()).isEqualByComparingTo("55.00");
         assertThat(LocalDate.parse(plan.get("endDate").asString())).isEqualTo(LocalDate.of(2027, 2, 5));
     }
 
@@ -224,8 +225,10 @@ public class PolicySteps {
         assertThat(api.status()).isEqualTo(200);
         JsonNode change = null;
         for (JsonNode entry : api.json()) {
-            if (entry.get("rule").asString().equals("max-short-reservation")) {
+            if (entry.get("rule").asString().equals("max-short-reservation")
+                && entry.get("changedBy").asString().equals(manager.getFullName())) {
                 change = entry;
+                break;
             }
         }
         assertThat(change).as("the audit entry of the change").isNotNull();

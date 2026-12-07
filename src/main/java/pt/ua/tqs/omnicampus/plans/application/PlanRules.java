@@ -12,7 +12,8 @@ import pt.ua.tqs.omnicampus.plans.domain.AcademicCalendar;
 import pt.ua.tqs.omnicampus.plans.domain.PlanType;
 
 /**
- * The configurable plan rules ({@code app.plans.*}, BR-11); the client sets them with SCRUM-84.
+ * The configurable plan rules ({@code app.plans.*}, BR-11); the policy module reads them as defaults and the client
+ * manager changes them at runtime with SCRUM-84.
  *
  * @param timeZone the campus time zone, in which plans start and end on whole days
  * @param monthDays how long a MONTH plan lasts, in days (default 30)

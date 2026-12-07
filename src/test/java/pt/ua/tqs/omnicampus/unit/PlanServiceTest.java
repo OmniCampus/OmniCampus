@@ -40,6 +40,7 @@ import pt.ua.tqs.omnicampus.plans.domain.WaitingListRequest;
 import pt.ua.tqs.omnicampus.plans.domain.WaitingStatus;
 import pt.ua.tqs.omnicampus.plans.infrastructure.RentalPlanRepository;
 import pt.ua.tqs.omnicampus.plans.infrastructure.WaitingListRepository;
+import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.service.BikeService;
 import pt.ua.tqs.omnicampus.service.UserService;
 
@@ -56,7 +57,8 @@ class PlanServiceTest {
     private final FineService fines = mock(FineService.class);
     private final PlanRules rules = new PlanRules(CAMPUS, 30, new BigDecimal("15.00"), new BigDecimal("60.00"),
         new BigDecimal("100.00"), List.of(LocalDate.parse("2027-02-05")), List.of(LocalDate.parse("2027-07-31")));
-    private final PlanService service = new PlanService(plans, waiting, bikes, users, fines, rules,
+    private final PolicyService policy = mock(PolicyService.class);
+    private final PlanService service = new PlanService(plans, waiting, bikes, users, fines, rules, policy,
         Clock.fixed(NOW, ZoneOffset.UTC));
     private final BikeResponse bike = new BikeResponse("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.PLAN,
         BikeState.RESERVED, "t-1", 80, true, 40.6, -8.6, true, NOW);
@@ -66,6 +68,8 @@ class PlanServiceTest {
         when(users.lockedIdOf(EMAIL)).thenReturn("u-1");
         when(plans.save(any(RentalPlan.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(waiting.save(any(WaitingListRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(policy.calendar()).thenReturn(rules.calendar());
+        when(policy.planPrice(any())).thenAnswer(invocation -> rules.priceOf(invocation.getArgument(0)));
     }
 
     @Test

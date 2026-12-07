@@ -15,18 +15,21 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 
 import pt.ua.tqs.omnicampus.domain.RideEnded;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
-import pt.ua.tqs.omnicampus.payments.application.FineRules;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
 import pt.ua.tqs.omnicampus.payments.domain.FineType;
+import pt.ua.tqs.omnicampus.payments.domain.OvertimeFine;
 import pt.ua.tqs.omnicampus.payments.infrastructure.FineRepository;
+import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.service.UserService;
 
 class FineServiceTest {
@@ -35,9 +38,15 @@ class FineServiceTest {
 
     private final FineRepository fines = mock(FineRepository.class);
     private final UserService users = mock(UserService.class);
-    private final FineService service = new FineService(fines,
-        new FineRules(new BigDecimal("0.50"), Duration.ofMinutes(15), new BigDecimal("10.00")), users,
-        Clock.fixed(NOW, ZoneOffset.UTC));
+    private final PolicyService policy = mock(PolicyService.class);
+    private final FineService service = new FineService(fines, policy, users, Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @BeforeEach
+    void setUpPolicy() {
+        when(policy.overtimeFineAmount(ArgumentMatchers.anyLong())).thenAnswer(invocation ->
+            OvertimeFine.amount(invocation.getArgument(0), new BigDecimal("0.50"), Duration.ofMinutes(15),
+                new BigDecimal("10.00")));
+    }
 
     @Test
     @DisplayName("A ride ended with 30 minutes of overtime gets an unpaid overtime fine of 1.00 EUR (BR-19)")

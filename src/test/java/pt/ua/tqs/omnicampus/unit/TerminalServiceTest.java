@@ -14,9 +14,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -35,14 +37,17 @@ import pt.ua.tqs.omnicampus.domain.TerminalFullException;
 import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
+import pt.ua.tqs.omnicampus.domain.UserGroup;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
+import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.TerminalBikeCount;
 import pt.ua.tqs.omnicampus.repository.TerminalOccupancy;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 import pt.ua.tqs.omnicampus.service.AvailabilityRules;
 import pt.ua.tqs.omnicampus.service.TerminalService;
+import pt.ua.tqs.omnicampus.service.UserService;
 
 class TerminalServiceTest {
 
@@ -50,12 +55,21 @@ class TerminalServiceTest {
     /** BR-04: telemetry is fresh while it is less than 5 minutes old. */
     private static final Instant FRESH_SINCE = NOW.minus(Duration.ofMinutes(5));
     private static final Role END_USER = Role.END_USER;
+    private static final String EMAIL = "student@uvs.example";
 
     private final TerminalRepository repository = mock(TerminalRepository.class);
     private final BikeRepository bikes = mock(BikeRepository.class);
+    private final UserService users = mock(UserService.class);
+    private final PolicyService policy = mock(PolicyService.class);
     private final TerminalService service = new TerminalService(repository, bikes, Clock.fixed(NOW, ZoneOffset.UTC),
-        new AvailabilityRules(Duration.ofMinutes(5), 20));
+        new AvailabilityRules(Duration.ofMinutes(5), 20), users, policy);
     private final TerminalRequest request = new TerminalRequest("Library", 5, 40.6, -8.6);
+
+    @BeforeEach
+    void setUpGroups() {
+        when(users.groupOf(EMAIL)).thenReturn(UserGroup.STUDENT);
+        when(policy.allowedBikeTypes(any())).thenReturn(EnumSet.allOf(BikeType.class));
+    }
 
     private static void assertDomainFailure(Runnable call, Class<? extends RuntimeException> type, String reason) {
         assertThatThrownBy(call::run).isInstanceOf(type).hasMessage(reason);
@@ -133,7 +147,7 @@ class TerminalServiceTest {
     void testAvailabilityPerTerminal() {
         fleet();
 
-        List<TerminalResponse> terminals = service.list(END_USER, null);
+        List<TerminalResponse> terminals = service.list(END_USER, EMAIL, null);
 
         TerminalResponse library = terminals.get(0);
         assertThat(library.freeDocks()).isEqualTo(12 - 5);
@@ -153,7 +167,19 @@ class TerminalServiceTest {
     void testFilterByType(BikeType type, long expected) {
         fleet();
 
-        assertThat(service.list(END_USER, type).get(0).availableBikes()).isEqualTo(expected);
+        assertThat(service.list(END_USER, EMAIL, type).get(0).availableBikes()).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("A student sees only the bike types allowed for their group and cannot count cargo bikes (BR-04)")
+    void testGroupRestriction() {
+        fleet();
+        when(policy.allowedBikeTypes(UserGroup.STUDENT)).thenReturn(EnumSet.of(BikeType.E_BIKE));
+
+        TerminalResponse library = service.list(END_USER, EMAIL, null).get(0);
+
+        assertThat(library.availableBikes()).isEqualTo(2);
+        assertThat(library.availableByType()).containsEntry(BikeType.CARGO_BIKE, 0L);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -166,8 +192,8 @@ class TerminalServiceTest {
         when(repository.findByActiveTrue()).thenReturn(List.of(active));
         when(repository.findAll()).thenReturn(List.of(active, inactive));
 
-        assertThat(service.list(END_USER, null)).extracting("id").containsExactly("t-1");
-        assertThat(service.list(staff, null)).extracting("id").containsExactly("t-1", "t-2");
+        assertThat(service.list(END_USER, EMAIL, null)).extracting("id").containsExactly("t-1");
+        assertThat(service.list(staff, EMAIL, null)).extracting("id").containsExactly("t-1", "t-2");
     }
 
     // ---- docking at the end of a ride (SCRUM-47, BR-05)
