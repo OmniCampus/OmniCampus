@@ -25,6 +25,7 @@ import pt.ua.tqs.omnicampus.domain.TerminalFullException;
 import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
+import pt.ua.tqs.omnicampus.payments.domain.FineAccessDeniedException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
@@ -59,6 +60,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(RideAccessDeniedException.class)
     public ResponseEntity<ProblemDetail> handleRideAccessDenied(RideAccessDeniedException exception) {
+        return problem(HttpStatus.FORBIDDEN, exception.getMessage());
+    }
+
+    @ExceptionHandler(FineAccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleFineAccessDenied(FineAccessDeniedException exception) {
         return problem(HttpStatus.FORBIDDEN, exception.getMessage());
     }
 

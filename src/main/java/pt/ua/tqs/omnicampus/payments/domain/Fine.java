@@ -9,11 +9,14 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 
 /** An amount a user owes (Product Specification, Fine); it is UNPAID until paid (SCRUM-61). */
 @Entity
 @Table(name = "fines")
 public class Fine {
+
+    public static final String ALREADY_PAID = "fine is already paid";
 
     @Id
     private String id;
@@ -64,6 +67,14 @@ public class Fine {
         }
         return new Fine(id, userId, FineType.OVERTIME, amount, "overtime of " + overtimeMinutes + " minutes", rideId,
             now);
+    }
+
+    /** The fine was paid through the payment gateway (SCRUM-61). */
+    public void markPaid() {
+        if (status == FineStatus.PAID) {
+            throw new BusinessRuleViolationException(ALREADY_PAID);
+        }
+        status = FineStatus.PAID;
     }
 
     public String getId() {
