@@ -239,7 +239,7 @@ public class Bike {
 
     /**
      * A maintenance ticket of the bike was closed (SCRUM-78, BR-31): with no other ticket open, a bike in MAINTENANCE
-     * goes back into service; a bike in use or reserved keeps its state.
+     * goes back into service, whatever put it there; a bike in use or reserved keeps its state.
      */
     public void ticketClosed() {
         if (openTickets <= 0) {
