@@ -39,9 +39,9 @@ export function clearSession(): void {
   sessionStorage.removeItem(SESSION_KEY)
 }
 
-/** END_USER -> /home/end-user */
+/** END_USER -> /activity (the dashboard); every other role -> /home/<role> */
 export function homePath(role: string): string {
-  return `/home/${role.toLowerCase().replace(/_/g, '-')}`
+  return role === 'END_USER' ? '/activity' : `/home/${role.toLowerCase().replace(/_/g, '-')}`
 }
 
 /** Every API call goes through here: adds the bearer token and turns Problem Details into an Error. */
