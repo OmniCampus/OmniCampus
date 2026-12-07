@@ -30,6 +30,7 @@ import com.jayway.jsonpath.JsonPath;
 
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.PriorityClaim;
+import pt.ua.tqs.omnicampus.domain.PriorityClaimStatus;
 import pt.ua.tqs.omnicampus.domain.PriorityCriterion;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.UserGroup;
@@ -131,7 +132,7 @@ class PriorityProfileIT extends AbstractOmniCampusIT {
     }
 
     @Test
-    @DisplayName("The database itself refuses a second claim of the same criterion by one user")
+    @DisplayName("The database itself refuses a second live claim of the same criterion by one user")
     void testDuplicateClaimConstraint() {
         AppUser user = api.endUser();
         claims.saveAndFlush(PriorityClaim.declare(UUID.randomUUID().toString(), user.getId(),
@@ -140,6 +141,22 @@ class PriorityProfileIT extends AbstractOmniCampusIT {
         assertThatThrownBy(() -> claims.saveAndFlush(PriorityClaim.declare(
                 UUID.randomUUID().toString(), user.getId(), PriorityCriterion.REDUCED_MOBILITY, Instant.now())))
             .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("The database keeps every rejected claim and allows one live claim next to them")
+    void testRejectionsStayOnRecord() {
+        AppUser user = api.endUser();
+        for (int rejection = 0; rejection < 2; rejection++) {
+            PriorityClaim claim = PriorityClaim.declare(UUID.randomUUID().toString(), user.getId(),
+                PriorityCriterion.REDUCED_MOBILITY, Instant.now());
+            claim.decide(PriorityClaimStatus.REJECTED, "no supporting document", null, Instant.now());
+            claims.saveAndFlush(claim);
+        }
+        claims.saveAndFlush(PriorityClaim.declare(UUID.randomUUID().toString(), user.getId(),
+            PriorityCriterion.REDUCED_MOBILITY, Instant.now()));
+
+        assertThat(claims.findByUserIdOrderByDeclaredAt(user.getId())).hasSize(3);
     }
 
     @Test
@@ -244,25 +261,34 @@ class PriorityProfileIT extends AbstractOmniCampusIT {
     }
 
     @Test
-    @DisplayName("A rejected criterion can be declared again and goes back to pending")
+    @DisplayName("A rejected criterion is declared again in a new pending claim, and the rejection stays on record")
     void testRejectedCriterionCanBeDeclaredAgain() throws Exception {
         String owner = register(UserGroup.STUDENT);
-        String claim = JsonPath.read(declare(owner, "REDUCED_MOBILITY").andExpect(status().isCreated())
+        String rejected = JsonPath.read(declare(owner, "REDUCED_MOBILITY").andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString(), "$.id");
         String manager = api.bearer(api.user(Role.CLIENT_MANAGER));
-        decide(manager, claim, "REJECTED", "no supporting document").andExpect(status().isOk());
+        decide(manager, rejected, "REJECTED", "no supporting document").andExpect(status().isOk());
 
-        declare(owner, "REDUCED_MOBILITY")
+        String again = JsonPath.read(declare(owner, "REDUCED_MOBILITY")
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.id").value(claim))
             .andExpect(jsonPath("$.status").value("PENDING"))
             .andExpect(jsonPath("$.decidedAt").doesNotExist())
-            .andExpect(jsonPath("$.decisionReason").doesNotExist());
+            .andExpect(jsonPath("$.decisionReason").doesNotExist())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        assertThat(again).isNotEqualTo(rejected);
 
-        mvc.perform(get("/api/me").header("Authorization", owner))
-            .andExpect(jsonPath("$.claims.length()").value(1))
-            .andExpect(jsonPath("$.claims[0].status").value("PENDING"))
-            .andExpect(jsonPath("$.tier").value(3));
+        String profile = mvc.perform(get("/api/me").header("Authorization", owner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.tier").value(3))
+            .andExpect(jsonPath("$.claims.length()").value(2))
+            .andReturn().getResponse().getContentAsString();
+        java.util.List<Map<String, Object>> history = JsonPath.read(profile, "$.claims[*]");
+        assertThat(history).filteredOn(claim -> "REJECTED".equals(claim.get("status"))).singleElement()
+            .satisfies(claim -> assertThat(claim).containsEntry("id", rejected)
+                .containsEntry("decisionReason", "no supporting document")
+                .containsKey("decidedAt"));
+        assertThat(history).filteredOn(claim -> "PENDING".equals(claim.get("status"))).singleElement()
+            .satisfies(claim -> assertThat(claim).containsEntry("id", again));
     }
 
     @Test
@@ -300,9 +326,9 @@ class PriorityProfileIT extends AbstractOmniCampusIT {
     }
 
     @ParameterizedTest(name = "{0} reading the pending claims -> {1}")
-    @DisplayName("Only the client manager and the admin read the claims; an operator is refused")
+    @DisplayName("Only the client manager reads the claims; every other role is refused, the admin included (BR-03)")
     @CsvSource({"END_USER, 403, 403", "OPERATOR, 403, 403", "TECHNICIAN, 403, 403",
-        "CLIENT_MANAGER, 200, 404", "ADMIN, 200, 404"})
+        "CLIENT_MANAGER, 200, 404", "ADMIN, 403, 403"})
     void testClaimsVisibility(Role role, int listStatus, int decisionStatus) throws Exception {
         AppUser user = api.user(role);
         mvc.perform(get("/api/client/priority-claims").header("Authorization", api.bearer(user)))
@@ -312,6 +338,23 @@ class PriorityProfileIT extends AbstractOmniCampusIT {
                 .header("Authorization", api.bearer(user)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"decision\":\"VERIFIED\"}"))
             .andExpect(status().is(decisionStatus));
+    }
+
+    @Test
+    @DisplayName("An admin cannot read or decide a real claim: the criterion is health data (BR-03)")
+    void testAdminCannotSeeTheClaims() throws Exception {
+        String owner = register(UserGroup.STUDENT);
+        String claim = JsonPath.read(declare(owner, "REDUCED_MOBILITY").andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        String admin = api.bearer(api.user(Role.ADMIN));
+
+        mvc.perform(get("/api/client/priority-claims").header("Authorization", admin))
+            .andExpect(status().isForbidden());
+        decide(admin, claim, "VERIFIED", null).andExpect(status().isForbidden());
+
+        // The claim is untouched, so the client manager still decides it.
+        String manager = api.bearer(api.user(Role.CLIENT_MANAGER));
+        decide(manager, claim, "VERIFIED", null).andExpect(status().isOk());
     }
 
     @Test

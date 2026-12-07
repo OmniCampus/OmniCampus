@@ -23,6 +23,17 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
 
+# Only the health endpoint is exposed, without details: the deploy job waits for UP and the availability probe of
+# SLO7 calls it (SCRUM-20). Metrics for observability (D6) are added with their own story.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
@@ -49,9 +60,10 @@ app:
   # BR-10: a dock is flagged as not charging when its bike's battery has not risen for this long below 100 %.
   charging:
     not-charging-after: ${CHARGING_NOT_CHARGING_AFTER:60m}
-  # BR-06: the longest short reservation.
+  # BR-06: the longest short reservation, and how far ahead it may start.
   reservations:
     max-duration: ${RESERVATION_MAX_DURATION:120m}
+    max-lead-time: ${RESERVATION_MAX_LEAD_TIME:24h}
   # BR-19: overtime on a short ride is fined per started block, capped per ride (EUR).
   fines:
     overtime-per-block: ${FINES_OVERTIME_PER_BLOCK:0.50}
@@ -77,7 +89,11 @@ app:
     year-price: ${PLANS_YEAR_PRICE:100.00}
     semester-ends: ${PLANS_SEMESTER_ENDS:2027-02-05,2027-07-31}
     academic-year-ends: ${PLANS_ACADEMIC_YEAR_ENDS:2027-07-31}
+  # Demo accounts of every role (profile "demo", SCRUM-20); none are created without a password.
+  demo:
+    password: ${DEMO_PASSWORD:}
   jwt:
-    secret: "omnicampus-super-secure-secret-key-that-is-at-least-256-bits-long!"
+    # Development default only: every deployed environment sets APP_JWT_SECRET (docker-compose.prod.yml requires it).
+    secret: ${APP_JWT_SECRET:omnicampus-super-secure-secret-key-that-is-at-least-256-bits-long!}
     expiration-ms: 86400000 # 24 hours
 

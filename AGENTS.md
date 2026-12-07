@@ -17,6 +17,7 @@ OmniCampus is a campus e-bike service: an operator runs a fleet of e-bikes for a
 | `mvn verify` | Plus integration and Cucumber tests (`*IT`, Failsafe). Needs Docker (Testcontainers) |
 | `mvn verify -Dit.test=XxxIT -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false` | One IT class while iterating |
 | `mvn -B verify -Pquality` | What CI runs: all tests plus Checkstyle, SpotBugs and JaCoCo (80 % lines / 70 % branches). **Run it before opening or updating a PR** |
+| `trivy fs --offline-scan --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --skip-dirs target --skip-dirs simulator/target --skip-dirs frontend/node_modules .` | The CI dependency scan (after a Maven build, so the POMs resolve offline). A finding is fixed by upgrading, never silenced; an accepted risk goes in `.trivyignore` with its reason and needs the reviewer's agreement |
 | `cd frontend && npm ci --ignore-scripts && npm run build` | Type-check and build the SPA |
 
 ## Code rules (QA Manual 3.1, enforced by review and the `quality` profile)
@@ -42,6 +43,7 @@ OmniCampus is a campus e-bike service: an operator runs a fleet of e-bikes for a
 - Roles (`domain/Role`): `END_USER, OPERATOR, TECHNICIAN, CLIENT_MANAGER, ADMIN`. The JWT carries the bare name and authorities are `ROLE_<name>`, so use `hasRole("OPERATOR")`, never `hasRole("ROLE_OPERATOR")`.
 - Areas by URL prefix: `/api/operator/**` OPERATOR, TECHNICIAN, ADMIN; `/api/client/**` CLIENT_MANAGER, ADMIN; `/api/admin/**` ADMIN; `/api/user/**` END_USER, ADMIN. Resource paths from the spec table (for example `/api/terminals`) get method-specific matchers in `SecurityConfig`.
 - Anonymous → **401**, wrong role → **403**, another user's data → **403** (ADMIN excepted). Every new endpoint gets tests for all three plus the allowed roles.
+- A specific business rule beats the role set of its area: priority claims (`/api/client/priority-claims/**`) are visible only to the user and the client manager (BR-03), so their matcher allows `CLIENT_MANAGER` alone and sits **before** `/api/client/**`; an admin gets **403** there. Do the same for any rule that narrows an area.
 
 ## Tests (QA Manual 5.2, 5.3)
 
@@ -56,7 +58,8 @@ OmniCampus is a campus e-bike service: an operator runs a fleet of e-bikes for a
 - One branch per Jira item, from an up-to-date `main`: `SCRUM-<key>-<short-description>`.
 - Commits are small and frequent, one step of the story each. The message is `SCRUM-<key> <lowercase imperative summary>`, plus a short body explaining why.
 - PR title `SCRUM-<key> <story title>`, opened as a draft at the first push, filled in from `.github/pull_request_template.md`, with exactly one label: `ai:none`, `ai:assisted` or `ai:generated`. PRs stay small (about 400 changed lines). PRs are squash-merged.
-- Definition of done (QA Manual 4.1): Cucumber scenarios pass, business rules unit-tested with boundaries, integration and authorization tests, `-Pquality` and the SonarCloud gate green, reviewed, OpenAPI up to date, Jira key in the branch, commits and PR.
+- The item's key must be in the branch name: the GitHub for Jira app moves an item to Done when a merged PR's source branch contains its key, and only links (never transitions) the other keys it finds in the commits, title or body.
+- Definition of done (QA Manual 4.1): Cucumber scenarios pass, business rules unit-tested with boundaries, integration and authorization tests, `-Pquality` and the SonarCloud gate green, reviewed, OpenAPI up to date (`@Tag` and `@Operation` on every endpoint, checked by `OpenApiDocsIT`), Jira key in the branch, commits and PR.
 
 ## Hard limits (QA Manual 6.1)
 

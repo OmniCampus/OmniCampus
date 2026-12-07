@@ -8,6 +8,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 /** A priority criterion declared by a user (BR-03); it counts for the tier only after verification (BR-16). */
 @Entity
@@ -40,6 +41,11 @@ public class PriorityClaim {
     @Column(name = "decided_by")
     private String decidedBy;
 
+    /** Two client managers deciding the same pending claim: the second one fails this check instead of overwriting. */
+    @Version
+    @Column(nullable = false)
+    private long version;
+
     protected PriorityClaim() {
     }
 
@@ -61,15 +67,6 @@ public class PriorityClaim {
         this.decisionReason = reason;
         this.decidedBy = managerId;
         this.decidedAt = now;
-    }
-
-    /** A rejected claim may be declared again (AC 1): back to pending, with the earlier verdict cleared. */
-    public void redeclare(Instant now) {
-        this.status = PriorityClaimStatus.PENDING;
-        this.declaredAt = now;
-        this.decidedAt = null;
-        this.decisionReason = null;
-        this.decidedBy = null;
     }
 
     public String getId() {

@@ -31,7 +31,7 @@ Every story implements or enforces at least one business rule; the rules are the
 | BR-03 | Accounts | A priority claim (reduced mobility, social support grant, distance > 3 km) counts only after the client manager verifies it; the claim itself is visible only to the user and the client manager. | no | US-15, US-27 |
 | BR-04 | Availability | A bike is offered for use only if it is AVAILABLE, its battery is at or above the threshold (default 20 %), its telemetry is less than 5 minutes old, it is not held by a rental plan, and its type is allowed for the user's group. | yes | US-01, US-02, US-03, US-04, US-05, US-09, US-10, US-33 |
 | BR-05 | Availability | A bike can only be docked at an active terminal with a free dock and below the terminal's allowed capacity. | yes | US-02, US-04, US-07, US-34 |
-| BR-06 | Short reservations | A short reservation lasts at most the maximum duration (default 120 minutes) and cannot start in the past. | yes | US-05 |
+| BR-06 | Short reservations | A short reservation lasts at most the maximum duration (default 120 minutes), cannot start in the past and starts at most the maximum lead time ahead (default 24 hours). | yes | US-05 |
 | BR-07 | Short reservations | A user has at most one active short reservation or ride at a time. | no | US-05, US-06 |
 | BR-08 | Short reservations | A bike has at most one active reservation or ride at a time, even under concurrent requests. | no | US-05, US-06 |
 | BR-09 | Short reservations | A reservation not started within 15 minutes of its start time expires as a NO_SHOW and releases the bike; a reservation can be cancelled without penalty before its start time. | yes | US-08, US-19 |
@@ -199,6 +199,11 @@ Scenario: Period longer than the maximum
   Given the maximum short reservation is 120 minutes
   When I reserve a bike from 14:00 to 17:00
   Then the reservation is rejected with the message "maximum duration exceeded"
+
+Scenario: Period that starts too far ahead
+  Given a reservation can start at most 24 hours ahead
+  When I reserve a bike from 15:00 to 16:00 tomorrow
+  Then the reservation is rejected with the message "reservation starts too far ahead"
 
 Scenario: Two users reserve the same bike at the same time
   Given a single available e-bike at the terminal "Library"

@@ -7,9 +7,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import pt.ua.tqs.omnicampus.config.OpenApiConfig;
 import pt.ua.tqs.omnicampus.plans.application.PlanService;
 
 /** The waiting list as each user sees it; requests join it through {@code POST /api/plans} (SCRUM-54). */
+@Tag(name = OpenApiConfig.WAITING_LIST)
 @RestController
 @RequestMapping("/api/waiting-list-requests")
 public class WaitingListController {
@@ -22,6 +26,7 @@ public class WaitingListController {
 
     /** The caller's own requests, with their position in the list (BR-02). */
     @GetMapping
+    @Operation(summary = "List the caller's waiting-list requests, with their position")
     public List<WaitingRequestResponse> listOwn(Authentication authentication) {
         return plans.listOwnRequests(authentication.getName());
     }

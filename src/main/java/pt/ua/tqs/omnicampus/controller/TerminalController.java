@@ -14,13 +14,17 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import pt.ua.tqs.omnicampus.config.OpenApiConfig;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.security.CurrentUser;
 import pt.ua.tqs.omnicampus.service.TerminalService;
 
+@Tag(name = OpenApiConfig.TERMINALS)
 @RestController
 @RequestMapping("/api/terminals")
 public class TerminalController {
@@ -32,17 +36,20 @@ public class TerminalController {
     }
 
     @PostMapping
+    @Operation(summary = "Register a terminal (operator)")
     public ResponseEntity<TerminalResponse> register(@Valid @RequestBody TerminalRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(terminalService.register(request));
     }
 
     @GetMapping
+    @Operation(summary = "List terminals with their availability and free docks")
     public List<TerminalResponse> list(Authentication authentication,
             @RequestParam(required = false) BikeType type) {
         return terminalService.list(CurrentUser.roleOf(authentication), type);
     }
 
     @PatchMapping("/{id}/deactivate")
+    @Operation(summary = "Deactivate an empty terminal (operator)")
     public TerminalResponse deactivate(@PathVariable String id) {
         return terminalService.deactivate(id);
     }

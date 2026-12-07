@@ -19,6 +19,7 @@ class ReservationPeriodTest {
     private static final Instant NOW = Instant.parse("2026-11-26T13:00:30Z");
     private static final Instant START = Instant.parse("2026-11-26T14:00:00Z");
     private static final Duration MAX = Duration.ofMinutes(120);
+    private static final Duration LEAD = Duration.ofHours(24);
 
     @ParameterizedTest(name = "{0} minutes -> allowed={1}")
     @DisplayName("A reservation lasts at most the maximum duration (BR-06)")
@@ -27,9 +28,9 @@ class ReservationPeriodTest {
         Instant end = START.plus(Duration.ofMinutes(minutes));
 
         if (allowed) {
-            assertThat(ReservationPeriod.of(START, end, NOW, MAX)).isEqualTo(new ReservationPeriod(START, end));
+            assertThat(ReservationPeriod.of(START, end, NOW, MAX, LEAD)).isEqualTo(new ReservationPeriod(START, end));
         } else {
-            assertThatThrownBy(() -> ReservationPeriod.of(START, end, NOW, MAX))
+            assertThatThrownBy(() -> ReservationPeriod.of(START, end, NOW, MAX, LEAD))
                 .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessage("maximum duration exceeded");
         }
@@ -45,11 +46,29 @@ class ReservationPeriodTest {
         Instant end = start.plus(Duration.ofMinutes(30));
 
         if (allowed) {
-            assertThat(ReservationPeriod.of(start, end, NOW, MAX).start()).isEqualTo(start);
+            assertThat(ReservationPeriod.of(start, end, NOW, MAX, LEAD).start()).isEqualTo(start);
         } else {
-            assertThatThrownBy(() -> ReservationPeriod.of(start, end, NOW, MAX))
+            assertThatThrownBy(() -> ReservationPeriod.of(start, end, NOW, MAX, LEAD))
                 .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessage("reservation cannot start in the past");
+        }
+    }
+
+    @ParameterizedTest(name = "start {0} with the clock at 13:00:30 -> allowed={1}")
+    @DisplayName("A reservation starts at most the maximum lead time ahead (BR-06)")
+    @CsvSource({
+        "2026-11-27T13:00:29Z, true", "2026-11-27T13:00:30Z, true",
+        "2026-11-27T13:00:31Z, false", "2026-11-28T09:00:00Z, false"
+    })
+    void testMaximumLeadTime(Instant start, boolean allowed) {
+        Instant end = start.plus(Duration.ofMinutes(30));
+
+        if (allowed) {
+            assertThat(ReservationPeriod.of(start, end, NOW, MAX, LEAD).start()).isEqualTo(start);
+        } else {
+            assertThatThrownBy(() -> ReservationPeriod.of(start, end, NOW, MAX, LEAD))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessage("reservation starts too far ahead");
         }
     }
 
@@ -58,19 +77,19 @@ class ReservationPeriodTest {
     void testPastBeforeDuration() {
         Instant past = NOW.minus(Duration.ofHours(1));
 
-        assertThatThrownBy(() -> ReservationPeriod.of(past, past.plus(Duration.ofHours(5)), NOW, MAX))
+        assertThatThrownBy(() -> ReservationPeriod.of(past, past.plus(Duration.ofHours(5)), NOW, MAX, LEAD))
             .hasMessage("reservation cannot start in the past");
     }
 
     @Test
     @DisplayName("The end must be after the start")
     void testEndAfterStart() {
-        assertThatThrownBy(() -> ReservationPeriod.of(START, START, NOW, MAX))
+        assertThatThrownBy(() -> ReservationPeriod.of(START, START, NOW, MAX, LEAD))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("end must be after start");
-        assertThatThrownBy(() -> ReservationPeriod.of(START, START.minusSeconds(1), NOW, MAX))
+        assertThatThrownBy(() -> ReservationPeriod.of(START, START.minusSeconds(1), NOW, MAX, LEAD))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> ReservationPeriod.of(null, START, NOW, MAX)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> ReservationPeriod.of(START, null, NOW, MAX)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ReservationPeriod.of(null, START, NOW, MAX, LEAD)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ReservationPeriod.of(START, null, NOW, MAX, LEAD)).isInstanceOf(IllegalArgumentException.class);
     }
 }

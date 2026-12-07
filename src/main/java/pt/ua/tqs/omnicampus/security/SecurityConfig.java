@@ -56,17 +56,18 @@ public class SecurityConfig {
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 // Public endpoints
                 .requestMatchers("/api/auth/**").permitAll()
-                .requestMatchers("/api/health").permitAll()
+                // The deploy check and the availability probe (SCRUM-20); no other actuator endpoint is exposed
+                .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
-                .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/login", "/register", "/home/*").permitAll()
+                .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/login", "/register", "/map", "/home/*").permitAll()
                 // Role-based access control per area
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/operator/**").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
+                // Priority claims are visible only to the user and the client manager (BR-03), never to an admin
+                .requestMatchers("/api/client/priority-claims/**").hasRole("CLIENT_MANAGER")
                 .requestMatchers("/api/client/**").hasAnyRole("CLIENT_MANAGER", "ADMIN")
-                .requestMatchers("/api/user/**").hasAnyRole("END_USER", "ADMIN")
                 // Only end users have their own profile and priority claims (SCRUM-67)
                 .requestMatchers("/api/me", "/api/me/**").hasRole("END_USER")
-                .requestMatchers(HttpMethod.GET, "/api/nodes/**").authenticated()
                 // Everyone reads terminals; only operators and admins write
                 .requestMatchers(HttpMethod.GET, "/api/terminals/**").authenticated()
                 .requestMatchers("/api/terminals/**").hasAnyRole("OPERATOR", "ADMIN")

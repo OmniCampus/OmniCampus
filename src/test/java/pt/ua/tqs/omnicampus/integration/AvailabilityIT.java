@@ -111,7 +111,8 @@ class AvailabilityIT extends AbstractOmniCampusIT {
             .andExpect(jsonPath(terminal + ".availableByType.E_BIKE").value(hasItem(2)))
             .andExpect(jsonPath(terminal + ".availableByType.CARGO_BIKE").value(hasItem(1)))
             .andExpect(jsonPath(terminal + ".availableByType.ADAPTED_BIKE").value(hasItem(0)))
-            .andExpect(jsonPath(terminal + ".freeDocks").value(hasItem(10 - 6)));
+            .andExpect(jsonPath(terminal + ".freeDocks").value(hasItem(10 - 6)))
+            .andExpect(jsonPath(terminal + ".availability").value(hasItem("AVAILABLE")));
     }
 
     @ParameterizedTest(name = "type={0} -> {1}")
@@ -122,7 +123,9 @@ class AvailabilityIT extends AbstractOmniCampusIT {
 
         mvc.perform(get("/api/terminals").param("type", type).header("Authorization", bearer(Role.END_USER)))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[?(@.id=='" + id + "')].availableBikes").value(hasItem(expected)));
+            .andExpect(jsonPath("$[?(@.id=='" + id + "')].availableBikes").value(hasItem(expected)))
+            // The state counts every type: a type with no bike on offer must not make the terminal look empty.
+            .andExpect(jsonPath("$[?(@.id=='" + id + "')].availability").value(hasItem("AVAILABLE")));
     }
 
     @Test
@@ -163,13 +166,26 @@ class AvailabilityIT extends AbstractOmniCampusIT {
     }
 
     @Test
-    @DisplayName("A terminal without bikes shows no available bike")
+    @DisplayName("A terminal without bikes shows no available bike and is empty")
     void testEmptyTerminal() throws Exception {
         String id = terminal();
 
         mvc.perform(get("/api/terminals").header("Authorization", bearer(Role.END_USER)))
             .andExpect(jsonPath("$[?(@.id=='" + id + "')].availableBikes").value(hasItem(0)))
-            .andExpect(jsonPath("$[?(@.id=='" + id + "')].freeDocks").value(hasItem(10)));
+            .andExpect(jsonPath("$[?(@.id=='" + id + "')].freeDocks").value(hasItem(10)))
+            .andExpect(jsonPath("$[?(@.id=='" + id + "')].availability").value(hasItem("EMPTY")));
+    }
+
+    @Test
+    @DisplayName("A terminal with no free dock is full, whatever is on offer in it")
+    void testFullTerminal() throws Exception {
+        String id = terminal(1);
+        bike(id, "E_BIKE", "SHORT", "AVAILABLE");
+
+        mvc.perform(get("/api/terminals").header("Authorization", bearer(Role.END_USER)))
+            .andExpect(jsonPath("$[?(@.id=='" + id + "')].availableBikes").value(hasItem(1)))
+            .andExpect(jsonPath("$[?(@.id=='" + id + "')].freeDocks").value(hasItem(0)))
+            .andExpect(jsonPath("$[?(@.id=='" + id + "')].availability").value(hasItem("FULL")));
     }
 
     @Test

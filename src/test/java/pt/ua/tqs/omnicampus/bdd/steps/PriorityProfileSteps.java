@@ -70,24 +70,24 @@ public class PriorityProfileSteps {
         declareAsOwner("DISTANCE_OVER_3_KM");
     }
 
-    @When("the client manager verifies my referral")
-    public void theClientManagerVerifiesMyReferral() {
+    @When("the client manager verifies my claim")
+    public void theClientManagerVerifiesMyClaim() {
         decide(200, "VERIFIED", null);
     }
 
-    @When("the client manager verifies my referral again")
-    public void theClientManagerVerifiesMyReferralAgain() {
+    @When("the client manager verifies my claim again")
+    public void theClientManagerVerifiesMyClaimAgain() {
         api.expectRejection("claim already decided");
         decide(409, "VERIFIED", null);
     }
 
-    @When("the client manager rejects my referral with the reason {string}")
-    public void theClientManagerRejectsMyReferral(String reason) {
+    @When("the client manager rejects my claim with the reason {string}")
+    public void theClientManagerRejectsMyClaim(String reason) {
         decide(200, "REJECTED", reason);
     }
 
-    @When("the client manager rejects my referral without a reason")
-    public void theClientManagerRejectsMyReferralWithoutAReason() {
+    @When("the client manager rejects my claim without a reason")
+    public void theClientManagerRejectsMyClaimWithoutAReason() {
         api.expectRejection("rejection reason required");
         decide(409, "REJECTED", null);
     }
@@ -97,20 +97,20 @@ public class PriorityProfileSteps {
         logIn(seed(newEmail("operator"), UserGroup.STAFF, Role.OPERATOR));
     }
 
-    @When("I try to read the pending referrals")
-    public void iTryToReadThePendingReferrals() {
+    @When("I try to read the pending claims")
+    public void iTryToReadThePendingClaims() {
         api.send("GET", "/api/client/priority-claims", null);
     }
 
-    @When("the client manager reads the pending referrals")
-    public void theClientManagerReadsThePendingReferrals() {
+    @When("the client manager reads the pending claims")
+    public void theClientManagerReadsThePendingClaims() {
         api.token(managerToken());
         api.send("GET", "/api/client/priority-claims", null);
         assertThat(api.status()).isEqualTo(200);
     }
 
-    @Then("my profile shows the referral with the status {string}")
-    public void myProfileShowsTheReferralWithTheStatus(String status) {
+    @Then("my profile shows the claim with the status {string}")
+    public void myProfileShowsTheClaimWithTheStatus(String status) {
         JsonNode claim = claimOfMyProfile();
         assertThat(claim.get("criterion").asString()).isNotBlank();
         assertThat(claim.get("status").asString()).isEqualTo(status);
@@ -121,8 +121,8 @@ public class PriorityProfileSteps {
         assertThat(myProfile().get("tier").asInt()).isEqualTo(tier);
     }
 
-    @Then("the referral is listed for the claimant")
-    public void theReferralIsListedForTheClaimant() {
+    @Then("the claim is listed for the claimant")
+    public void theClaimIsListedForTheClaimant() {
         for (JsonNode claim : api.json()) {
             if (claim.get("id").asString().equals(claimId)) {
                 assertThat(claim.get("claimantName").asString()).isEqualTo(OWNER_NAME);
