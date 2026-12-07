@@ -1,6 +1,7 @@
 package pt.ua.tqs.omnicampus.unit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.Map;
@@ -9,8 +10,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import pt.ua.tqs.omnicampus.domain.BikeType;
+import pt.ua.tqs.omnicampus.domain.NearbyTerminal;
 import pt.ua.tqs.omnicampus.domain.TerminalAvailability;
 import pt.ua.tqs.omnicampus.domain.TerminalNeed;
 import pt.ua.tqs.omnicampus.dto.NearestTerminalResponse;
@@ -71,5 +75,37 @@ class NearestTerminalsTest {
 
         assertThat(NearestTerminals.rank(full, LAT, LON, TerminalNeed.BIKE)).isEmpty();
         assertThat(NearestTerminals.rank(full, LAT, LON, TerminalNeed.DOCK)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "type {0}, need {1} -> {2}")
+    @DisplayName("A bike type alone looks for a bike of that type; without either, every terminal is listed")
+    @CsvSource(nullValues = "-", value = {"E_BIKE, -, BIKE", "E_BIKE, BIKE, BIKE", "-, DOCK, DOCK", "-, BIKE, BIKE",
+        "-, -, -"})
+    void testNeedFor(BikeType type, TerminalNeed need, TerminalNeed expected) {
+        assertThat(NearestTerminals.needFor(type, need)).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("A bike type with a free dock is a bad request: the type applies only to bikes")
+    void testTypeWithDock() {
+        assertThatThrownBy(() -> NearestTerminals.needFor(BikeType.E_BIKE, TerminalNeed.DOCK))
+            .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+                assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThat(e.getReason()).isEqualTo("a bike type applies only when looking for a bike");
+            });
+    }
+
+    @Test
+    @DisplayName("A full terminal suggests the nearest others with a free dock, never itself, at most as many as asked")
+    void testWithFreeDocks() {
+        List<TerminalResponse> around = List.of(terminal("Full", 0, 0, 0), terminal("Library", 300, 2, 0),
+            terminal("Canteen", 100, 0, 4), terminal("Rectory", 600, 1, 3), terminal("Arts", 900, 0, 1),
+            terminal("Origin", 0, 0, 2));
+
+        List<NearbyTerminal> nearby = NearestTerminals.withFreeDocks(around, "origin", LAT, LON, 2);
+
+        assertThat(nearby).extracting(NearbyTerminal::name).containsExactly("Canteen", "Rectory");
+        assertThat(nearby.getFirst().freeDocks()).isEqualTo(4);
+        assertThat(nearby.getFirst().distanceMeters()).isEqualTo(100L);
     }
 }

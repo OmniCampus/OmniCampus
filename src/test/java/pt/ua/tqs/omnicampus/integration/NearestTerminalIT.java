@@ -17,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -169,11 +170,47 @@ class NearestTerminalIT extends AbstractOmniCampusIT {
         }
     }
 
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("A location outside the globe, or not a number, is 400")
+    @ValueSource(strings = {"latitude=91&longitude=0", "latitude=0&longitude=181", "latitude=-90.0001&longitude=0",
+        "latitude=NaN&longitude=0", "latitude=0&longitude=NaN", "latitude=Infinity&longitude=0",
+        "latitude=0&longitude=-Infinity"})
+    void testInvalidLocation(String query) throws Exception {
+        nearest(query)
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
     @Test
-    @DisplayName("A location outside the globe is 400")
-    void testInvalidLocation() throws Exception {
-        nearest("latitude=91&longitude=0").andExpect(status().isBadRequest());
-        nearest("latitude=0&longitude=181").andExpect(status().isBadRequest());
+    @DisplayName("The edges of the globe are valid locations")
+    void testEdgesOfTheGlobe() throws Exception {
+        nearest("latitude=90&longitude=180").andExpect(status().isOk());
+        nearest("latitude=-90&longitude=-180").andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("A deactivated starting terminal is refused with 409")
+    void testInactiveStart() throws Exception {
+        mvc.perform(patch("/api/terminals/" + rectory + "/deactivate").header("Authorization", bearer(Role.OPERATOR)))
+            .andExpect(status().isOk());
+
+        nearest("from=" + rectory)
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("terminal is not active"));
+    }
+
+    @Test
+    @DisplayName("A bike type alone looks for a bike of that type (BR-04)")
+    void testTypeLooksForABike() throws Exception {
+        assertThat(firstIds(nearMe("&type=E_BIKE"))).startsWith(library).doesNotContain(canteen, rectory);
+    }
+
+    @Test
+    @DisplayName("A bike type with a free dock is 400: the type applies only to bikes")
+    void testTypeWithDock() throws Exception {
+        nearMe("&type=E_BIKE&need=DOCK")
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("a bike type applies only when looking for a bike"));
     }
 
     @Test

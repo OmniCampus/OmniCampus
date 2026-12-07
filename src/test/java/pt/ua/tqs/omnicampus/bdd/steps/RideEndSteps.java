@@ -43,7 +43,8 @@ public class RideEndSteps {
         this.rules = rules;
     }
 
-    @After("@SCRUM-47")
+    /** After every scenario: other features, such as SCRUM-44, reuse these steps and their clock. */
+    @After
     public void resetTheClock() {
         clock.reset();
     }
