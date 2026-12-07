@@ -224,4 +224,17 @@ class PlanCheckoutTest {
         assertThatThrownBy(() -> checkout.requireCard("u-1"))
             .isInstanceOf(BusinessRuleViolationException.class).hasMessage("no payment card registered");
     }
+
+    @Test
+    @DisplayName("The same authorised answer twice activates the plan once, so a duplicate confirmation is harmless")
+    void testSettleChargeTwice() {
+        RentalPlan plan = endedPlan();
+        plan.activate();
+        when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
+        when(attempts.settlePlan("pay-1", ChargeOutcome.AUTHORISED)).thenReturn(planPayment("p-1", PaymentKind.CHARGE));
+
+        assertThat(checkout.settleCharge("pay-1", ChargeOutcome.AUTHORISED).getStatus())
+            .isEqualTo(PlanStatus.ACTIVE);
+        assertThat(plan.getDepositStatus()).isEqualTo(DepositStatus.HELD);
+    }
 }

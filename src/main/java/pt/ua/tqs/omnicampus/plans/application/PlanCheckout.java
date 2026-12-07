@@ -80,7 +80,8 @@ public class PlanCheckout {
     public RentalPlan settleCharge(String paymentId, ChargeOutcome outcome) {
         Payment payment = attempts.settlePlan(paymentId, outcome);
         RentalPlan plan = lockById(payment.getPlanId());
-        if (outcome == ChargeOutcome.AUTHORISED) {
+        // A concurrent confirmation of the same authorised charge finds the plan already active.
+        if (outcome == ChargeOutcome.AUTHORISED && plan.getStatus() == PlanStatus.PENDING_PAYMENT) {
             plan.activate();
             plans.save(plan);
         }
@@ -106,7 +107,7 @@ public class PlanCheckout {
     public RentalPlan settleRefund(String paymentId, ChargeOutcome outcome) {
         Payment payment = attempts.settlePlan(paymentId, outcome);
         RentalPlan plan = lockById(payment.getPlanId());
-        if (outcome == ChargeOutcome.AUTHORISED) {
+        if (outcome == ChargeOutcome.AUTHORISED && plan.getStatus() == PlanStatus.ACTIVE) {
             plan.refundDeposit();
             plan.close();
             plans.save(plan);
