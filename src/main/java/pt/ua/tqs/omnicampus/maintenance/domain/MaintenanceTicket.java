@@ -10,6 +10,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.TicketAccessDeniedException;
 
 /** A repair of a bike, tracked against the deadline of the SLA agreed with the client (SCRUM-76, BR-29). */
 @Entity
@@ -96,7 +97,7 @@ public class MaintenanceTicket {
             throw new BusinessRuleViolationException(ALREADY_CLOSED);
         }
         if (status != TicketStatus.ASSIGNED || !assignedTechnicianId.equals(technicianId)) {
-            throw new BusinessRuleViolationException(NOT_THE_ASSIGNEE);
+            throw new TicketAccessDeniedException(NOT_THE_ASSIGNEE);
         }
         this.resolution = resolution;
         this.closedAt = now;
