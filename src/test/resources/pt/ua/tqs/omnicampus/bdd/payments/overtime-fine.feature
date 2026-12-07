@@ -8,12 +8,15 @@ Feature: SCRUM-57 Overtime fine on short rides
 
     Examples:
       | minutes | amount |
-      | 0       | 0.00   |
       | 1       | 0.50   |
       | 15      | 0.50   |
       | 16      | 1.00   |
       | 300     | 10.00  |
       | 301     | 10.00  |
+
+  Scenario: No fine at the end of the allowed time
+    When a ride ends with 0 minutes of overtime
+    Then no fine is created
 
   Scenario: No fine without overtime
     When a ride ends within the allowed time
