@@ -80,6 +80,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PATCH, "/api/rides/**").hasRole("END_USER")
                 // Only end users subscribe to plans (SCRUM-51); everyone reads only their own plans
                 .requestMatchers(HttpMethod.POST, "/api/plans/**").hasRole("END_USER")
+                // Only end users answer the offer made to them (SCRUM-56)
+                .requestMatchers(HttpMethod.POST, "/api/offers/**").hasRole("END_USER")
                 // Operators and admins open maintenance tickets (SCRUM-76); technicians work on them
                 .requestMatchers(HttpMethod.POST, "/api/tickets").hasAnyRole("OPERATOR", "ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/tickets/*/assignee").hasAnyRole("OPERATOR", "ADMIN")

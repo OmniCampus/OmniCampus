@@ -29,6 +29,7 @@ public class OpenApiConfig {
     public static final String RIDES = "Rides";
     public static final String PLANS = "Rental plans";
     public static final String WAITING_LIST = "Waiting list";
+    public static final String OFFERS = "Offers";
     public static final String FINES = "Fines";
     public static final String TICKETS = "Maintenance tickets";
     public static final String OPERATOR = "Fleet monitoring";
@@ -59,6 +60,7 @@ public class OpenApiConfig {
                 tag(RIDES, "End users start a ride, end it at a terminal and see their rides"),
                 tag(PLANS, "End users subscribe to a rental plan and see their plans"),
                 tag(WAITING_LIST, "The requests waiting for a plan bike, with their position"),
+                tag(OFFERS, "End users accept or decline the plan bike offered to them, within its 48 hours"),
                 tag(FINES, "End users see their fines"),
                 tag(TICKETS, "Operators open and assign maintenance tickets; technicians see their work list"),
                 tag(OPERATOR, "Docks that are not charging and telemetry counters, for operators and technicians"),

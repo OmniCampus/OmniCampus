@@ -66,7 +66,7 @@ class WaitingListRequestTest {
     @DisplayName("An offer is accepted until its 48 hours are over, and not a minute later (BR-18)")
     void testAcceptWithinValidity(int hours, int minutes, boolean accepted) {
         WaitingListRequest request = offered();
-        Instant answer = NOW.plus(Duration.ofHours(hours)).plusMinutes(minutes);
+        Instant answer = NOW.plus(Duration.ofHours(hours)).plus(Duration.ofMinutes(minutes));
 
         if (accepted) {
             request.accept(answer);
@@ -86,7 +86,7 @@ class WaitingListRequestTest {
     void testDecline() {
         WaitingListRequest request = offered();
 
-        request.decline(NOW.plus(VALIDITY));
+        request.decline(NOW.plus(Duration.ofHours(1)));
 
         assertThat(request.getStatus()).isEqualTo(WaitingStatus.WITHDRAWN);
         assertThat(request.getOfferedBikeId()).isNull();
@@ -109,11 +109,11 @@ class WaitingListRequestTest {
         WaitingListRequest expired = offered();
         expired.expire();
         WaitingListRequest declined = offered();
-        declined.decline(NOW.plus(VALIDITY));
+        declined.decline(NOW.plus(Duration.ofHours(1)));
 
-        assertThatThrownBy(() -> expired.accept(NOW.plus(VALIDITY)))
+        assertThatThrownBy(() -> expired.accept(NOW))
             .isInstanceOf(BusinessRuleViolationException.class).hasMessage("offer is no longer open");
-        assertThatThrownBy(() -> declined.decline(NOW.plus(VALIDITY)))
+        assertThatThrownBy(() -> declined.decline(NOW))
             .isInstanceOf(BusinessRuleViolationException.class).hasMessage("offer is no longer open");
         assertThatThrownBy(expired::expire).isInstanceOf(BusinessRuleViolationException.class);
     }

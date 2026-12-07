@@ -18,6 +18,7 @@ import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.EmailAlreadyInUseException;
 import pt.ua.tqs.omnicampus.domain.EmailDomainNotAllowedException;
 import pt.ua.tqs.omnicampus.domain.InvalidCredentialsException;
+import pt.ua.tqs.omnicampus.domain.OfferAccessDeniedException;
 import pt.ua.tqs.omnicampus.domain.ReservationAccessDeniedException;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.RideAccessDeniedException;
@@ -76,6 +77,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ReservationAccessDeniedException.class)
     public ResponseEntity<ProblemDetail> handleReservationAccessDenied(ReservationAccessDeniedException exception) {
+        return problem(HttpStatus.FORBIDDEN, exception.getMessage());
+    }
+
+    @ExceptionHandler(OfferAccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleOfferAccessDenied(OfferAccessDeniedException exception) {
         return problem(HttpStatus.FORBIDDEN, exception.getMessage());
     }
 

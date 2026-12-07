@@ -108,6 +108,12 @@ public class BikeService {
         });
     }
 
+    /** Releases the plan bike held for an offer that was declined or expired (SCRUM-56, BR-18). */
+    @Transactional
+    public void releasePlanHold(String bikeId) {
+        change(bikeId, Bike::releasePlanHold);
+    }
+
     /**
      * Puts a bike in MAINTENANCE with no open ticket back into service (SCRUM-72, BR-26). A plan bike that becomes free
      * is announced, so that the waiting list offers it first (SCRUM-55, BR-17).
