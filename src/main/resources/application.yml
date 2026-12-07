@@ -43,6 +43,9 @@ logging:
     pt.ua.tqs.omnicampus: INFO
 
 app:
+  # The scheduled jobs, such as the no-show check (SCRUM-48); the tests turn them off.
+  scheduling:
+    enabled: ${SCHEDULING_ENABLED:true}
   registration:
     allowed-domains: ${REGISTRATION_ALLOWED_DOMAINS:uvs.example,ua.pt}
   # Telemetry from the fleet simulator over MQTT (SCRUM-81); the platform starts without the broker.

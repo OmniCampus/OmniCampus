@@ -23,6 +23,7 @@ public class Reservation {
     public static final String TOO_LATE_TO_CANCEL = "reservation can only be cancelled before its start time";
     public static final String RIDE_IN_PROGRESS = "a ride in progress cannot be cancelled";
     public static final String NOT_ACTIVE = "reservation is no longer active";
+    public static final String CHANGED_MEANWHILE = "the reservation changed meanwhile, try again";
 
     @Id
     private String id;

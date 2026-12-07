@@ -155,27 +155,44 @@ public class ReservationService {
             reservationRepository.saveAndFlush(reservation);
             bikeRepository.saveAndFlush(reservation.getBike());
         } catch (OptimisticLockingFailureException e) {
-            // The bike changed since it was read, for instance by a ticket; the user can try again.
-            throw new BusinessRuleViolationException(Reservation.NOT_ACTIVE);
+            // The bike changed since it was read, for instance by a ticket; the reservation is still CONFIRMED and
+            // the user can try again.
+            throw new BusinessRuleViolationException(Reservation.CHANGED_MEANWHILE);
         }
         LOG.info("reservation {} cancelled by user {}", reservation.getId(), user.getId());
         return ReservationResponse.of(reservation);
     }
 
+    /** The confirmed reservations not started within the no-show time (BR-09), for {@link ReservationExpiryJob}. */
+    @Transactional(readOnly = true)
+    public List<String> overdueNoShows() {
+        return reservationRepository.findIdsByStatusStartedBy(ReservationStatus.CONFIRMED,
+            clock.instant().minus(rules.noShowAfter()));
+    }
+
     /**
-     * Expires every confirmed reservation not started within the no-show time and releases its bike (BR-09); run by
-     * {@link ReservationExpiryJob}. Returns how many expired.
+     * Expires one overdue reservation as NO_SHOW and releases its bike (BR-09), in a transaction of its own. It first
+     * takes its user's lock, as reserving, cancelling and starting a ride do, and only then reads the reservation, so a
+     * ride started meanwhile is never overwritten. Returns whether it expired.
      */
     @Transactional
-    public int expireNoShows() {
+    public boolean expireNoShow(String reservationId) {
+        Optional<String> userId = reservationRepository.findUserIdById(reservationId);
+        if (userId.isEmpty()) {
+            return false;
+        }
+        userRepository.findByIdForUpdate(userId.get());
+        Reservation reservation = reservationRepository.findByIdWithBike(reservationId)
+            .orElseThrow(() -> new ResourceNotFoundException("reservation not found"));
         Instant now = clock.instant();
-        List<Reservation> overdue = reservationRepository.findByStatusStartedBy(ReservationStatus.CONFIRMED,
-            now.minus(rules.noShowAfter()));
-        overdue.forEach(reservation -> reservation.expire(now, rules.noShowAfter()));
-        reservationRepository.saveAllAndFlush(overdue);
-        bikeRepository.saveAllAndFlush(overdue.stream().map(Reservation::getBike).toList());
-        overdue.forEach(r -> LOG.info("reservation {} of user {} expired as a no-show", r.getId(), r.getUserId()));
-        return overdue.size();
+        if (!reservation.isOverdue(now, rules.noShowAfter())) {
+            return false;
+        }
+        reservation.expire(now, rules.noShowAfter());
+        reservationRepository.saveAndFlush(reservation);
+        bikeRepository.saveAndFlush(reservation.getBike());
+        LOG.info("reservation {} of user {} expired as a no-show", reservation.getId(), reservation.getUserId());
+        return true;
     }
 
     /** BR-07: a user has at most one active short reservation or ride. */

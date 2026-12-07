@@ -26,9 +26,13 @@ public interface ReservationRepository extends JpaRepository<Reservation, String
     @Query("select r from Reservation r join fetch r.bike where r.id = :id")
     Optional<Reservation> findByIdWithBike(@Param("id") String id);
 
-    /** The reservations in this status, with their bikes, whose period started at or before {@code cutoff} (BR-09). */
-    @Query("select r from Reservation r join fetch r.bike where r.status = :status and r.startAt <= :cutoff")
-    List<Reservation> findByStatusStartedBy(@Param("status") ReservationStatus status, @Param("cutoff") Instant cutoff);
+    /** The ids of the reservations in this status whose period started at or before {@code cutoff} (BR-09). */
+    @Query("select r.id from Reservation r where r.status = :status and r.startAt <= :cutoff")
+    List<String> findIdsByStatusStartedBy(@Param("status") ReservationStatus status, @Param("cutoff") Instant cutoff);
+
+    /** The user of a reservation, read without loading it, so it can be locked first (BR-09). */
+    @Query("select r.userId from Reservation r where r.id = :id")
+    Optional<String> findUserIdById(@Param("id") String id);
 
     /** A user's reservations with their bikes, the latest first. */
     @Query("select r from Reservation r join fetch r.bike where r.userId = :userId order by r.startAt desc")
