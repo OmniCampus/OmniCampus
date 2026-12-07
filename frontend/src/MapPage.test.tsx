@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import MapPage from './MapPage'
@@ -6,7 +6,7 @@ import MapPage from './MapPage'
 const mocks = vi.hoisted(() => ({
   api: vi.fn(),
   getSession: vi.fn(),
-  markers: [] as { radius: number; tooltip: string; permanent: boolean }[],
+  markers: [] as { radius: number; tooltip: string; permanent: boolean; click?: () => void }[],
 }))
 
 vi.mock('./api', () => ({ api: mocks.api, getSession: mocks.getSession }))
@@ -14,7 +14,9 @@ vi.mock('./api', () => ({ api: mocks.api, getSession: mocks.getSession }))
 // Leaflet needs a real browser geometry; the page is tested through its own DOM and the calls it makes on the map.
 vi.mock('leaflet', () => {
   const circleMarker = (_at: unknown, options: { radius: number }) => {
-    const drawn = { radius: options.radius, tooltip: '', permanent: false }
+    const drawn: { radius: number; tooltip: string; permanent: boolean; click?: () => void } = {
+      radius: options.radius, tooltip: '', permanent: false,
+    }
     mocks.markers.push(drawn)
     const marker = {
       bindTooltip(text: string, opts: { permanent: boolean }) {
@@ -23,6 +25,12 @@ vi.mock('leaflet', () => {
         return marker
       },
       bindPopup: () => marker,
+      on(event: string, handler: () => void) {
+        if (event === 'click') {
+          drawn.click = handler
+        }
+        return marker
+      },
       addTo: () => marker,
       setLatLng: () => marker,
       setRadius(radius: number) {
@@ -142,5 +150,61 @@ describe('MapPage', () => {
     ])
     expect(mocks.markers[1].radius).toBeGreaterThan(mocks.markers[0].radius)
     expect(mocks.markers[2].radius).toBeGreaterThan(mocks.markers[0].radius)
+  })
+
+  /** US-03: the bikes of the Library, one of each offer the server reports. */
+  const LIBRARY_DETAILS = {
+    id: 'lib', name: 'Library', docks: 12, freeDocks: 9,
+    bikes: [
+      { id: 'b1', frameNumber: 'UVS-0001', type: 'E_BIKE', batteryPct: 80, offer: 'AVAILABLE', reservable: true },
+      { id: 'b2', frameNumber: 'UVS-0002', type: 'CARGO_BIKE', batteryPct: 15, offer: 'CHARGING', reservable: false },
+      { id: 'b3', frameNumber: 'UVS-0003', type: 'E_BIKE', batteryPct: null, offer: 'UNAVAILABLE', reservable: false },
+    ],
+  }
+
+  function serve() {
+    mocks.api.mockImplementation((path: string) =>
+      Promise.resolve(path === '/api/terminals/lib' ? LIBRARY_DETAILS : TERMINALS))
+  }
+
+  it('opens the details of a terminal from the list, with each bike\'s type, battery and state in words', async () => {
+    serve()
+
+    render(<MapPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Bikes at Library' }))
+
+    const details = await screen.findByRole('region', { name: 'Terminal details' })
+    expect(mocks.api).toHaveBeenCalledWith('/api/terminals/lib')
+    expect(await within(details).findByText('9 of 12 docks free')).toBeInTheDocument()
+    const rows = within(details).getAllByRole('row').slice(1)
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'UVS-0001e-bike80%available',
+      'UVS-0002cargo-bike15%charging: battery too low to reserve',
+      'UVS-0003e-bikeunknownunavailable: no recent telemetry',
+    ])
+  })
+
+  it('opens the details from the terminal\'s marker on the map, and closes them', async () => {
+    serve()
+
+    render(<MapPage />)
+    await waitFor(() => expect(mocks.markers).toHaveLength(TERMINALS.length))
+    act(() => mocks.markers[0].click?.())
+
+    const details = await screen.findByRole('region', { name: 'Terminal details' })
+    expect(await within(details).findByRole('heading', { name: 'Library' })).toBeInTheDocument()
+    fireEvent.click(within(details).getByRole('button', { name: 'Close the details' }))
+    expect(screen.queryByRole('region', { name: 'Terminal details' })).not.toBeInTheDocument()
+  })
+
+  it('shows an alert when the details cannot be loaded', async () => {
+    mocks.api.mockImplementation((path: string) =>
+      path === '/api/terminals/lib' ? Promise.reject(new Error('terminal not found')) : Promise.resolve(TERMINALS))
+
+    render(<MapPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Bikes at Library' }))
+
+    const details = await screen.findByRole('region', { name: 'Terminal details' })
+    expect(await within(details).findByRole('alert')).toHaveTextContent('Error: terminal not found')
   })
 })
