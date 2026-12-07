@@ -64,7 +64,19 @@ class OfferAcceptanceIT extends AbstractOmniCampusIT {
         api = new ApiFixture(mvc, tokenProvider, jdbc, users);
         api.noFreePlanBike(TYPE);
         api.emptyWaitingList(TYPE);
+        endOpenOffers();
         clock.set(NOW);
+    }
+
+    /**
+     * Ends the offers other tests of the run left for this type. The database is shared, and a sweep at a fixed time
+     * would end them too and hand their released bikes to the applicant of the test.
+     */
+    private void endOpenOffers() {
+        jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE id IN (SELECT offered_bike_id"
+            + " FROM waiting_list_requests WHERE bike_type = ? AND status = 'OFFERED')", TYPE);
+        jdbc.update("UPDATE waiting_list_requests SET status = 'EXPIRED', offered_bike_id = NULL,"
+            + " offer_expires_at = NULL WHERE bike_type = ? AND status = 'OFFERED'", TYPE);
     }
 
     /** An end user of this group, with this claim verified by the client manager (BR-03). */

@@ -53,13 +53,15 @@ public class OfferSteps {
     }
 
     @After("@SCRUM-56")
-    public void resetTheClock() {
+    public void leaveNoOpenRequest() {
+        endOpenRequests();
         clock.reset();
     }
 
     @Given("I am first in the waiting list")
     public void iAmFirstInTheWaitingList() {
-        resetTheWaitingList();
+        endOpenRequests();
+        fleet.noFreePlanBike(TYPE);
         myToken = applicant(OTHER_STUDENT);
         askForPlan(myToken);
         nextToken = applicant(STAFF);
@@ -146,16 +148,15 @@ public class OfferSteps {
     // ---- helpers
 
     /**
-     * No plan bike of the type free and nothing open in its list: the database is shared by the whole run, so other
-     * scenarios leave free plan bikes, waiting requests and offers behind (QA Manual 5.3). Their bikes go out of
-     * service, so an old offer cannot be ended here and handed to an applicant of this scenario.
+     * Nothing open in the list of the type, before and after a scenario: the database is shared by the whole run, so
+     * requests and offers of other scenarios would be offered the bikes freed here (QA Manual 5.3). Their bikes go out
+     * of service, so a bike offered by an old offer never answers for this scenario's.
      */
-    private void resetTheWaitingList() {
+    private void endOpenRequests() {
         jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE id IN (SELECT offered_bike_id"
             + " FROM waiting_list_requests WHERE bike_type = ? AND status = 'OFFERED')", TYPE);
         jdbc.update("UPDATE waiting_list_requests SET status = 'EXPIRED', offered_bike_id = NULL,"
             + " offer_expires_at = NULL WHERE bike_type = ? AND status IN ('WAITING', 'OFFERED')", TYPE);
-        fleet.noFreePlanBike(TYPE);
     }
 
     /** Registers an end user of the group through the API; returns their token. */

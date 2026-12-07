@@ -104,9 +104,14 @@ public final class ApiFixture {
 
     /**
      * Makes every free plan bike of this type busy, so that the next subscription for it finds none (SCRUM-51). The
-     * database is shared by the run, so other tests may have left free plan bikes behind.
+     * database is shared by the run, so other tests may have left free plan bikes behind; an offer left for one of
+     * them would end at its deadline and release it (SCRUM-56), so those bikes go out of service too.
      */
     public void noFreePlanBike(String type) {
+        jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE id IN (SELECT offered_bike_id"
+            + " FROM waiting_list_requests WHERE bike_type = ? AND status = 'OFFERED')", type);
+        jdbc.update("UPDATE waiting_list_requests SET status = 'EXPIRED', offered_bike_id = NULL,"
+            + " offer_expires_at = NULL WHERE bike_type = ? AND status = 'OFFERED'", type);
         jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE bike_usage = 'PLAN' AND type = ? AND state = 'AVAILABLE'",
             type);
     }
