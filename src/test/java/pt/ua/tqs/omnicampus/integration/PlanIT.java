@@ -148,6 +148,7 @@ class PlanIT extends AbstractOmniCampusIT {
     void testUnpaidPlanHoldsTheBike() throws Exception {
         AppUser holder = api.endUser();
         api.freePlanBike("E_BIKE");
+        registerCard(holder).andExpect(status().isNoContent());
 
         api.subscribe(holder, "MONTH", "E_BIKE")
             .andExpect(status().isCreated())

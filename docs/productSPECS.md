@@ -601,7 +601,7 @@ The REST API is organised around the resources of the domain, under `/api`. All 
 | `/api/bikes` | Register bikes; change state (activate, deactivate, retire); relocate | Operator |
 | `/api/reservations` | Create, list own, cancel | End user |
 | `/api/rides` | Start (`POST`), end at a terminal (`PATCH`), list own | End user |
-| `/api/plans` | Subscribe, list own, end or renew | End user |
+| `/api/plans` | Subscribe, pay the price and the deposit, list own, close an ended plan, end or renew | End user |
 | `/api/waiting-list-requests` | Join, see position, withdraw | End user |
 | `/api/offers` | Accept or decline an offer | End user |
 | `/api/fines` | List own fines, pay, contest; decide on contests | End user; client manager decides |

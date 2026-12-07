@@ -30,6 +30,7 @@ public class PlanSteps {
     private final MutableClock clock;
     private final PlanRules rules;
     private JsonNode subscription;
+    private int subscriptionStatus;
 
     public PlanSteps(ApiSession api, FleetFixture fleet, MutableClock clock, PlanRules rules) {
         this.api = api;
@@ -67,7 +68,7 @@ public class PlanSteps {
 
     @Then("my plan is active until the end of {isoDate}")
     public void myPlanIsActiveUntilTheEndOf(LocalDate end) {
-        assertThat(api.status()).isEqualTo(201);
+        assertThat(subscriptionStatus).isEqualTo(201);
         // The subscription holds the bike but waits for its payment (SCRUM-52, BR-14).
         assertThat(subscription.get("outcome").asString()).isEqualTo("PENDING_PAYMENT");
         JsonNode plan = myPlan();
@@ -157,6 +158,7 @@ public class PlanSteps {
         assertThat(api.status()).isEqualTo(204);
         api.send("POST", "/api/plans", Map.of("planType", plan, "bikeType", bikeType));
         subscription = api.json();
+        subscriptionStatus = api.status();
         if (api.status() == 201 && "PENDING_PAYMENT".equals(subscription.path("outcome").asString())) {
             api.send("POST", "/api/plans/" + subscription.get("plan").get("id").asString() + "/payment", null);
             assertThat(api.status()).as("plan paid (SCRUM-52)").isEqualTo(200);

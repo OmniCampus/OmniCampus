@@ -184,4 +184,15 @@ class PaymentServiceTest {
 
         verify(attempts).registerCard(EMAIL, "tok_visa");
     }
+
+    @Test
+    @DisplayName("A deposit is returned with a refund of its own key, never as a charge (BR-14, BR-25)")
+    void testRefund() {
+        ChargeStep refund = new ChargeStep("p-2", "tok_visa", new BigDecimal("50.00"), "refund-plan-p-1-0", true);
+        when(gateway.refund("tok_visa", new BigDecimal("50.00"), "refund-plan-p-1-0"))
+            .thenReturn(ChargeOutcome.AUTHORISED);
+
+        assertThat(service.refund(refund)).isEqualTo(ChargeOutcome.AUTHORISED);
+        verify(gateway, never()).charge(any(), any(), any());
+    }
 }

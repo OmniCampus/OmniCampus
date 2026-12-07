@@ -1,6 +1,7 @@
 package pt.ua.tqs.omnicampus.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -19,6 +20,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -167,7 +169,8 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
         AppUser holder = api.endUser();
         String plan = subscribe(holder, "tok_visa");
         pay(holder, plan).andExpect(status().isOk());
-        jdbc.update("UPDATE rental_plans SET end_date = current_date - 10 WHERE id = ?", plan);
+        jdbc.update("UPDATE rental_plans SET start_date = current_date - 40, end_date = current_date - 10 "
+            + "WHERE id = ?", plan);
 
         close(holder, plan).andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("CLOSED"))
@@ -228,6 +231,43 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
 
         pay(staff, "any-plan").andExpect(status().isForbidden());
         close(staff, "any-plan").andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("The database keeps one holding plan per user, so a user never holds two bikes (BR-12, BR-14)")
+    void testOneHoldingPlanPerUser() throws Exception {
+        AppUser holder = api.endUser();
+        subscribe(holder, "tok_visa");
+        String other = api.freePlanBike("E_BIKE");
+        String insert = "INSERT INTO rental_plans (id, user_id, bike_id, plan_type, start_date, end_date, price, "
+            + "deposit_amount, status, created_at) VALUES (?, ?, ?, 'MONTH', current_date, current_date + 30, 15.00, "
+            + "50.00, 'PENDING_PAYMENT', now())";
+
+        assertThatThrownBy(() -> jdbc.update(insert, ApiFixture.unique("plan"), holder.getId(), other))
+            .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("The database keeps one authorised charge per plan, so a plan is never charged twice (BR-25)")
+    void testOneAuthorisedChargePerPlan() throws Exception {
+        AppUser holder = api.endUser();
+        String plan = subscribe(holder, "tok_visa");
+        pay(holder, plan).andExpect(status().isOk());
+        String insert = "INSERT INTO payments (id, user_id, plan_id, amount, idempotency_key, kind, status, created_at) "
+            + "VALUES (?, ?, ?, 110.00, ?, 'CHARGE', 'AUTHORISED', now())";
+
+        assertThatThrownBy(() -> jdbc.update(insert, ApiFixture.unique("pay"), holder.getId(), plan,
+            ApiFixture.unique("key"))).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("A payment always targets a fine or a plan (BR-25)")
+    void testPaymentNeedsATarget() {
+        String insert = "INSERT INTO payments (id, user_id, amount, idempotency_key, kind, status, created_at) "
+            + "VALUES (?, ?, 1.50, ?, 'CHARGE', 'DECLINED', now())";
+
+        assertThatThrownBy(() -> jdbc.update(insert, ApiFixture.unique("pay"), api.endUser().getId(),
+            ApiFixture.unique("key"))).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     private Map<String, Object> payment(String plan) {

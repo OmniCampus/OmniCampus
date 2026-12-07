@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import pt.ua.tqs.omnicampus.payments.domain.Payment;
+import pt.ua.tqs.omnicampus.payments.domain.PaymentKind;
 
 @Repository
 public interface PaymentRepository extends JpaRepository<Payment, String> {
@@ -15,4 +16,10 @@ public interface PaymentRepository extends JpaRepository<Payment, String> {
 
     /** How many attempts a fine already had, so a new charge gets the next key. */
     long countByFineId(String fineId);
+
+    /** The latest attempt to charge a plan or to refund its deposit (SCRUM-52, BR-25). */
+    Optional<Payment> findFirstByPlanIdAndKindOrderByCreatedAtDesc(String planId, PaymentKind kind);
+
+    /** How many attempts a plan already had of this kind, so a new one gets the next key. */
+    long countByPlanIdAndKind(String planId, PaymentKind kind);
 }

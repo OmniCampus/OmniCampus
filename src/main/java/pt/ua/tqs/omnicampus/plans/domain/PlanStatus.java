@@ -1,6 +1,11 @@
 package pt.ua.tqs.omnicampus.plans.domain;
 
-/** ACTIVE while the plan holds its bike; payment (SCRUM-52) and the end of plans (SCRUM-53) come with their stories. */
+/**
+ * PENDING_PAYMENT while the plan holds its bike but its price and deposit are unpaid; ACTIVE once they are paid
+ * (BR-14); CLOSED when the plan ended, its bike was returned and its deposit went back.
+ */
 public enum PlanStatus {
-    ACTIVE
+    PENDING_PAYMENT,
+    ACTIVE,
+    CLOSED
 }

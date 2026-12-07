@@ -1,6 +1,7 @@
 package pt.ua.tqs.omnicampus.plans.domain;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -10,11 +11,19 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 
-/** A bike held for one user for a month, a semester or a year (SCRUM-51, BR-11, BR-13). */
+/** A bike held for one user for a month, a semester or a year (SCRUM-51, BR-11, BR-13), paid before it is active (BR-14). */
 @Entity
 @Table(name = "rental_plans")
 public class RentalPlan {
+
+    /** BR-14: only an unpaid plan can be activated, so a plan is paid once. */
+    public static final String NOT_PENDING_PAYMENT = "plan is not awaiting payment";
+    /** Only a plan that started can be closed. */
+    public static final String NOT_ACTIVE = "plan is not active";
+    /** A deposit that is not held cannot be returned. */
+    public static final String DEPOSIT_NOT_HELD = "deposit is not held";
 
     @Id
     private String id;
@@ -39,6 +48,13 @@ public class RentalPlan {
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal price;
 
+    @Column(name = "deposit_amount", nullable = false, precision = 10, scale = 2)
+    private BigDecimal depositAmount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "deposit_status")
+    private DepositStatus depositStatus;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private PlanStatus status;
@@ -50,7 +66,7 @@ public class RentalPlan {
     }
 
     private RentalPlan(String id, String userId, String bikeId, PlanType planType, LocalDate startDate,
-                       LocalDate endDate, BigDecimal price, Instant createdAt) {
+                       LocalDate endDate, BigDecimal price, BigDecimal depositAmount, Instant createdAt) {
         this.id = id;
         this.userId = userId;
         this.bikeId = bikeId;
@@ -58,17 +74,56 @@ public class RentalPlan {
         this.startDate = startDate;
         this.endDate = endDate;
         this.price = price;
-        this.status = PlanStatus.ACTIVE;
+        this.depositAmount = depositAmount;
+        this.status = PlanStatus.PENDING_PAYMENT;
         this.createdAt = createdAt;
     }
 
     /**
-     * An active plan of this type from {@code startDate}, with the bike held for it; its end comes from the calendar
-     * (BR-11). Paying it is SCRUM-52.
+     * A requested plan of this type from {@code startDate}, with the bike held for it; its end comes from the calendar
+     * (BR-11). It waits for payment before it is ACTIVE (BR-14).
      */
     public static RentalPlan subscribe(String id, String userId, String bikeId, PlanType type, LocalDate startDate,
-                                       AcademicCalendar calendar, BigDecimal price, Instant now) {
-        return new RentalPlan(id, userId, bikeId, type, startDate, calendar.endOf(type, startDate), price, now);
+                                       AcademicCalendar calendar, BigDecimal price, BigDecimal deposit, Instant now) {
+        return new RentalPlan(id, userId, bikeId, type, startDate, calendar.endOf(type, startDate), price, deposit,
+            now);
+    }
+
+    /** BR-14: the price and the deposit were paid in one authorisation, so the plan is ACTIVE and its deposit HELD. */
+    public void activate() {
+        if (status != PlanStatus.PENDING_PAYMENT) {
+            throw new BusinessRuleViolationException(NOT_PENDING_PAYMENT);
+        }
+        status = PlanStatus.ACTIVE;
+        if (depositAmount.signum() > 0) {
+            depositStatus = DepositStatus.HELD;
+        }
+    }
+
+    /** True from the first campus day after the last day of the plan (BR-14). */
+    public boolean hasEnded(LocalDate today) {
+        return endDate.isBefore(today);
+    }
+
+    /** The plan ended with its bike returned: it is closed, and its deposit is returned if one is held (BR-14). */
+    public void close() {
+        if (status != PlanStatus.ACTIVE) {
+            throw new BusinessRuleViolationException(NOT_ACTIVE);
+        }
+        status = PlanStatus.CLOSED;
+    }
+
+    /** The deposit went back to the user through the payment gateway (BR-14, BR-25). */
+    public void refundDeposit() {
+        if (depositStatus != DepositStatus.HELD) {
+            throw new BusinessRuleViolationException(DEPOSIT_NOT_HELD);
+        }
+        depositStatus = DepositStatus.REFUNDED;
+    }
+
+    /** The amount authorised in one charge when the plan starts: its price and its refundable deposit (BR-14). */
+    public BigDecimal total() {
+        return price.add(depositAmount).setScale(2, RoundingMode.HALF_UP);
     }
 
     public String getId() {
@@ -97,6 +152,14 @@ public class RentalPlan {
 
     public BigDecimal getPrice() {
         return price;
+    }
+
+    public BigDecimal getDepositAmount() {
+        return depositAmount;
+    }
+
+    public DepositStatus getDepositStatus() {
+        return depositStatus;
     }
 
     public PlanStatus getStatus() {

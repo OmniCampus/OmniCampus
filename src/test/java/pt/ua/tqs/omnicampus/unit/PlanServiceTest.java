@@ -16,6 +16,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -143,14 +144,16 @@ class PlanServiceTest {
     @Test
     @DisplayName("A user with an active plan or a waiting request cannot ask for another plan (BR-12)")
     void testOnePlanPerUser() {
-        when(plans.existsByUserIdAndStatus("u-1", PlanStatus.ACTIVE)).thenReturn(true);
+        when(plans.existsByUserIdAndStatusIn("u-1", Set.of(PlanStatus.PENDING_PAYMENT, PlanStatus.ACTIVE)))
+            .thenReturn(true);
         SubscribeRequest request = new SubscribeRequest(PlanType.MONTH, BikeType.E_BIKE);
 
         assertThatThrownBy(() -> service.subscribe(EMAIL, request))
             .isInstanceOf(BusinessRuleViolationException.class)
             .hasMessage("user already has an active plan or waiting request");
 
-        when(plans.existsByUserIdAndStatus("u-1", PlanStatus.ACTIVE)).thenReturn(false);
+        when(plans.existsByUserIdAndStatusIn("u-1", Set.of(PlanStatus.PENDING_PAYMENT, PlanStatus.ACTIVE)))
+            .thenReturn(false);
         when(waiting.existsByUserIdAndStatusIn(any(), any())).thenReturn(true);
         assertThatThrownBy(() -> service.subscribe(EMAIL, request))
             .hasMessage("user already has an active plan or waiting request");
@@ -161,7 +164,7 @@ class PlanServiceTest {
     @DisplayName("The holder's active plan of a bike ends at the start of the day after its last day, campus time")
     void testActivePlanOf() {
         RentalPlan plan = RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.MONTH, LocalDate.parse("2026-11-20"),
-            rules.calendar(), new BigDecimal("15.00"), NOW);
+            rules.calendar(), new BigDecimal("15.00"), rules.deposit(), NOW);
         when(plans.findByUserIdAndBikeIdAndStatus("u-1", "b-1", PlanStatus.ACTIVE)).thenReturn(Optional.of(plan));
 
         assertThat(service.activePlanOf("u-1", "b-1"))
@@ -173,7 +176,7 @@ class PlanServiceTest {
     @DisplayName("A user lists their own plans with their bikes")
     void testListOwn() {
         RentalPlan plan = RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.MONTH, LocalDate.parse("2026-11-20"),
-            rules.calendar(), new BigDecimal("15.00"), NOW);
+            rules.calendar(), new BigDecimal("15.00"), rules.deposit(), NOW);
         when(users.idOf(EMAIL)).thenReturn("u-1");
         when(plans.findByUserIdOrderByCreatedAtDesc("u-1")).thenReturn(List.of(plan));
         when(bikes.get("b-1")).thenReturn(bike);
@@ -241,7 +244,7 @@ class PlanServiceTest {
         ChargeStep refund = new ChargeStep("pay-2", "tok_visa", new BigDecimal("50.00"), "refund-plan-p-1-0", true);
         RentalPlan held = paidPlan("p-1");
         when(checkout.beginRefund(EMAIL, "p-1")).thenReturn(new PlanCheckout.Closing(held, Optional.of(refund)));
-        when(payments.send(refund)).thenReturn(ChargeOutcome.AUTHORISED);
+        when(payments.refund(refund)).thenReturn(ChargeOutcome.AUTHORISED);
         RentalPlan closed = paidPlan("p-1");
         closed.close();
         closed.refundDeposit();
@@ -260,7 +263,7 @@ class PlanServiceTest {
         ChargeStep refund = new ChargeStep("pay-2", "tok_declined", new BigDecimal("50.00"), "refund-plan-p-1-0", true);
         RentalPlan held = paidPlan("p-1");
         when(checkout.beginRefund(EMAIL, "p-1")).thenReturn(new PlanCheckout.Closing(held, Optional.of(refund)));
-        when(payments.send(refund)).thenReturn(ChargeOutcome.DECLINED);
+        when(payments.refund(refund)).thenReturn(ChargeOutcome.DECLINED);
         when(checkout.settleRefund("pay-2", ChargeOutcome.DECLINED)).thenReturn(held);
 
         assertThatThrownBy(() -> service.close(EMAIL, "p-1"))
@@ -272,11 +275,12 @@ class PlanServiceTest {
     void testCloseWithoutDeposit() {
         RentalPlan plan = RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.MONTH, LocalDate.parse("2026-11-20"),
             rules.calendar(), new BigDecimal("15.00"), BigDecimal.ZERO, NOW);
+        plan.activate();
         plan.close();
         when(checkout.beginRefund(EMAIL, "p-1")).thenReturn(new PlanCheckout.Closing(plan, Optional.empty()));
         when(bikes.get("b-1")).thenReturn(bike);
 
         assertThat(service.close(EMAIL, "p-1").status()).isEqualTo(PlanStatus.CLOSED);
-        verify(payments, never()).send(any());
+        verify(payments, never()).refund(any());
     }
 }
