@@ -13,6 +13,10 @@ export default function HomePage() {
   if (homePath(session.role) !== `/home/${role}`) {
     return <Navigate to={homePath(session.role)} replace />
   }
+  // The end user's home is the activity dashboard (SCRUM-68); staff keep the placeholder until their stories land.
+  if (session.role === 'END_USER') {
+    return <Navigate to="/activity" replace />
+  }
 
   function logout() {
     // Stateless JWT: dropping the token is what logs out, so do not wait for the call (it reads the token first).
