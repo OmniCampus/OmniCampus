@@ -1,6 +1,7 @@
 package pt.ua.tqs.omnicampus.unit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.RideEnded;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
 import pt.ua.tqs.omnicampus.payments.application.FineRules;
@@ -95,5 +97,16 @@ class FineServiceTest {
 
         assertThat(service.hasUnpaidFines("u-1")).isTrue();
         assertThat(service.hasUnpaidFines("u-2")).isFalse();
+    }
+
+    @Test
+    @DisplayName("An operation of a user with an unpaid fine is refused with \"unpaid fines\" (BR-23)")
+    void testRequireNoUnpaidFines() {
+        when(fines.existsByUserIdAndStatus("u-1", FineStatus.UNPAID)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.requireNoUnpaidFines("u-1"))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("unpaid fines");
+        assertThatCode(() -> service.requireNoUnpaidFines("u-2")).doesNotThrowAnyException();
     }
 }
