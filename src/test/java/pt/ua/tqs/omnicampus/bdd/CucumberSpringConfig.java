@@ -27,7 +27,5 @@ public class CucumberSpringConfig {
         registry.add("app.telemetry.mqtt.enabled", () -> "true");
         registry.add("app.telemetry.mqtt.url", MosquittoTestContainer::url);
         registry.add("app.telemetry.mqtt.retry-interval", () -> "500ms");
-        // The no-show scenario of SCRUM-48 waits for the scheduled check instead of a minute.
-        registry.add("app.reservations.no-show-check", () -> "500ms");
     }
 }

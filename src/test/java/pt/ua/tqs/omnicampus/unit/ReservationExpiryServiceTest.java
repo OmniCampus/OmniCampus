@@ -3,6 +3,7 @@ package pt.ua.tqs.omnicampus.unit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -17,12 +18,15 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.BikeType;
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
 import pt.ua.tqs.omnicampus.domain.Reservation;
 import pt.ua.tqs.omnicampus.domain.ReservationAccessDeniedException;
@@ -114,19 +118,66 @@ class ReservationExpiryServiceTest {
     }
 
     @Test
-    @DisplayName("The no-show check expires every reservation not started 15 minutes after its start (BR-09)")
-    void testExpireNoShows() {
-        Reservation first = reservation("r-1", "u-1", NOW.minus(NO_SHOW_AFTER));
-        Reservation second = reservation("r-2", "u-2", NOW.minus(Duration.ofHours(1)));
-        when(reservations.findByStatusStartedBy(ReservationStatus.CONFIRMED, NOW.minus(NO_SHOW_AFTER)))
-            .thenReturn(List.of(first, second));
+    @DisplayName("The no-show check finds the reservations not started 15 minutes after their start (BR-09)")
+    void testOverdueNoShows() {
+        when(reservations.findIdsByStatusStartedBy(ReservationStatus.CONFIRMED, NOW.minus(NO_SHOW_AFTER)))
+            .thenReturn(List.of("r-1", "r-2"));
 
-        int expired = service.expireNoShows();
+        assertThat(service.overdueNoShows()).containsExactly("r-1", "r-2");
+    }
 
-        assertThat(expired).isEqualTo(2);
-        assertThat(List.of(first, second)).extracting(Reservation::getStatus).containsOnly(ReservationStatus.NO_SHOW);
-        assertThat(List.of(first, second)).extracting(r -> r.getBike().getState()).containsOnly(BikeState.AVAILABLE);
-        verify(reservations).saveAllAndFlush(List.of(first, second));
+    @Test
+    @DisplayName("An overdue reservation expires as NO_SHOW under its user's lock, and its bike is AVAILABLE (BR-09)")
+    void testExpireNoShow() {
+        Reservation mine = reservation("r-1", "u-1", NOW.minus(NO_SHOW_AFTER));
+        when(reservations.findUserIdById("r-1")).thenReturn(Optional.of("u-1"));
+        when(reservations.findByIdWithBike("r-1")).thenReturn(Optional.of(mine));
+
+        assertThat(service.expireNoShow("r-1")).isTrue();
+
+        InOrder order = inOrder(users, reservations);
+        order.verify(users).findByIdForUpdate("u-1");
+        order.verify(reservations).findByIdWithBike("r-1");
+        assertThat(mine.getStatus()).isEqualTo(ReservationStatus.NO_SHOW);
+        assertThat(mine.getBike().getState()).isEqualTo(BikeState.AVAILABLE);
+        verify(reservations).saveAndFlush(mine);
+        verify(bikes).saveAndFlush(mine.getBike());
+    }
+
+    @Test
+    @DisplayName("A reservation whose ride started while the check ran is left as it is")
+    void testExpireNoShowStartedMeanwhile() {
+        Reservation mine = reservation("r-1", "u-1", NOW.minus(NO_SHOW_AFTER));
+        ReflectionTestUtils.setField(mine, "status", ReservationStatus.STARTED);
+        when(reservations.findUserIdById("r-1")).thenReturn(Optional.of("u-1"));
+        when(reservations.findByIdWithBike("r-1")).thenReturn(Optional.of(mine));
+
+        assertThat(service.expireNoShow("r-1")).isFalse();
+
+        assertThat(mine.getStatus()).isEqualTo(ReservationStatus.STARTED);
+        verify(reservations, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("A reservation that no longer exists is skipped")
+    void testExpireNoShowGone() {
+        when(reservations.findUserIdById("r-1")).thenReturn(Optional.empty());
+
+        assertThat(service.expireNoShow("r-1")).isFalse();
+        verify(users, never()).findByIdForUpdate(any());
+    }
+
+    @Test
+    @DisplayName("A cancellation that meets a concurrent change of the bike asks the user to try again")
+    void testCancelConflict() {
+        Reservation mine = reservation("r-1", "u-1", NOW.plus(Duration.ofMinutes(30)));
+        when(users.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(ines));
+        when(reservations.findByIdWithBike("r-1")).thenReturn(Optional.of(mine));
+        when(bikes.saveAndFlush(mine.getBike())).thenThrow(new OptimisticLockingFailureException("bike changed"));
+
+        assertThatThrownBy(() -> service.cancel(EMAIL, "r-1"))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("the reservation changed meanwhile, try again");
     }
 
     @Test

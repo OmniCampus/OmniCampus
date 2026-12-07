@@ -2,7 +2,6 @@ package pt.ua.tqs.omnicampus.bdd.steps;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -12,26 +11,29 @@ import io.cucumber.java.After;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import pt.ua.tqs.omnicampus.integration.MutableClock;
+import pt.ua.tqs.omnicampus.service.ReservationExpiryJob;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Steps of SCRUM-48. The reservation comes from the SCRUM-46 step "I have a confirmed reservation that starts at";
- * the no-show check runs on its own schedule (every half second in the acceptance tests), so its scenario waits for
- * the reservation to show as NO_SHOW through the API.
+ * Steps of SCRUM-48. The reservation comes from the SCRUM-46 step "I have a confirmed reservation that starts at".
+ * The no-show check is the platform's own timer, not an action of a user: the scheduler is off in the tests, so the
+ * scenario moves the clock and runs the check once, as the timer would, and then reads the result through the API.
  */
 public class CancelReservationSteps {
 
     private static final ZoneId CAMPUS = ZoneId.of("Europe/Lisbon");
-    private static final Duration NO_SHOW_WAIT = Duration.ofSeconds(10);
 
     private final ApiSession api;
     private final FleetFixture fleet;
     private final MutableClock clock;
+    private final ReservationExpiryJob noShowCheck;
 
-    public CancelReservationSteps(ApiSession api, FleetFixture fleet, MutableClock clock) {
+    public CancelReservationSteps(ApiSession api, FleetFixture fleet, MutableClock clock,
+                                  ReservationExpiryJob noShowCheck) {
         this.api = api;
         this.fleet = fleet;
         this.clock = clock;
+        this.noShowCheck = noShowCheck;
     }
 
     @After("@SCRUM-48")
@@ -48,12 +50,9 @@ public class CancelReservationSteps {
     }
 
     @When("it is {hourMinute} and I have not started the ride")
-    public void itIsAndIHaveNotStartedTheRide(LocalTime time) throws InterruptedException {
+    public void itIsAndIHaveNotStartedTheRide(LocalTime time) {
         clock.set(today(time));
-        Instant deadline = Instant.now().plus(NO_SHOW_WAIT);
-        while (!"NO_SHOW".equals(myReservation().get("status").asString()) && Instant.now().isBefore(deadline)) {
-            Thread.sleep(200);
-        }
+        noShowCheck.run();
     }
 
     @Then("my reservation is {string} in my history")
