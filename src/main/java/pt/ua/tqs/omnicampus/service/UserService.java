@@ -5,6 +5,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.Role;
+import pt.ua.tqs.omnicampus.domain.UserGroup;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 
 /** What other modules may ask the identity module about a user, so they never read its repository. */
@@ -47,6 +48,19 @@ public class UserService {
     @Transactional(readOnly = true)
     public String idOf(String email) {
         return userRepository.findByEmail(email).map(user -> user.getId())
+            .orElseThrow(() -> new ResourceNotFoundException("user not found"));
+    }
+
+    /** The group of the user signed in with this email (BR-04); an unknown account is treated as a student. */
+    @Transactional(readOnly = true)
+    public UserGroup groupOf(String email) {
+        return userRepository.findByEmail(email).map(user -> user.getUserGroup()).orElse(UserGroup.STUDENT);
+    }
+
+    /** The full name of the user signed in with this email, recorded as the author of a rule change (BR-33). */
+    @Transactional(readOnly = true)
+    public String fullNameOf(String email) {
+        return userRepository.findByEmail(email).map(user -> user.getFullName())
             .orElseThrow(() -> new ResourceNotFoundException("user not found"));
     }
 }

@@ -69,6 +69,10 @@ app:
     overtime-per-block: ${FINES_OVERTIME_PER_BLOCK:0.50}
     overtime-block: ${FINES_OVERTIME_BLOCK:15m}
     overtime-cap: ${FINES_OVERTIME_CAP:10.00}
+  # BR-33: defaults of the rules the policy module owns; the client manager changes them at runtime.
+  policy:
+    deposit: ${POLICY_DEPOSIT:50.00}
+    terminal-allowed-capacity: ${POLICY_TERMINAL_ALLOWED_CAPACITY:12}
   # BR-29: the time to repair a maintenance ticket, by severity.
   maintenance:
     sla:
