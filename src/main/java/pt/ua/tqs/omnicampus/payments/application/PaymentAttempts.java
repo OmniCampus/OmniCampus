@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +34,8 @@ import pt.ua.tqs.omnicampus.service.UserService;
 public class PaymentAttempts {
 
     public static final String NO_CARD = "no payment card registered";
+
+    private static final Logger LOG = LoggerFactory.getLogger(PaymentAttempts.class);
 
     /** What the caller has to send to the gateway: a new charge, or the status of the attempt already sent. */
     public record ChargeStep(String paymentId, String cardToken, BigDecimal amount, String idempotencyKey,
@@ -119,6 +123,8 @@ public class PaymentAttempts {
 
     @Transactional
     public void registerCard(String email, String cardToken) {
-        cards.save(new PaymentCard(users.idOf(email), cardToken, clock.instant()));
+        String userId = users.idOf(email);
+        cards.save(new PaymentCard(userId, cardToken, clock.instant()));
+        LOG.info("payment card registered by user {}", userId);
     }
 }

@@ -51,7 +51,6 @@ public class PaymentService {
     /** The caller registers the card the gateway gave them a token for, replacing any previous one. */
     public void registerCard(String email, String cardToken) {
         attempts.registerCard(email, cardToken);
-        LOG.info("payment card registered for a user");
     }
 
     /**
@@ -82,9 +81,7 @@ public class PaymentService {
 
     private ChargeOutcome send(ChargeStep step) {
         try {
-            ChargeOutcome outcome = step.send()
-                ? gateway.charge(step.cardToken(), step.amount(), step.idempotencyKey())
-                : gateway.status(step.idempotencyKey());
+            ChargeOutcome outcome = step.send() ? charge(step) : reconcile(step);
             LOG.info("payment attempt {} of {} EUR: {}", step.idempotencyKey(), step.amount(), outcome);
             return outcome;
         } catch (PaymentGatewayTimeoutException e) {
@@ -94,5 +91,18 @@ public class PaymentService {
             LOG.warn("payment attempt {} failed: {}", step.idempotencyKey(), e.getMessage());
             return step.send() ? ChargeOutcome.FAILED : ChargeOutcome.PENDING;
         }
+    }
+
+    /**
+     * The status of an attempt already sent. A key the gateway does not know was never charged (a crash before the
+     * call), so the same key is sent now; the gateway answers the first charge if it did take it, so never twice.
+     */
+    private ChargeOutcome reconcile(ChargeStep step) {
+        ChargeOutcome status = gateway.status(step.idempotencyKey());
+        return status == ChargeOutcome.PENDING ? charge(step) : status;
+    }
+
+    private ChargeOutcome charge(ChargeStep step) {
+        return gateway.charge(step.cardToken(), step.amount(), step.idempotencyKey());
     }
 }
