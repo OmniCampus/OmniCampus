@@ -1,7 +1,6 @@
 package pt.ua.tqs.omnicampus.service;
 
 import java.time.Clock;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,7 +17,6 @@ import pt.ua.tqs.omnicampus.domain.AvailabilityCriteria;
 import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
-import pt.ua.tqs.omnicampus.domain.GeoDistance;
 import pt.ua.tqs.omnicampus.domain.NearbyTerminal;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.Terminal;
@@ -27,12 +25,12 @@ import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
 import pt.ua.tqs.omnicampus.domain.TerminalNeed;
 import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
+import pt.ua.tqs.omnicampus.dto.NearestTerminalQuery;
 import pt.ua.tqs.omnicampus.dto.NearestTerminalResponse;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.TerminalBikeCount;
-import pt.ua.tqs.omnicampus.repository.TerminalOccupancy;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 
 @Service
@@ -42,9 +40,6 @@ public class TerminalService {
     /** How many nearby terminals are offered when a terminal is full. */
     static final int NEAREST = 3;
     public static final String NO_STARTING_POINT = "location or starting terminal required";
-    public static final String INVALID_LOCATION = "invalid location";
-    private static final double MAX_LATITUDE = 90;
-    private static final double MAX_LONGITUDE = 180;
 
     private final TerminalRepository terminalRepository;
     private final BikeRepository bikeRepository;
@@ -111,25 +106,25 @@ public class TerminalService {
      * terminal they choose: the ones with an available bike of the type, with a free dock, or all of them.
      */
     @Transactional(readOnly = true)
-    public List<NearestTerminalResponse> nearest(Double latitude, Double longitude, String from, BikeType type,
-                                                 TerminalNeed need) {
+    public List<NearestTerminalResponse> nearest(NearestTerminalQuery query) {
+        TerminalNeed need = NearestTerminals.needFor(query.type(), query.need());
         double fromLatitude;
         double fromLongitude;
-        if (latitude != null && longitude != null) {
-            if (Math.abs(latitude) > MAX_LATITUDE || Math.abs(longitude) > MAX_LONGITUDE) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID_LOCATION);
+        if (query.latitude() != null && query.longitude() != null) {
+            fromLatitude = query.latitude();
+            fromLongitude = query.longitude();
+        } else if (query.from() != null && query.latitude() == null && query.longitude() == null) {
+            Terminal start = terminalRepository.findById(query.from()).orElseThrow(TerminalNotFoundException::new);
+            if (!start.isActive()) {
+                throw new BusinessRuleViolationException(TERMINAL_NOT_ACTIVE);
             }
-            fromLatitude = latitude;
-            fromLongitude = longitude;
-        } else if (from != null && latitude == null && longitude == null) {
-            Terminal start = terminalRepository.findById(from).orElseThrow(TerminalNotFoundException::new);
             fromLatitude = start.getLatitude();
             fromLongitude = start.getLongitude();
         } else {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, NO_STARTING_POINT);
         }
         // As an end user sees them: active terminals only, with the bikes on offer (BR-04).
-        return NearestTerminals.rank(list(Role.END_USER, type), fromLatitude, fromLongitude, need);
+        return NearestTerminals.rank(list(Role.END_USER, query.type()), fromLatitude, fromLongitude, need);
     }
 
     /**
@@ -149,19 +144,11 @@ public class TerminalService {
         return terminal;
     }
 
-    /** The active terminals with a free dock nearest to {@code from}, the nearest first. */
+    /** The active terminals with a free dock nearest to {@code from}, the nearest first (the SCRUM-44 rule). */
     @Transactional(readOnly = true)
     public List<NearbyTerminal> nearestWithFreeDocks(Terminal from) {
-        Map<String, Long> docked = bikeRepository.countDockedByTerminal().stream()
-            .collect(Collectors.toMap(TerminalOccupancy::terminalId, TerminalOccupancy::docked));
-        return terminalRepository.findByActiveTrue().stream()
-            .filter(t -> !t.getId().equals(from.getId()))
-            .map(t -> new NearbyTerminal(t.getId(), t.getName(), (int) (t.getDocks() - docked.getOrDefault(t.getId(), 0L)),
-                Math.round(GeoDistance.meters(from.getLatitude(), from.getLongitude(), t.getLatitude(), t.getLongitude()))))
-            .filter(t -> t.freeDocks() > 0)
-            .sorted(Comparator.comparingLong(NearbyTerminal::distanceMeters).thenComparing(NearbyTerminal::name))
-            .limit(NEAREST)
-            .toList();
+        return NearestTerminals.withFreeDocks(list(Role.END_USER, null), from.getId(), from.getLatitude(),
+            from.getLongitude(), NEAREST);
     }
 
     /**

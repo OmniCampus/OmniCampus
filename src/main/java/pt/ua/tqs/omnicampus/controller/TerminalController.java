@@ -2,6 +2,7 @@ package pt.ua.tqs.omnicampus.controller;
 
 import java.util.List;
 
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -19,7 +20,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import pt.ua.tqs.omnicampus.config.OpenApiConfig;
 import pt.ua.tqs.omnicampus.domain.BikeType;
-import pt.ua.tqs.omnicampus.domain.TerminalNeed;
+import pt.ua.tqs.omnicampus.dto.NearestTerminalQuery;
 import pt.ua.tqs.omnicampus.dto.NearestTerminalResponse;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
@@ -56,12 +57,8 @@ public class TerminalController {
      */
     @GetMapping("/nearest")
     @Operation(summary = "List the active terminals nearest to a location or a terminal, with a bike or a free dock")
-    public List<NearestTerminalResponse> nearest(@RequestParam(required = false) Double latitude,
-                                                 @RequestParam(required = false) Double longitude,
-                                                 @RequestParam(required = false) String from,
-                                                 @RequestParam(required = false) BikeType type,
-                                                 @RequestParam(required = false) TerminalNeed need) {
-        return terminalService.nearest(latitude, longitude, from, type, need);
+    public List<NearestTerminalResponse> nearest(@Valid @ParameterObject NearestTerminalQuery query) {
+        return terminalService.nearest(query);
     }
 
     @PatchMapping("/{id}/deactivate")
