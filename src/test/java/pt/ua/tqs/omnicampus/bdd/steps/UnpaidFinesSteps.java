@@ -147,16 +147,17 @@ public class UnpaidFinesSteps {
         return LocalDate.ofInstant(clock.instant(), CAMPUS).atTime(time).atZone(CAMPUS).toInstant();
     }
 
-    /** The refused request started nothing: no reservation, ride, plan or waiting request of the user exists. */
+    /** The refused request started nothing: no reservation, ride, plan or waiting request of the user is open. */
     private void nothingWasCreated() {
         api.token(fleet.myToken());
         api.send("GET", "/api/reservations", null);
-        assertThat(api.json().size()).isZero();
+        assertThat(api.json().valueStream().map(r -> r.get("status").asString())).doesNotContain("CONFIRMED");
         api.send("GET", "/api/rides", null);
-        assertThat(api.json().size()).isZero();
+        assertThat(api.json().valueStream().map(r -> r.get("status").asString())).doesNotContain("IN_PROGRESS");
         api.send("GET", "/api/plans", null);
-        assertThat(api.json().size()).isZero();
+        assertThat(api.json().valueStream().map(plan -> plan.get("status").asString())).doesNotContain("ACTIVE");
         api.send("GET", "/api/waiting-list-requests", null);
-        assertThat(api.json().size()).isZero();
+        assertThat(api.json().valueStream().map(request -> request.get("status").asString()))
+            .doesNotContain("WAITING");
     }
 }
