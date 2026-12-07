@@ -19,13 +19,16 @@ import pt.ua.tqs.omnicampus.plans.domain.PlanType;
  * @param monthPrice the price of a MONTH plan (default 15.00 EUR)
  * @param semesterPrice the price of a SEMESTER plan (default 60.00 EUR)
  * @param yearPrice the price of a YEAR plan (default 100.00 EUR)
+ * @param deposit the refundable deposit every plan needs before it is active, and the cap of its late-return fine
+ *     (BR-14, BR-20, default 50.00 EUR)
  * @param semesterEnds the last day of each semester of the academic calendar
  * @param academicYearEnds the last day of each academic year
  */
 @ConfigurationProperties("app.plans")
 public record PlanRules(@DefaultValue("Europe/Lisbon") ZoneId timeZone, @DefaultValue("30") int monthDays,
                         @DefaultValue("15.00") BigDecimal monthPrice, @DefaultValue("60.00") BigDecimal semesterPrice,
-                        @DefaultValue("100.00") BigDecimal yearPrice, List<LocalDate> semesterEnds,
+                        @DefaultValue("100.00") BigDecimal yearPrice, @DefaultValue("50.00") BigDecimal deposit,
+                        List<LocalDate> semesterEnds,
                         List<LocalDate> academicYearEnds) {
 
     public PlanRules {

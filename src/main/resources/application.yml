@@ -65,23 +65,27 @@ app:
     max-duration: ${RESERVATION_MAX_DURATION:120m}
     max-lead-time: ${RESERVATION_MAX_LEAD_TIME:24h}
   # BR-19: overtime on a short ride is fined per started block, capped per ride (EUR).
+  # BR-20: a plan bike back late is fined per day, and after 30 days its deposit is forfeited (SCRUM-58).
   fines:
     overtime-per-block: ${FINES_OVERTIME_PER_BLOCK:0.50}
     overtime-block: ${FINES_OVERTIME_BLOCK:15m}
     overtime-cap: ${FINES_OVERTIME_CAP:10.00}
+    late-return-per-day: ${FINES_LATE_RETURN_PER_DAY:2.00}
+    late-return-forfeit-days: ${FINES_LATE_RETURN_FORFEIT_DAYS:30}
   # BR-29: the time to repair a maintenance ticket, by severity.
   maintenance:
     sla:
       high: ${MAINTENANCE_SLA_HIGH:8h}
       normal: ${MAINTENANCE_SLA_NORMAL:48h}
-  # BR-11: rental plans, their prices (EUR) and the academic calendar 2026/27 (the client adds the next one with
-  # SCRUM-84); plans start and end on whole campus days.
+  # BR-11: rental plans, their prices (EUR), the refundable deposit (BR-14) and the academic calendar 2026/27 (the
+  # client adds the next one with SCRUM-84); plans start and end on whole campus days.
   plans:
     time-zone: Europe/Lisbon
     month-days: ${PLANS_MONTH_DAYS:30}
     month-price: ${PLANS_MONTH_PRICE:15.00}
     semester-price: ${PLANS_SEMESTER_PRICE:60.00}
     year-price: ${PLANS_YEAR_PRICE:100.00}
+    deposit: ${PLANS_DEPOSIT:50.00}
     semester-ends: ${PLANS_SEMESTER_ENDS:2027-02-05,2027-07-31}
     academic-year-ends: ${PLANS_ACADEMIC_YEAR_ENDS:2027-07-31}
   # Demo accounts of every role (profile "demo", SCRUM-20); none are created without a password.

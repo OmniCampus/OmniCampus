@@ -235,11 +235,13 @@ class LateReturnIT extends AbstractOmniCampusIT {
         try {
             Future<?> first = pool.submit(() -> {
                 start.await();
-                return lateReturns.applyLateReturnFines();
+                lateReturns.applyLateReturnFines();
+                return null;
             });
             Future<?> second = pool.submit(() -> {
                 start.await();
-                return lateReturns.applyLateReturnFines();
+                lateReturns.applyLateReturnFines();
+                return null;
             });
             start.countDown();
             first.get();

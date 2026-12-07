@@ -94,8 +94,7 @@ public class PlanService {
     @Transactional(readOnly = true)
     public Optional<ActivePlan> activePlanOf(String userId, String bikeId) {
         return planRepository.findByUserIdAndBikeIdAndStatus(userId, bikeId, PlanStatus.ACTIVE)
-            .map(plan -> new ActivePlan(plan.getId(),
-                plan.getEndDate().plusDays(1).atStartOfDay(rules.timeZone()).toInstant()));
+            .map(plan -> new ActivePlan(plan.getId(), plan.dueAt(rules.timeZone())));
     }
 
     /** The caller's waiting-list requests, the latest first, with the position of the one still waiting. */

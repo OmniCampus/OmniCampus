@@ -3,7 +3,7 @@ Feature: SCRUM-58 Late-return fine on rental plans
 
   Scenario Outline: The late-return fine is taken from the deposit and capped by it
     Given the deposit is 50.00 EUR and the late-return fine is 2.00 EUR per day
-    And a monthly plan of a plan bike starting on 2026-03-01
+    And a monthly plan of a plan bike starting on "2026-03-01"
     When the plan bike is <days> days late
     Then the late-return fine is <fine> EUR and the refund is <refund> EUR
 
@@ -17,7 +17,7 @@ Feature: SCRUM-58 Late-return fine on rental plans
 
   Scenario: A plan bike 30 days late forfeits the deposit and is flagged for the operator
     Given the deposit is 50.00 EUR and the late-return fine is 2.00 EUR per day
-    And a monthly plan of a plan bike starting on 2026-03-01
+    And a monthly plan of a plan bike starting on "2026-03-01"
     When the plan bike is 30 days late and the daily job runs
     Then the deposit is forfeited
     And the plan is flagged "NOT_RETURNED" for the operator

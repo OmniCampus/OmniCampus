@@ -3,6 +3,7 @@ package pt.ua.tqs.omnicampus.payments.application;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -16,10 +17,12 @@ import pt.ua.tqs.omnicampus.domain.RideEnded;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
+import pt.ua.tqs.omnicampus.payments.domain.FineType;
 import pt.ua.tqs.omnicampus.payments.infrastructure.FineRepository;
 import pt.ua.tqs.omnicampus.service.UserService;
 
-/** Fines (payments module): the overtime fine of a ride (BR-19), and each user's fines. */
+/** Fines (payments module): the overtime fine of a ride (BR-19), the late-return fine of a plan (BR-20) and each
+ * user's fines. */
 @Service
 public class FineService {
 
@@ -59,6 +62,22 @@ public class FineService {
     @Transactional(readOnly = true)
     public boolean hasUnpaidFines(String userId) {
         return fineRepository.existsByUserIdAndStatus(userId, FineStatus.UNPAID);
+    }
+
+    /**
+     * Records the late-return fine of a plan (BR-20), or keeps the one of a previous daily run up to date: a plan has
+     * one late-return fine however often the job runs.
+     */
+    @Transactional
+    public void recordLateReturn(String planId, String userId, long daysLate, BigDecimal amount) {
+        Optional<Fine> existing = fineRepository.findByPlanIdAndType(planId, FineType.LATE_RETURN);
+        if (existing.isPresent()) {
+            existing.get().repriceLateReturn(daysLate, amount);
+            return;
+        }
+        fineRepository.save(Fine.lateReturn(UUID.randomUUID().toString(), userId, planId, daysLate, amount,
+            clock.instant()));
+        LOG.info("late-return fine of {} EUR for plan {} after {} days", amount, planId, daysLate);
     }
 
     /** The caller's fines, the latest first. */

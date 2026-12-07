@@ -36,7 +36,8 @@ class FineServiceTest {
     private final FineRepository fines = mock(FineRepository.class);
     private final UserService users = mock(UserService.class);
     private final FineService service = new FineService(fines,
-        new FineRules(new BigDecimal("0.50"), Duration.ofMinutes(15), new BigDecimal("10.00")), users,
+        new FineRules(new BigDecimal("0.50"), Duration.ofMinutes(15), new BigDecimal("10.00"),
+            new BigDecimal("2.00"), 30), users,
         Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
