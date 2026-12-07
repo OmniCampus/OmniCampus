@@ -13,11 +13,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import pt.ua.tqs.omnicampus.config.OpenApiConfig;
-import pt.ua.tqs.omnicampus.dto.ActivityResponse;
 import pt.ua.tqs.omnicampus.dto.MyProfileResponse;
 import pt.ua.tqs.omnicampus.dto.PriorityClaimRequest;
 import pt.ua.tqs.omnicampus.dto.PriorityClaimResponse;
-import pt.ua.tqs.omnicampus.service.ActivityService;
 import pt.ua.tqs.omnicampus.service.PriorityClaimService;
 
 /** The signed-in end user's profile and priority claims (SCRUM-67): only their own, never someone else's (BR-03). */
@@ -27,24 +25,15 @@ import pt.ua.tqs.omnicampus.service.PriorityClaimService;
 public class MeController {
 
     private final PriorityClaimService claims;
-    private final ActivityService activity;
 
-    public MeController(PriorityClaimService claims, ActivityService activity) {
+    public MeController(PriorityClaimService claims) {
         this.claims = claims;
-        this.activity = activity;
     }
 
     @GetMapping
     @Operation(summary = "Own profile with the group, the priority tier and every claim")
     public MyProfileResponse profile(Authentication authentication) {
         return claims.profileOf(authentication.getName());
-    }
-
-    /** The caller's dashboard: current use, plan or waiting request, past rides and fines (SCRUM-68). */
-    @GetMapping("/activity")
-    @Operation(summary = "The caller's activity: current reservation or ride, plan, past rides and fines (end user)")
-    public ActivityResponse activity(Authentication authentication) {
-        return activity.of(authentication.getName());
     }
 
     @PostMapping("/priority-claims")
