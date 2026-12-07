@@ -76,8 +76,8 @@ class ActivityServiceTest {
     }
 
     @ParameterizedTest(name = "due in {0} s -> {1} minutes left")
-    @DisplayName("A ride shows the whole minutes left before overtime starts, never fewer than zero")
-    @CsvSource({"1500, 25", "1499, 24", "59, 0", "0, 0", "-300, 0"})
+    @DisplayName("A ride shows the whole minutes left before overtime, negative once it is overdue")
+    @CsvSource({"1500, 25", "1499, 24", "59, 0", "0, 0", "-1, -1", "-59, -1", "-60, -1", "-61, -2", "-300, -5"})
     void testMinutesLeft(long secondsToDue, long minutesLeft) {
         when(rides.list(EMAIL)).thenReturn(List.of(ride("r-1", RideStatus.IN_PROGRESS, NOW.plusSeconds(secondsToDue),
             null)));
@@ -89,10 +89,10 @@ class ActivityServiceTest {
     }
 
     @Test
-    @DisplayName("Without a ride, the confirmed reservation is the current use, with its period")
+    @DisplayName("Without a ride, the confirmed reservation is the current use, with its period and time left")
     void testReservation() {
         Instant start = NOW.plus(Duration.ofHours(1));
-        when(reservations.listFor("u-1")).thenReturn(List.of(
+        when(reservations.list(EMAIL, null)).thenReturn(List.of(
             new ReservationResponse("res-1", "b-1", "UVS-0001", "t-lib", start, start.plus(Duration.ofMinutes(90)),
                 ReservationStatus.CONFIRMED)));
 
@@ -102,7 +102,7 @@ class ActivityServiceTest {
         assertThat(current.id()).isEqualTo("res-1");
         assertThat(current.start()).isEqualTo(start);
         assertThat(current.end()).isEqualTo(start.plus(Duration.ofMinutes(90)));
-        assertThat(current.minutesLeft()).isNull();
+        assertThat(current.minutesLeft()).isEqualTo(150);
     }
 
     @Test
