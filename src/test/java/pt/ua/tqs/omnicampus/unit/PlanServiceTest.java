@@ -55,7 +55,8 @@ class PlanServiceTest {
     private final UserService users = mock(UserService.class);
     private final FineService fines = mock(FineService.class);
     private final PlanRules rules = new PlanRules(CAMPUS, 30, new BigDecimal("15.00"), new BigDecimal("60.00"),
-        new BigDecimal("100.00"), List.of(LocalDate.parse("2027-02-05")), List.of(LocalDate.parse("2027-07-31")));
+        new BigDecimal("100.00"), new BigDecimal("50.00"), List.of(LocalDate.parse("2027-02-05")),
+        List.of(LocalDate.parse("2027-07-31")));
     private final PlanService service = new PlanService(plans, waiting, bikes, users, fines, rules,
         Clock.fixed(NOW, ZoneOffset.UTC));
     private final BikeResponse bike = new BikeResponse("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.PLAN,

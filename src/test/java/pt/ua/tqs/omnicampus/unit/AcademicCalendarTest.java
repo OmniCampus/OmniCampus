@@ -24,7 +24,7 @@ import pt.ua.tqs.omnicampus.plans.domain.RentalPlan;
 class AcademicCalendarTest {
 
     private final PlanRules rules = new PlanRules(ZoneId.of("Europe/Lisbon"), 30, new BigDecimal("15.00"),
-        new BigDecimal("60.00"), new BigDecimal("100.00"),
+        new BigDecimal("60.00"), new BigDecimal("100.00"), new BigDecimal("50.00"),
         List.of(LocalDate.parse("2027-02-05"), LocalDate.parse("2027-07-31")), List.of(LocalDate.parse("2027-07-31")));
     private final AcademicCalendar calendar = rules.calendar();
 
@@ -77,7 +77,8 @@ class AcademicCalendarTest {
     @Test
     @DisplayName("An empty calendar in the configuration is an empty list")
     void testEmptyCalendar() {
-        PlanRules empty = new PlanRules(ZoneId.of("UTC"), 30, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, null, null);
+        PlanRules empty = new PlanRules(ZoneId.of("UTC"), 30, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE,
+            BigDecimal.ONE, null, null);
         assertThat(empty.semesterEnds()).isEmpty();
         assertThat(empty.academicYearEnds()).isEmpty();
     }
