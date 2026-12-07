@@ -1,25 +1,44 @@
 package pt.ua.tqs.omnicampus.domain;
 
 /**
- * How a docked short-use bike is shown in the details of its terminal (SCRUM-43): AVAILABLE can be reserved now;
- * CHARGING is below the battery threshold and cannot (BR-04); UNAVAILABLE has no recent telemetry, so its battery
- * and position are not known.
+ * How a bike in a dock is shown in the details of its terminal (SCRUM-43): whether it can be taken now, and if not,
+ * why. The values are listed in the order the details show them, the bikes that can be taken first.
  */
 public enum BikeOffer {
+    /** Can be reserved now (BR-04). */
     AVAILABLE,
+    /** Below the battery threshold and charging in its dock (BR-04, BR-10). */
     CHARGING,
+    /** Below the battery threshold and not charging, as BR-10 flags it. */
+    NOT_CHARGING,
+    /** No recent telemetry: its battery and position are not known (BR-04). */
+    NO_RECENT_TELEMETRY,
+    RESERVED,
+    IN_MAINTENANCE,
+    /** Held for rental plans, never offered for short use (BR-11). */
+    PLAN_BIKE,
     UNAVAILABLE;
 
     public static BikeOffer of(Bike bike, AvailabilityCriteria criteria) {
+        if (bike.getState() == BikeState.RESERVED) {
+            return RESERVED;
+        }
+        if (bike.getState() == BikeState.MAINTENANCE) {
+            return IN_MAINTENANCE;
+        }
+        if (bike.getState() != Bike.OFFERED_STATE) {
+            return UNAVAILABLE;
+        }
+        if (bike.getUsage() != Bike.OFFERED_USAGE) {
+            return PLAN_BIKE;
+        }
         if (bike.isAvailableForShortUse(criteria)) {
             return AVAILABLE;
         }
         boolean fresh = bike.getLastTelemetryAt() != null && bike.getLastTelemetryAt().isAfter(criteria.telemetrySince());
-        boolean known = bike.getState() == Bike.OFFERED_STATE && fresh && bike.getBatteryPct() != null;
-        return known && bike.getBatteryPct() < criteria.batteryThreshold() ? CHARGING : UNAVAILABLE;
-    }
-
-    public boolean isReservable() {
-        return this == AVAILABLE;
+        if (!fresh || bike.getBatteryPct() == null) {
+            return NO_RECENT_TELEMETRY;
+        }
+        return bike.isCharging() ? CHARGING : NOT_CHARGING;
     }
 }

@@ -160,7 +160,7 @@ public class TerminalService {
         }
         AvailabilityCriteria criteria = availability.at(clock.instant());
         List<DockedBikeResponse> bikes = bikeRepository
-            .findByTerminalIdAndUsageAndState(id, Bike.OFFERED_USAGE, Bike.OFFERED_STATE).stream()
+            .findByTerminalId(id).stream()
             .map(bike -> DockedBikeResponse.of(bike, BikeOffer.of(bike, criteria)))
             .sorted(Comparator.comparing(DockedBikeResponse::offer)
                 .thenComparing(DockedBikeResponse::batteryPct, Comparator.nullsLast(Comparator.reverseOrder()))
