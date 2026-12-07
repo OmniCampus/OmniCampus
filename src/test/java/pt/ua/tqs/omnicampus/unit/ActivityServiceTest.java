@@ -40,7 +40,6 @@ import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 import pt.ua.tqs.omnicampus.service.ActivityService;
 import pt.ua.tqs.omnicampus.service.ReservationService;
 import pt.ua.tqs.omnicampus.service.RideService;
-import pt.ua.tqs.omnicampus.service.UserService;
 
 /** The end user's dashboard (SCRUM-68), put together from the modules that own each part. */
 class ActivityServiceTest {
@@ -48,18 +47,16 @@ class ActivityServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-07T13:00:00Z");
     private static final String EMAIL = "ines.carvalho@uvs.example";
 
-    private final UserService users = mock(UserService.class);
     private final ReservationService reservations = mock(ReservationService.class);
     private final RideService rides = mock(RideService.class);
     private final PlanService plans = mock(PlanService.class);
     private final FineService fines = mock(FineService.class);
     private final TerminalRepository terminals = mock(TerminalRepository.class);
-    private final ActivityService service = new ActivityService(users, reservations, rides, plans, fines, terminals,
+    private final ActivityService service = new ActivityService(reservations, rides, plans, fines, terminals,
         Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void setUp() {
-        when(users.idOf(EMAIL)).thenReturn("u-1");
         when(terminals.findAllById(any())).thenReturn(List.of(
             new Terminal("t-lib", "Library", 12, 40.63, -8.65), new Terminal("t-eng", "Engineering", 12, 40.64, -8.66)));
     }

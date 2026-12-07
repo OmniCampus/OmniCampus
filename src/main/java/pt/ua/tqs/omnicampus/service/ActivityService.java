@@ -2,6 +2,7 @@ package pt.ua.tqs.omnicampus.service;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -36,7 +37,6 @@ import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 @Service
 public class ActivityService {
 
-    private final UserService users;
     private final ReservationService reservations;
     private final RideService rides;
     private final PlanService plans;
@@ -44,9 +44,8 @@ public class ActivityService {
     private final TerminalRepository terminals;
     private final Clock clock;
 
-    public ActivityService(UserService users, ReservationService reservations, RideService rides, PlanService plans,
-                           FineService fines, TerminalRepository terminals, Clock clock) {
-        this.users = users;
+    public ActivityService(ReservationService reservations, RideService rides, PlanService plans, FineService fines,
+                           TerminalRepository terminals, Clock clock) {
         this.reservations = reservations;
         this.rides = rides;
         this.plans = plans;
@@ -64,8 +63,17 @@ public class ActivityService {
             .filter(p -> p.status() == PlanStatus.ACTIVE).findFirst().orElse(null);
         WaitingRequestResponse waiting = plans.listOwnRequests(email).stream()
             .filter(r -> r.status() == WaitingStatus.WAITING).findFirst().orElse(null);
-        return new ActivityResponse(current(email, myRides, now), plan, waiting, pastRides(myRides, myFines),
-            myFines.stream().map(MoneyMovement::fine).toList());
+        // Payments and refunds join this list when SCRUM-61 lands; the response already carries their kinds.
+        List<MoneyMovement> money = myFines.stream().map(MoneyMovement::fine).toList();
+        return new ActivityResponse(current(email, myRides, now), plan, waiting, pastRides(myRides, myFines), money);
+    }
+
+    /**
+     * The whole minutes until {@code due}, rounded down (BR-19): zero only at the due second, negative once overdue,
+     * so a late use is never mistaken for one due now.
+     */
+    static long minutesLeft(Instant due, Instant now) {
+        return Math.floorDiv(Duration.between(now, due).getSeconds(), 60);
     }
 
     /** A ride in progress, or else the confirmed reservation; a user has at most one of them (BR-07). */
@@ -73,11 +81,13 @@ public class ActivityService {
         return myRides.stream()
             .filter(r -> r.status() == RideStatus.IN_PROGRESS)
             .findFirst()
-            .map(r -> CurrentUse.ride(r, now))
-            .orElseGet(() -> reservations.listFor(users.idOf(email)).stream()
+            .map(r -> new CurrentUse(ActivityResponse.CurrentKind.RIDE, r.id(), r.bikeId(), r.startedAt(), r.dueAt(),
+                minutesLeft(r.dueAt(), now)))
+            .orElseGet(() -> reservations.list(email, null).stream()
                 .filter(r -> r.status() == ReservationStatus.CONFIRMED)
                 .findFirst()
-                .map(CurrentUse::reservation)
+                .map(r -> new CurrentUse(ActivityResponse.CurrentKind.RESERVATION, r.id(), r.bikeId(), r.start(),
+                    r.end(), minutesLeft(r.end(), now)))
                 .orElse(null));
     }
 
