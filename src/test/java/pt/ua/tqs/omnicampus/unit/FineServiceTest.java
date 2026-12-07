@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -43,6 +44,11 @@ class FineServiceTest {
     private final FineService service = new FineService(fines,
         new FineRules(new BigDecimal("0.50"), Duration.ofMinutes(15), new BigDecimal("10.00")), users, events,
         Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @BeforeEach
+    void setUp() {
+        when(fines.save(any(Fine.class))).thenAnswer(invocation -> invocation.getArgument(0));
+    }
 
     @Test
     @DisplayName("A ride ended with 30 minutes of overtime gets an unpaid overtime fine of 1.00 EUR (BR-19)")

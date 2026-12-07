@@ -40,14 +40,24 @@ public class Payment {
     protected Payment() {
     }
 
-    public Payment(String id, Fine fine, String idempotencyKey, PaymentStatus status, Instant createdAt) {
+    public Payment(String id, Fine fine, String idempotencyKey, Instant createdAt) {
         this.id = id;
         this.userId = fine.getUserId();
         this.fineId = fine.getId();
         this.amount = fine.getAmount();
         this.idempotencyKey = idempotencyKey;
-        this.status = status;
+        this.status = PaymentStatus.PENDING;
         this.createdAt = createdAt;
+    }
+
+    /** The answer of the gateway to this attempt. */
+    public void settle(PaymentStatus outcome) {
+        this.status = outcome;
+    }
+
+    /** Whether the gateway may still have taken the charge: the key is reconciled, never charged again (BR-25). */
+    public boolean isOpen() {
+        return status == PaymentStatus.PENDING || status == PaymentStatus.NO_ANSWER;
     }
 
     public String getId() {

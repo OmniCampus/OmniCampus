@@ -147,7 +147,7 @@ class PaymentIT extends AbstractOmniCampusIT {
         String key = "fine-" + fine + "-0";
         assertThat(gateway.charges(key)).hasSize(1);
         assertThat(gateway.statuses(key)).hasSize(1);
-        assertThat(paymentStatuses(fine)).containsExactly("NO_ANSWER", "AUTHORISED");
+        assertThat(paymentStatuses(fine)).containsExactly("AUTHORISED");
     }
 
     @Test
@@ -213,11 +213,12 @@ class PaymentIT extends AbstractOmniCampusIT {
     @DisplayName("The database keeps one attempt per idempotency key, so a key is never charged twice (BR-25)")
     void testIdempotencyKeyUnique() throws Exception {
         String fine = lateFine(rider);
+        String key = ApiFixture.unique("key");
         String insert = "INSERT INTO payments (id, user_id, fine_id, amount, idempotency_key, status, created_at) "
             + "VALUES (?, ?, ?, 1.50, ?, 'DECLINED', now())";
-        jdbc.update(insert, UUID.randomUUID().toString(), rider.getId(), fine, "k-1");
+        jdbc.update(insert, UUID.randomUUID().toString(), rider.getId(), fine, key);
 
-        assertThatThrownBy(() -> jdbc.update(insert, UUID.randomUUID().toString(), rider.getId(), fine, "k-1"))
+        assertThatThrownBy(() -> jdbc.update(insert, UUID.randomUUID().toString(), rider.getId(), fine, key))
             .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -227,9 +228,9 @@ class PaymentIT extends AbstractOmniCampusIT {
         String fine = lateFine(rider);
         String insert = "INSERT INTO payments (id, user_id, fine_id, amount, idempotency_key, status, created_at) "
             + "VALUES (?, ?, ?, 1.50, ?, 'AUTHORISED', now())";
-        jdbc.update(insert, UUID.randomUUID().toString(), rider.getId(), fine, "k-1");
+        jdbc.update(insert, UUID.randomUUID().toString(), rider.getId(), fine, ApiFixture.unique("key"));
 
-        assertThatThrownBy(() -> jdbc.update(insert, UUID.randomUUID().toString(), rider.getId(), fine, "k-2"))
-            .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(insert, UUID.randomUUID().toString(), rider.getId(), fine,
+            ApiFixture.unique("key"))).isInstanceOf(DataIntegrityViolationException.class);
     }
 }

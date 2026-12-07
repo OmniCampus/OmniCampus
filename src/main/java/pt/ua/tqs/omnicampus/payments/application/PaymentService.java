@@ -1,125 +1,98 @@
 package pt.ua.tqs.omnicampus.payments.application;
 
-import java.time.Clock;
-import java.util.UUID;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
-import org.springframework.web.server.ResponseStatusException;
 
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
-import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
-import pt.ua.tqs.omnicampus.domain.RideEnded;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
+import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts.ChargeStep;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
-import pt.ua.tqs.omnicampus.payments.domain.FineAccessDeniedException;
-import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
-import pt.ua.tqs.omnicampus.payments.domain.Payment;
-import pt.ua.tqs.omnicampus.payments.domain.PaymentCard;
-import pt.ua.tqs.omnicampus.payments.domain.PaymentStatus;
-import pt.ua.tqs.omnicampus.payments.infrastructure.FineRepository;
-import pt.ua.tqs.omnicampus.payments.infrastructure.PaymentCardRepository;
-import pt.ua.tqs.omnicampus.payments.infrastructure.PaymentRepository;
-import pt.ua.tqs.omnicampus.service.UserService;
+import pt.ua.tqs.omnicampus.payments.domain.FineCreated;
+import pt.ua.tqs.omnicampus.payments.domain.PaymentGatewayUnavailableException;
 
 /**
- * Paying fines through the payment gateway (SCRUM-61, BR-25): at once when a fine is created, if the user has a card,
- * and whenever the user pays an unpaid fine. Every attempt of a fine uses the same idempotency key until one is
- * declined, so a retry after no answer is never charged twice.
+ * Paying fines through the payment gateway (SCRUM-61, BR-25): at once when the fine is created, if the user has a
+ * card, and whenever the user pays an unpaid fine. The gateway is called outside the transactions of
+ * {@link PaymentAttempts}, so no row stays locked during the call.
  */
 @Service
 public class PaymentService {
 
     public static final String DECLINED = "payment declined";
     public static final String NO_ANSWER = "payment gateway did not answer, try again later";
-    public static final String NO_CARD = "no payment card registered";
+    public static final String UNAVAILABLE = "payment gateway unavailable, try again later";
 
     private static final Logger LOG = LoggerFactory.getLogger(PaymentService.class);
 
-    private final FineRepository fines;
-    private final PaymentRepository payments;
-    private final PaymentCardRepository cards;
+    private final PaymentAttempts attempts;
     private final PaymentGateway gateway;
-    private final UserService users;
-    private final Clock clock;
 
-    public PaymentService(FineRepository fines, PaymentRepository payments, PaymentCardRepository cards,
-                          PaymentGateway gateway, UserService users, Clock clock) {
-        this.fines = fines;
-        this.payments = payments;
-        this.cards = cards;
+    public PaymentService(PaymentAttempts attempts, PaymentGateway gateway) {
+        this.attempts = attempts;
         this.gateway = gateway;
-        this.users = users;
-        this.clock = clock;
+    }
+
+    /** The caller pays one of their unpaid fines with their card. */
+    public FineResponse payFine(String email, String fineId) {
+        ChargeStep step = attempts.begin(fineId, email);
+        ChargeOutcome outcome = send(step);
+        Fine fine = attempts.settle(step.paymentId(), outcome);
+        return switch (outcome) {
+            case AUTHORISED -> FineResponse.of(fine);
+            case DECLINED -> throw new BusinessRuleViolationException(DECLINED);
+            case PENDING -> throw new PaymentGatewayUnavailableException(NO_ANSWER);
+            case FAILED -> throw new PaymentGatewayUnavailableException(UNAVAILABLE);
+        };
     }
 
     /** The caller registers the card the gateway gave them a token for, replacing any previous one. */
-    @Transactional
     public void registerCard(String email, String cardToken) {
-        String userId = users.idOf(email);
-        cards.save(new PaymentCard(userId, cardToken, clock.instant()));
-        LOG.info("payment card registered by user {}", userId);
+        attempts.registerCard(email, cardToken);
+        LOG.info("payment card registered for a user");
     }
 
     /**
-     * The caller pays one of their unpaid fines with their card. The attempt is recorded even when it is declined or
-     * not answered, so those answers do not roll the transaction back.
+     * Charges a fine that just became due (BR-19). A decline, a failure or no answer only leaves it unpaid, for the
+     * user to pay or the sweep to reconcile.
      */
-    @Transactional(noRollbackFor = {BusinessRuleViolationException.class, ResponseStatusException.class})
-    public FineResponse payFine(String email, String fineId) {
-        Fine fine = fines.findByIdForUpdate(fineId).orElseThrow(() -> new ResourceNotFoundException("fine not found"));
-        if (!fine.getUserId().equals(users.idOf(email))) {
-            throw new FineAccessDeniedException();
-        }
-        if (fine.getStatus() == FineStatus.PAID) {
-            throw new BusinessRuleViolationException(Fine.ALREADY_PAID);
-        }
-        PaymentCard card = cards.findById(fine.getUserId())
-            .orElseThrow(() -> new BusinessRuleViolationException(NO_CARD));
-        PaymentStatus status = attempt(fine, card);
-        if (status == PaymentStatus.DECLINED) {
-            throw new BusinessRuleViolationException(DECLINED);
-        }
-        if (status == PaymentStatus.NO_ANSWER) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, NO_ANSWER);
-        }
-        return FineResponse.of(fine);
+    public void chargeFine(String fineId) {
+        attempts.beginQuietly(fineId).ifPresent(step -> attempts.settle(step.paymentId(), send(step)));
     }
 
-    /**
-     * Charges the fines of a ride that just ended (BR-19) to the user's card, after the ride is saved; a decline or no
-     * answer only leaves the fine unpaid, for the user to pay.
-     */
+    /** A fine was created: it is charged at once, after the transaction that created it committed. */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void onRideEnded(RideEnded event) {
-        for (Fine fine : fines.findByRideIdAndStatus(event.rideId(), FineStatus.UNPAID)) {
-            cards.findById(fine.getUserId()).ifPresent(card -> attempt(fine, card));
+    public void onFineCreated(FineCreated event) {
+        try {
+            chargeFine(event.fineId());
+        } catch (RuntimeException e) {
+            // The sweep charges it later: a payment problem never fails the ride that created the fine.
+            LOG.warn("fine {} could not be charged yet", event.fineId(), e);
         }
     }
 
-    private PaymentStatus attempt(Fine fine, PaymentCard card) {
-        long declined = payments.countByFineIdAndStatus(fine.getId(), PaymentStatus.DECLINED);
-        String key = "fine-%s-%d".formatted(fine.getId(), declined);
-        PaymentStatus status;
+    /** Charges the fines that were never sent to the gateway, e.g. after a crash between the fine and the charge. */
+    public void chargeOutstandingFines() {
+        for (String fineId : attempts.outstandingFineIds()) {
+            chargeFine(fineId);
+        }
+    }
+
+    private ChargeOutcome send(ChargeStep step) {
         try {
-            ChargeOutcome outcome = gateway.charge(card.getCardToken(), fine.getAmount(), key);
-            status = outcome == ChargeOutcome.AUTHORISED ? PaymentStatus.AUTHORISED : PaymentStatus.DECLINED;
+            ChargeOutcome outcome = step.send()
+                ? gateway.charge(step.cardToken(), step.amount(), step.idempotencyKey())
+                : gateway.status(step.idempotencyKey());
+            LOG.info("payment attempt {} of {} EUR: {}", step.idempotencyKey(), step.amount(), outcome);
+            return outcome;
         } catch (PaymentGatewayTimeoutException e) {
-            status = PaymentStatus.NO_ANSWER;
+            LOG.warn("payment attempt {} got no answer", step.idempotencyKey());
+            return ChargeOutcome.PENDING;
+        } catch (PaymentGatewayException e) {
+            LOG.warn("payment attempt {} failed: {}", step.idempotencyKey(), e.getMessage());
+            return step.send() ? ChargeOutcome.FAILED : ChargeOutcome.PENDING;
         }
-        payments.save(new Payment(UUID.randomUUID().toString(), fine, key, status, clock.instant()));
-        if (status == PaymentStatus.AUTHORISED) {
-            fine.markPaid();
-            fines.save(fine);
-        }
-        LOG.info("payment of fine {} of user {}: {}", fine.getId(), fine.getUserId(), status);
-        return status;
     }
 }
