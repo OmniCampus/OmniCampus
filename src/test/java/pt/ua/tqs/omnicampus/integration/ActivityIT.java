@@ -1,5 +1,6 @@
 package pt.ua.tqs.omnicampus.integration;
 
+import static org.hamcrest.Matchers.lessThan;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -66,6 +67,66 @@ class ActivityIT extends AbstractOmniCampusIT {
             .andExpect(jsonPath("$.current.kind").value("RIDE"))
             .andExpect(jsonPath("$.current.bikeId").value(bike))
             .andExpect(jsonPath("$.current.minutesLeft").isNumber());
+    }
+
+    @Test
+    @DisplayName("A ride past its due time shows a negative countdown, not zero")
+    void testOverdueRide() throws Exception {
+        AppUser rider = api.endUser();
+        String ride = api.rideOf(rider);
+        jdbc.update("UPDATE rides SET due_at = now() - interval '10 minutes' WHERE id = ?", ride);
+
+        mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(rider)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.current.kind").value("RIDE"))
+            .andExpect(jsonPath("$.current.minutesLeft").value(lessThan(0)));
+    }
+
+    @Test
+    @DisplayName("The plan shows its end date and the refundable deposit (BR-14)")
+    void testPlanDeposit() throws Exception {
+        AppUser rider = api.endUser();
+        api.freePlanBike("E_BIKE");
+        api.subscribe(rider, "MONTH", "E_BIKE").andExpect(status().isCreated());
+
+        mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(rider)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.plan.status").value("ACTIVE"))
+            .andExpect(jsonPath("$.plan.endDate").isNotEmpty())
+            .andExpect(jsonPath("$.plan.deposit").value(50.0));
+    }
+
+    @Test
+    @DisplayName("A waiting request shows its position and no offer deadline until an offer is made (BR-18)")
+    void testWaitingRequestWithoutOffer() throws Exception {
+        AppUser rider = api.endUser();
+        api.noFreePlanBike("E_BIKE");
+        api.subscribe(rider, "MONTH", "E_BIKE").andExpect(status().isCreated());
+
+        mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(rider)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.waitingRequest.position").value(1))
+            .andExpect(jsonPath("$.waitingRequest.offerDeadline").isEmpty());
+    }
+
+    @Test
+    @DisplayName("Another user's plan and reservation never show on my dashboard (BR-02)")
+    void testOtherUsersPlanAndReservationExcluded() throws Exception {
+        AppUser planner = api.endUser();
+        api.freePlanBike("E_BIKE");
+        api.subscribe(planner, "MONTH", "E_BIKE").andExpect(status().isCreated());
+        AppUser reserver = api.endUser();
+        api.reserve(reserver, api.availableBike(), ApiFixture.inMinutes(10), ApiFixture.inMinutes(70))
+            .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(planner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.plan.status").value("ACTIVE"))
+            .andExpect(jsonPath("$.current").isEmpty());
+        mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(reserver)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.current.kind").value("RESERVATION"))
+            .andExpect(jsonPath("$.plan").isEmpty());
     }
 
     @Test

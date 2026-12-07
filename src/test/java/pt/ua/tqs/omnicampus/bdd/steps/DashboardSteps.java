@@ -53,6 +53,15 @@ public class DashboardSteps {
         clock.set(due.minus(Duration.ofMinutes(minutes)));
     }
 
+    @Given("I have a ride in progress that was due {int} minutes ago")
+    public void iHaveARideInProgressThatWasDue(int minutes) {
+        clock.set(Instant.now().truncatedTo(ChronoUnit.MINUTES));
+        fleet.availableBike("Library");
+        fleet.startMyRide();
+        Instant due = Instant.parse(api.json().get("dueAt").asString());
+        clock.set(due.plus(Duration.ofMinutes(minutes)));
+    }
+
     @Given("I am in the waiting list for a {string}")
     public void iAmInTheWaitingListForA(String bikeType) {
         fleet.noFreePlanBike(bikeType);
@@ -72,6 +81,29 @@ public class DashboardSteps {
         rideEndedLate(fleet.tokenFor(fleet.newEndUser(), Role.END_USER), minutes, terminal);
     }
 
+    @Given("another user has an active plan")
+    public void anotherUserHasAnActivePlan() {
+        String token = fleet.tokenFor(fleet.newEndUser(), Role.END_USER);
+        fleet.activate(fleet.registerBike("Plans", "E_BIKE", "PLAN"));
+        api.token(token);
+        api.send("POST", "/api/plans", Map.of("planType", "MONTH", "bikeType", "E_BIKE"));
+        assertThat(api.status()).as("another user's plan").isEqualTo(201);
+        assertThat(api.json().get("outcome").asString()).isEqualTo("ACTIVE");
+    }
+
+    @Given("another user has a confirmed reservation that starts at {hourMinute}")
+    public void anotherUserHasAConfirmedReservationThatStartsAt(LocalTime start) {
+        clock.set(LocalDate.now(CAMPUS).atTime(start.minusHours(1)).atZone(CAMPUS).toInstant());
+        String token = fleet.tokenFor(fleet.newEndUser(), Role.END_USER);
+        String bike = fleet.availableBike("Library");
+        Instant from = today(start);
+        api.token(token);
+        api.send("POST", "/api/reservations", Map.of("bikeId", bike, "start", from.toString(),
+            "end", from.plus(Duration.ofMinutes(90)).toString()));
+        assertThat(api.status()).as("another user's reservation").isEqualTo(201);
+        assertThat(api.json().get("status").asString()).isEqualTo("CONFIRMED");
+    }
+
     @When("I open my dashboard")
     public void iOpenMyDashboard() {
         api.token(fleet.myToken());
@@ -88,27 +120,37 @@ public class DashboardSteps {
         assertThat(current.get("minutesLeft").asLong()).isEqualTo(minutes);
     }
 
-    @Then("it shows my reservation from {hourMinute} to {hourMinute}")
-    public void itShowsMyReservationFromTo(LocalTime start, LocalTime end) {
+    @Then("it shows my ride as {int} minutes overdue")
+    public void itShowsMyRideAsMinutesOverdue(int minutes) {
+        JsonNode current = dashboard.get("current");
+        assertThat(current.get("kind").asString()).isEqualTo("RIDE");
+        assertThat(current.get("minutesLeft").asLong()).isEqualTo(-minutes);
+    }
+
+    @Then("it shows my reservation from {hourMinute} to {hourMinute} with {int} minutes left")
+    public void itShowsMyReservationFromToWithMinutesLeft(LocalTime start, LocalTime end, int minutes) {
         JsonNode current = dashboard.get("current");
         assertThat(current.get("kind").asString()).isEqualTo("RESERVATION");
         assertThat(Instant.parse(current.get("start").asString())).isEqualTo(today(start));
         assertThat(Instant.parse(current.get("end").asString())).isEqualTo(today(end));
+        assertThat(current.get("minutesLeft").asLong()).isEqualTo(minutes);
     }
 
-    @Then("it shows my plan with its end date")
-    public void itShowsMyPlanWithItsEndDate() {
+    @Then("it shows my plan with its end date and a deposit of {bigdecimal} EUR")
+    public void itShowsMyPlanWithItsEndDateAndDeposit(BigDecimal deposit) {
         JsonNode plan = dashboard.get("plan");
         assertThat(plan.get("status").asString()).isEqualTo("ACTIVE");
         assertThat(LocalDate.parse(plan.get("endDate").asString())).isAfterOrEqualTo(LocalDate.now(CAMPUS));
+        assertThat(plan.get("deposit").decimalValue()).isEqualByComparingTo(deposit);
         assertThat(dashboard.get("waitingRequest").isNull()).isTrue();
     }
 
-    @Then("it shows my waiting-list request with its position")
-    public void itShowsMyWaitingListRequestWithItsPosition() {
+    @Then("it shows my waiting-list request with its position and no offer yet")
+    public void itShowsMyWaitingListRequestWithItsPositionAndNoOffer() {
         JsonNode request = dashboard.get("waitingRequest");
         assertThat(request.get("status").asString()).isEqualTo("WAITING");
         assertThat(request.get("position").asLong()).isPositive();
+        assertThat(request.get("offerDeadline").isNull()).as("no offer yet (SCRUM-56)").isTrue();
         assertThat(dashboard.get("plan").isNull()).isTrue();
     }
 
@@ -132,13 +174,14 @@ public class DashboardSteps {
         assertThat(movement.get("status").asString()).isEqualTo(status);
     }
 
-    @Then("I see only my own ride and no fine")
-    public void iSeeOnlyMyOwnRideAndNoFine() {
+    @Then("I see only my own ride, plan and reservation")
+    public void iSeeOnlyMyOwnRidePlanAndReservation() {
         List<String> rides = new ArrayList<>();
         dashboard.get("pastRides").forEach(r -> rides.add(r.get("id").asString()));
         assertThat(rides).containsExactly(myRide);
         assertThat(dashboard.get("money").size()).isZero();
-        assertThat(dashboard.get("current").isNull()).isTrue();
+        assertThat(dashboard.get("plan").isNull()).as("another user's plan").isTrue();
+        assertThat(dashboard.get("current").isNull()).as("another user's reservation").isTrue();
     }
 
     /** An immediate ride from the Library, ended at the terminal {@code minutes} after it was due; returns its id. */

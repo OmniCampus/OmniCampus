@@ -128,19 +128,23 @@ class ActivityServiceTest {
     }
 
     @Test
-    @DisplayName("The active plan and the waiting request are shown; past ones are not")
+    @DisplayName("The active plan shows its end date and the refundable deposit; the waiting request has no offer yet")
     void testPlanAndWaitingRequest() {
         PlanResponse active = new PlanResponse("p-1", PlanType.SEMESTER, "b-9", "UVS-0009", LocalDate.of(2026, 12, 1),
-            LocalDate.of(2027, 2, 5), new BigDecimal("60.00"), PlanStatus.ACTIVE);
+            LocalDate.of(2027, 2, 5), new BigDecimal("60.00"), new BigDecimal("50.00"), PlanStatus.ACTIVE);
         WaitingRequestResponse waiting = new WaitingRequestResponse("w-1", PlanType.MONTH, BikeType.CARGO_BIKE,
-            WaitingStatus.WAITING, NOW, 3L);
+            WaitingStatus.WAITING, NOW, 3L, null);
         when(plans.listOwn(EMAIL)).thenReturn(List.of(active));
         when(plans.listOwnRequests(EMAIL)).thenReturn(List.of(waiting));
 
         ActivityResponse activity = service.of(EMAIL);
 
         assertThat(activity.plan()).isEqualTo(active);
+        assertThat(activity.plan().endDate()).isEqualTo(LocalDate.of(2027, 2, 5));
+        assertThat(activity.plan().deposit()).isEqualByComparingTo("50.00");
         assertThat(activity.waitingRequest()).isEqualTo(waiting);
+        assertThat(activity.waitingRequest().position()).isEqualTo(3L);
+        assertThat(activity.waitingRequest().offerDeadline()).isNull();
     }
 
     @Test
