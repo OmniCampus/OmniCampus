@@ -72,6 +72,7 @@ public class FineService {
     public void recordLateReturn(String planId, String userId, long daysLate, BigDecimal amount) {
         Optional<Fine> existing = fineRepository.findByPlanIdAndType(planId, FineType.LATE_RETURN);
         if (existing.isPresent()) {
+            // shortcut: a fine already paid is repriced too, so paying must freeze it (SCRUM-61)
             existing.get().repriceLateReturn(daysLate, amount);
             return;
         }
