@@ -132,9 +132,21 @@ public class FleetFixture {
      * directly until the lifecycle commands of SCRUM-72 exist.
      */
     public String availableBike(String terminal) {
-        String id = registerBike(terminal, "E_BIKE", "SHORT");
+        return availableBike(terminal, "E_BIKE");
+    }
+
+    /** A short-use bike of this type, AVAILABLE and reporting a charged battery now. */
+    public String availableBike(String terminal, String type) {
+        String id = registerBike(terminal, type, "SHORT");
         activate(id);
         report(id, CHARGED, false, terminal, now());
+        return id;
+    }
+
+    /** A plan bike of this type, docked and activated: free for a new plan (SCRUM-51). */
+    public String freePlanBike(String type) {
+        String id = registerBike("Plans", type, "PLAN");
+        activate(id);
         return id;
     }
 
