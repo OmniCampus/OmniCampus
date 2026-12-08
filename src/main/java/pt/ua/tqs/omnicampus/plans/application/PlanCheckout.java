@@ -1,7 +1,10 @@
 package pt.ua.tqs.omnicampus.plans.application;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
@@ -15,6 +18,7 @@ import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
 import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts;
 import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts.ChargeStep;
+import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.Payment;
 import pt.ua.tqs.omnicampus.plans.domain.PlanAccessDeniedException;
 import pt.ua.tqs.omnicampus.plans.domain.PlanStatus;
@@ -88,18 +92,23 @@ public class PlanCheckout {
         return plan;
     }
 
-    /** Locks the caller's plan that ended with its bike returned, and prepares the refund of its deposit (BR-14). */
+    /**
+     * Locks the caller's plan that ended with its bike returned, settles its late-return fines from the deposit
+     * (BR-20) and prepares the refund of what is left (BR-14). A deposit fully taken by fines is forfeited, with no
+     * gateway call.
+     */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Closing beginRefund(String email, String planId) {
         RentalPlan plan = lock(email, planId);
         requireClosable(plan);
-        if (plan.getDepositAmount().signum() == 0) {
+        BigDecimal refundable = refundableDepositOf(plan);
+        if (refundable.signum() == 0) {
+            settleFinesFromDeposit(plan);
             plan.close();
             plans.save(plan);
             return new Closing(plan, Optional.empty());
         }
-        return new Closing(plan, Optional.of(attempts.beginPlanRefund(plan.getId(), plan.getUserId(),
-            plan.getDepositAmount())));
+        return new Closing(plan, Optional.of(attempts.beginPlanRefund(plan.getId(), plan.getUserId(), refundable)));
     }
 
     /** Records the refund's answer and closes the plan when the deposit went back; otherwise the plan stays ACTIVE. */
@@ -108,11 +117,53 @@ public class PlanCheckout {
         Payment payment = attempts.settlePlan(paymentId, outcome);
         RentalPlan plan = lockById(payment.getPlanId());
         if (outcome == ChargeOutcome.AUTHORISED && plan.getStatus() == PlanStatus.ACTIVE) {
+            settleFinesFromDeposit(plan);
             plan.refundDeposit();
             plan.close();
             plans.save(plan);
         }
         return plan;
+    }
+
+    /**
+     * BR-14: the payment deadline of an unpaid plan passed, so it expires and its bike is free again. Runs in its own
+     * transaction, so one plan that fails never stops the others.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean expireUnpaid(String planId) {
+        Optional<RentalPlan> found = plans.findByIdForUpdate(planId);
+        if (found.isEmpty() || !found.get().paymentOverdue(clock.instant())) {
+            return false;
+        }
+        RentalPlan plan = found.get();
+        plan.expire();
+        plans.save(plan);
+        bikes.releaseFromPlan(plan.getBikeId());
+        return true;
+    }
+
+    /** What is left of the deposit once the late-return fines are taken from it (BR-20), never below zero. */
+    private BigDecimal refundableDepositOf(RentalPlan plan) {
+        BigDecimal owed = fines.unpaidLateReturns(plan.getUserId()).stream().map(Fine::getAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return plan.getDepositAmount().subtract(owed).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** The plan bikes whose payment deadline passed, which the sweep expires. */
+    @Transactional(readOnly = true)
+    public List<String> overdueUnpaid() {
+        return plans.findByStatusAndPaymentExpiresAtBefore(PlanStatus.PENDING_PAYMENT, clock.instant()).stream()
+            .map(RentalPlan::getId).toList();
+    }
+
+    /** BR-20: the late-return fines are paid out of the deposit, so nothing is charged to the card for them. */
+    private void settleFinesFromDeposit(RentalPlan plan) {
+        List<Fine> lateReturns = fines.unpaidLateReturns(plan.getUserId());
+        BigDecimal owed = lateReturns.stream().map(Fine::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        lateReturns.forEach(Fine::markPaid);
+        if (plan.getDepositAmount().signum() > 0 && owed.compareTo(plan.getDepositAmount()) >= 0) {
+            plan.forfeitDeposit();
+        }
     }
 
     private void requireClosable(RentalPlan plan) {
@@ -126,8 +177,9 @@ public class PlanCheckout {
         if (bikes.get(plan.getBikeId()).state() == BikeState.IN_USE) {
             throw new BusinessRuleViolationException(NOT_RETURNED);
         }
-        // A fine is taken from the deposit first (BR-20), so it is settled before the deposit goes back (BR-23).
-        if (fines.hasUnpaidFines(plan.getUserId())) {
+        // BR-20 takes the late-return fines from the deposit; any other unpaid fine is charged, not deducted, so it
+        // still blocks the close (BR-23).
+        if (fines.hasOtherUnpaidFines(plan.getUserId())) {
             throw new BusinessRuleViolationException(FineService.UNPAID_FINES);
         }
     }

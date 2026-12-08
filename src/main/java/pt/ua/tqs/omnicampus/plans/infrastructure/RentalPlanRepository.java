@@ -1,5 +1,6 @@
 package pt.ua.tqs.omnicampus.plans.infrastructure;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -21,6 +22,9 @@ public interface RentalPlanRepository extends JpaRepository<RentalPlan, String> 
     boolean existsByUserIdAndStatusIn(String userId, Collection<PlanStatus> statuses);
 
     Optional<RentalPlan> findByUserIdAndBikeIdAndStatus(String userId, String bikeId, PlanStatus status);
+
+    /** The plans whose payment deadline passed: the sweep expires them and frees their bikes (BR-14). */
+    List<RentalPlan> findByStatusAndPaymentExpiresAtBefore(PlanStatus status, Instant now);
 
     List<RentalPlan> findByUserIdOrderByCreatedAtDesc(String userId);
 

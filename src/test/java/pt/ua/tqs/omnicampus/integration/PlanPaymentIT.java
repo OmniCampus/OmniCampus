@@ -30,6 +30,7 @@ import com.jayway.jsonpath.JsonPath;
 
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Role;
+import pt.ua.tqs.omnicampus.plans.application.PlanPaymentExpiryJob;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 
@@ -54,6 +55,9 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
 
     @Autowired
     private RecordingPaymentGateway gateway;
+
+    @Autowired
+    private PlanPaymentExpiryJob expiryJob;
 
     private ApiFixture api;
 
@@ -268,6 +272,55 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
 
         assertThatThrownBy(() -> jdbc.update(insert, ApiFixture.unique("pay"), api.endUser().getId(),
             ApiFixture.unique("key"))).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("An unpaid plan past its deadline expires and frees its bike for the next user (BR-14)")
+    void testUnpaidPlanExpires() throws Exception {
+        AppUser holder = api.endUser();
+        String plan = subscribe(holder, "tok_visa");
+        jdbc.update("UPDATE rental_plans SET payment_expires_at = now() - interval '1 minute' WHERE id = ?", plan);
+
+        assertThat(expiryJob.expireUnpaidPlans()).isEqualTo(1);
+
+        assertThat(jdbc.queryForObject("SELECT status FROM rental_plans WHERE id = ?", String.class, plan))
+            .isEqualTo("EXPIRED");
+        assertThat(jdbc.queryForObject("SELECT state FROM bikes WHERE id = "
+            + "(SELECT bike_id FROM rental_plans WHERE id = ?)", String.class, plan)).isEqualTo("AVAILABLE");
+    }
+
+    @Test
+    @DisplayName("A plan still within its payment deadline keeps its bike (BR-14)")
+    void testPlanStillInTimeIsNotExpired() throws Exception {
+        AppUser holder = api.endUser();
+        String plan = subscribe(holder, "tok_visa");
+
+        assertThat(expiryJob.expireUnpaidPlans()).isZero();
+
+        assertThat(jdbc.queryForObject("SELECT status FROM rental_plans WHERE id = ?", String.class, plan))
+            .isEqualTo("PENDING_PAYMENT");
+    }
+
+    @Test
+    @DisplayName("A 10.00 EUR late-return fine is taken from the 50.00 EUR deposit, so 40.00 EUR goes back (BR-20)")
+    void testLateReturnTakenFromDeposit() throws Exception {
+        AppUser holder = api.endUser();
+        String plan = subscribe(holder, "tok_visa");
+        pay(holder, plan).andExpect(status().isOk());
+        jdbc.update("UPDATE rental_plans SET start_date = current_date - 40, end_date = current_date - 1 "
+            + "WHERE id = ?", plan);
+        jdbc.update("INSERT INTO fines (id, user_id, type, amount, reason, status, created_at) "
+            + "VALUES (?, ?, 'LATE_RETURN', 10.00, 'late return of 5 days', 'UNPAID', now())",
+            ApiFixture.unique("fine"), holder.getId());
+
+        close(holder, plan).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"));
+
+        assertThat(gateway.refunds("refund-plan-" + plan + "-0")).singleElement()
+            .satisfies(refund -> assertThat(refund.amount()).isEqualByComparingTo("40.00"));
+        assertThat(jdbc.queryForObject("SELECT status FROM fines WHERE user_id = ?", String.class, holder.getId()))
+            .isEqualTo("PAID");
+        assertThat(jdbc.queryForObject("SELECT deposit_status FROM rental_plans WHERE id = ?", String.class, plan))
+            .isEqualTo("REFUNDED");
     }
 
     private Map<String, Object> payment(String plan) {

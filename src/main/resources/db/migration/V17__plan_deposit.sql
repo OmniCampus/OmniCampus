@@ -24,3 +24,13 @@ ALTER TABLE payments ADD CONSTRAINT ck_payments_target CHECK ((fine_id IS NULL) 
 CREATE UNIQUE INDEX uq_payments_plan_charge ON payments (plan_id) WHERE kind = 'CHARGE' AND status = 'AUTHORISED';
 CREATE UNIQUE INDEX uq_payments_plan_refund ON payments (plan_id) WHERE kind = 'REFUND' AND status = 'AUTHORISED';
 CREATE INDEX idx_payments_plan ON payments (plan_id, kind, created_at);
+
+-- BR-14: an unpaid plan holds its bike only until the payment deadline, as an offer does (US-12: "the bike stays
+-- reserved for me until my offer or subscription expires"); the daily sweep expires it and frees the bike.
+ALTER TABLE rental_plans ADD COLUMN payment_expires_at TIMESTAMP WITH TIME ZONE;
+CREATE INDEX idx_plans_pending_expiry ON rental_plans (payment_expires_at) WHERE status = 'PENDING_PAYMENT';
+
+-- BR-20: a deposit fully taken by fines is not refunded, so it is forfeited rather than returned.
+ALTER TABLE rental_plans DROP CONSTRAINT ck_plans_deposit_status;
+ALTER TABLE rental_plans ADD CONSTRAINT ck_plans_deposit_status
+    CHECK (deposit_status IN ('HELD', 'REFUNDED', 'FORFEITED'));

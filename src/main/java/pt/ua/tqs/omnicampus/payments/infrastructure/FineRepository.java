@@ -13,6 +13,7 @@ import jakarta.persistence.LockModeType;
 
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
+import pt.ua.tqs.omnicampus.payments.domain.FineType;
 
 @Repository
 public interface FineRepository extends JpaRepository<Fine, String> {
@@ -20,6 +21,12 @@ public interface FineRepository extends JpaRepository<Fine, String> {
     List<Fine> findByUserIdOrderByCreatedAtDesc(String userId);
 
     boolean existsByUserIdAndStatus(String userId, FineStatus status);
+
+    /** A user's fines of one type still to be paid: the late-return ones are taken from the deposit (BR-20). */
+    List<Fine> findByUserIdAndTypeAndStatus(String userId, FineType type, FineStatus status);
+
+    /** Whether the user owes a fine that is not of this type, so it cannot be settled from the deposit. */
+    boolean existsByUserIdAndStatusAndTypeNot(String userId, FineStatus status, FineType type);
 
     /** The fine, locked until the transaction ends, so two attempts of it are never opened at once (SCRUM-61). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

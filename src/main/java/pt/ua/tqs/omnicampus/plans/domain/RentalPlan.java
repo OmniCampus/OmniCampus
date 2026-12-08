@@ -2,6 +2,7 @@ package pt.ua.tqs.omnicampus.plans.domain;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -24,6 +25,8 @@ public class RentalPlan {
     public static final String NOT_ACTIVE = "plan is not active";
     /** A deposit that is not held cannot be returned. */
     public static final String DEPOSIT_NOT_HELD = "deposit is not held";
+    /** Only a plan awaiting payment can expire (BR-14). */
+    public static final String NOT_PENDING_EXPIRY = "plan is not awaiting payment";
 
     @Id
     private String id;
@@ -62,11 +65,16 @@ public class RentalPlan {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /** BR-14: the payment deadline, after which an unpaid plan expires and frees its bike. */
+    @Column(name = "payment_expires_at")
+    private Instant paymentExpiresAt;
+
     protected RentalPlan() {
     }
 
     private RentalPlan(String id, String userId, String bikeId, PlanType planType, LocalDate startDate,
-                       LocalDate endDate, BigDecimal price, BigDecimal depositAmount, Instant createdAt) {
+                       LocalDate endDate, BigDecimal price, BigDecimal depositAmount, Instant paymentExpiresAt,
+                       Instant createdAt) {
         this.id = id;
         this.userId = userId;
         this.bikeId = bikeId;
@@ -75,6 +83,7 @@ public class RentalPlan {
         this.endDate = endDate;
         this.price = price;
         this.depositAmount = depositAmount;
+        this.paymentExpiresAt = paymentExpiresAt;
         this.status = PlanStatus.PENDING_PAYMENT;
         this.createdAt = createdAt;
     }
@@ -84,9 +93,10 @@ public class RentalPlan {
      * (BR-11). It waits for payment before it is ACTIVE (BR-14).
      */
     public static RentalPlan subscribe(String id, String userId, String bikeId, PlanType type, LocalDate startDate,
-                                       AcademicCalendar calendar, BigDecimal price, BigDecimal deposit, Instant now) {
+                                       AcademicCalendar calendar, BigDecimal price, BigDecimal deposit,
+                                       Duration paymentValidity, Instant now) {
         return new RentalPlan(id, userId, bikeId, type, startDate, calendar.endOf(type, startDate), price, deposit,
-            now);
+            now.plus(paymentValidity), now);
     }
 
     /** BR-14: the price and the deposit were paid in one authorisation, so the plan is ACTIVE and its deposit HELD. */
@@ -100,6 +110,19 @@ public class RentalPlan {
         }
     }
 
+    /** BR-14: the payment deadline has passed, so the plan can no longer be paid and its bike is freed. */
+    public boolean paymentOverdue(Instant now) {
+        return status == PlanStatus.PENDING_PAYMENT && paymentExpiresAt != null && !now.isBefore(paymentExpiresAt);
+    }
+
+    /** BR-14: the plan was never paid before its deadline: it expires and stops holding the bike and the user's place. */
+    public void expire() {
+        if (status != PlanStatus.PENDING_PAYMENT) {
+            throw new BusinessRuleViolationException(NOT_PENDING_EXPIRY);
+        }
+        status = PlanStatus.EXPIRED;
+    }
+
     /** True from the first campus day after the last day of the plan (BR-14). */
     public boolean hasEnded(LocalDate today) {
         return endDate.isBefore(today);
@@ -111,6 +134,14 @@ public class RentalPlan {
             throw new BusinessRuleViolationException(NOT_ACTIVE);
         }
         status = PlanStatus.CLOSED;
+    }
+
+    /** BR-20: the deposit is fully taken by the fines of the plan, so nothing goes back. */
+    public void forfeitDeposit() {
+        if (depositStatus != DepositStatus.HELD) {
+            throw new BusinessRuleViolationException(DEPOSIT_NOT_HELD);
+        }
+        depositStatus = DepositStatus.FORFEITED;
     }
 
     /** The deposit went back to the user through the payment gateway (BR-14, BR-25). */
@@ -168,5 +199,9 @@ public class RentalPlan {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Instant getPaymentExpiresAt() {
+        return paymentExpiresAt;
     }
 }

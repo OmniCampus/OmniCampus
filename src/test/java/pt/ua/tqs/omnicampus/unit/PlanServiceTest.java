@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -64,8 +65,8 @@ class PlanServiceTest {
     private final PlanCheckout checkout = mock(PlanCheckout.class);
     private final PaymentService payments = mock(PaymentService.class);
     private final PlanRules rules = new PlanRules(CAMPUS, 30, new BigDecimal("15.00"), new BigDecimal("60.00"),
-        new BigDecimal("100.00"), new BigDecimal("50.00"), List.of(LocalDate.parse("2027-02-05")),
-        List.of(LocalDate.parse("2027-07-31")));
+        new BigDecimal("100.00"), new BigDecimal("50.00"), Duration.ofHours(48), Duration.ofMinutes(1),
+        List.of(LocalDate.parse("2027-02-05")), List.of(LocalDate.parse("2027-07-31")));
     private final PlanService service = new PlanService(plans, waiting, bikes, users, fines, rules, checkout, payments,
         Clock.fixed(NOW, ZoneOffset.UTC));
     private final BikeResponse bike = new BikeResponse("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.PLAN,
@@ -164,7 +165,7 @@ class PlanServiceTest {
     @DisplayName("The holder's active plan of a bike ends at the start of the day after its last day, campus time")
     void testActivePlanOf() {
         RentalPlan plan = RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.MONTH, LocalDate.parse("2026-11-20"),
-            rules.calendar(), new BigDecimal("15.00"), rules.deposit(), NOW);
+            rules.calendar(), new BigDecimal("15.00"), rules.deposit(), Duration.ofHours(48), NOW);
         when(plans.findByUserIdAndBikeIdAndStatus("u-1", "b-1", PlanStatus.ACTIVE)).thenReturn(Optional.of(plan));
 
         assertThat(service.activePlanOf("u-1", "b-1"))
@@ -176,7 +177,7 @@ class PlanServiceTest {
     @DisplayName("A user lists their own plans with their bikes")
     void testListOwn() {
         RentalPlan plan = RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.MONTH, LocalDate.parse("2026-11-20"),
-            rules.calendar(), new BigDecimal("15.00"), rules.deposit(), NOW);
+            rules.calendar(), new BigDecimal("15.00"), rules.deposit(), Duration.ofHours(48), NOW);
         when(users.idOf(EMAIL)).thenReturn("u-1");
         when(plans.findByUserIdOrderByCreatedAtDesc("u-1")).thenReturn(List.of(plan));
         when(bikes.get("b-1")).thenReturn(bike);
@@ -187,7 +188,7 @@ class PlanServiceTest {
 
     private RentalPlan paidPlan(String id) {
         RentalPlan plan = RentalPlan.subscribe(id, "u-1", "b-1", PlanType.SEMESTER, LocalDate.parse("2026-11-20"),
-            rules.calendar(), new BigDecimal("60.00"), new BigDecimal("50.00"), NOW);
+            rules.calendar(), new BigDecimal("60.00"), new BigDecimal("50.00"), Duration.ofHours(48), NOW);
         plan.activate();
         return plan;
     }
@@ -217,7 +218,7 @@ class PlanServiceTest {
         when(payments.send(step)).thenReturn(ChargeOutcome.DECLINED);
         when(checkout.settleCharge("pay-1", ChargeOutcome.DECLINED)).thenReturn(
             RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.SEMESTER, LocalDate.parse("2026-11-20"),
-                rules.calendar(), new BigDecimal("60.00"), new BigDecimal("50.00"), NOW));
+                rules.calendar(), new BigDecimal("60.00"), new BigDecimal("50.00"), Duration.ofHours(48), NOW));
 
         assertThatThrownBy(() -> service.pay(EMAIL, "p-1"))
             .isInstanceOf(BusinessRuleViolationException.class).hasMessage("payment declined");
@@ -231,7 +232,7 @@ class PlanServiceTest {
         when(payments.send(step)).thenReturn(ChargeOutcome.PENDING);
         when(checkout.settleCharge("pay-1", ChargeOutcome.PENDING)).thenReturn(
             RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.SEMESTER, LocalDate.parse("2026-11-20"),
-                rules.calendar(), new BigDecimal("60.00"), new BigDecimal("50.00"), NOW));
+                rules.calendar(), new BigDecimal("60.00"), new BigDecimal("50.00"), Duration.ofHours(48), NOW));
 
         assertThatThrownBy(() -> service.pay(EMAIL, "p-1"))
             .isInstanceOf(PaymentGatewayUnavailableException.class)
@@ -274,7 +275,7 @@ class PlanServiceTest {
     @DisplayName("A plan without a deposit closes without a refund (boundary)")
     void testCloseWithoutDeposit() {
         RentalPlan plan = RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.MONTH, LocalDate.parse("2026-11-20"),
-            rules.calendar(), new BigDecimal("15.00"), BigDecimal.ZERO, NOW);
+            rules.calendar(), new BigDecimal("15.00"), BigDecimal.ZERO, Duration.ofHours(48), NOW);
         plan.activate();
         plan.close();
         when(checkout.beginRefund(EMAIL, "p-1")).thenReturn(new PlanCheckout.Closing(plan, Optional.empty()));

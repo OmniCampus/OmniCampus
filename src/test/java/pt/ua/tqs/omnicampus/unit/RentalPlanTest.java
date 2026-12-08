@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -27,7 +28,7 @@ class RentalPlanTest {
 
     private static RentalPlan plan(BigDecimal price, BigDecimal deposit) {
         return RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.SEMESTER, LocalDate.parse("2026-11-20"), CALENDAR,
-            price, deposit, NOW);
+            price, deposit, Duration.ofHours(48), NOW);
     }
 
     @Test

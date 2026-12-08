@@ -101,7 +101,7 @@ public class PlanService {
         checkout.requireCard(userId);
         RentalPlan plan = planRepository.save(RentalPlan.subscribe(UUID.randomUUID().toString(), userId,
             bike.get().id(), request.planType(), today, rules.calendar(), rules.priceOf(request.planType()),
-            rules.deposit(), now));
+            rules.deposit(), rules.paymentValidity(), now));
         LOG.info("{} plan {} for user {} with bike {}, waiting for payment", plan.getPlanType(), plan.getId(), userId,
             plan.getBikeId());
         return SubscriptionResponse.pendingPayment(PlanResponse.of(plan, bike.get().frameNumber()));

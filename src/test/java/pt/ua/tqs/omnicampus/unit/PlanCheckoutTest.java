@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -31,6 +32,7 @@ import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
 import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts;
 import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts.ChargeStep;
+import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.Payment;
 import pt.ua.tqs.omnicampus.payments.domain.PaymentKind;
 import pt.ua.tqs.omnicampus.plans.application.PlanCheckout;
@@ -59,8 +61,8 @@ class PlanCheckoutTest {
     private final FineService fines = mock(FineService.class);
     private final UserService users = mock(UserService.class);
     private final PlanRules rules = new PlanRules(CAMPUS, 30, new BigDecimal("15.00"), new BigDecimal("60.00"),
-        new BigDecimal("100.00"), new BigDecimal("50.00"), List.of(LocalDate.parse("2027-02-05")),
-        List.of(LocalDate.parse("2027-07-31")));
+        new BigDecimal("100.00"), new BigDecimal("50.00"), Duration.ofHours(48), Duration.ofMinutes(1),
+        List.of(LocalDate.parse("2027-02-05")), List.of(LocalDate.parse("2027-07-31")));
     private final PlanCheckout checkout = new PlanCheckout(plans, attempts, bikes, fines, users, rules,
         Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -78,7 +80,7 @@ class PlanCheckoutTest {
     /** A plan that started on 2026-11-06 and ended on 2026-12-05: before the test clock, so it has ended. */
     private RentalPlan endedPlan() {
         return RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.MONTH, LocalDate.parse("2026-11-06"), CALENDAR,
-            new BigDecimal("15.00"), new BigDecimal("50.00"), NOW);
+            new BigDecimal("15.00"), new BigDecimal("50.00"), Duration.ofHours(48), NOW);
     }
 
     private static Payment planPayment(String planId, PaymentKind kind) {
@@ -133,7 +135,7 @@ class PlanCheckoutTest {
         assertThat(plan.getDepositStatus()).isEqualTo(DepositStatus.HELD);
 
         RentalPlan declined = RentalPlan.subscribe("p-2", "u-1", "b-1", PlanType.MONTH,
-            LocalDate.parse("2026-11-06"), CALENDAR, new BigDecimal("15.00"), new BigDecimal("50.00"), NOW);
+            LocalDate.parse("2026-11-06"), CALENDAR, new BigDecimal("15.00"), new BigDecimal("50.00"), Duration.ofHours(48), NOW);
         when(plans.findByIdForUpdate("p-2")).thenReturn(Optional.of(declined));
         when(attempts.settlePlan("pay-2", ChargeOutcome.DECLINED)).thenReturn(planPayment("p-2", PaymentKind.CHARGE));
 
@@ -146,7 +148,7 @@ class PlanCheckoutTest {
     @DisplayName("A plan that has not ended is not closed")
     void testCloseBeforeTheEnd() {
         RentalPlan plan = RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.SEMESTER, LocalDate.parse("2026-11-20"),
-            CALENDAR, new BigDecimal("60.00"), new BigDecimal("50.00"), NOW);
+            CALENDAR, new BigDecimal("60.00"), new BigDecimal("50.00"), Duration.ofHours(48), NOW);
         plan.activate();
         when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
 
@@ -168,15 +170,87 @@ class PlanCheckoutTest {
     }
 
     @Test
-    @DisplayName("A plan with an unpaid fine is not closed, so the fine is not lost with the deposit (BR-23)")
+    @DisplayName("A plan with an unpaid fine that is not a late return is not closed, so the fine is not lost (BR-23)")
     void testCloseWithUnpaidFine() {
         RentalPlan plan = endedPlan();
         plan.activate();
         when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
-        when(fines.hasUnpaidFines("u-1")).thenReturn(true);
+        when(fines.hasOtherUnpaidFines("u-1")).thenReturn(true);
 
         assertThatThrownBy(() -> checkout.beginRefund(EMAIL, "p-1"))
             .isInstanceOf(BusinessRuleViolationException.class).hasMessage("unpaid fines");
+    }
+
+    @Test
+    @DisplayName("A 10.00 EUR late-return fine is taken from the 50.00 EUR deposit, so 40.00 EUR goes back (BR-20)")
+    void testLateReturnTakenFromDeposit() {
+        RentalPlan plan = endedPlan();
+        plan.activate();
+        Fine fine = mock(Fine.class);
+        when(fine.getAmount()).thenReturn(new BigDecimal("10.00"));
+        when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
+        when(fines.unpaidLateReturns("u-1")).thenReturn(List.of(fine));
+        ChargeStep refund = new ChargeStep("pay-1", "tok_visa", new BigDecimal("40.00"), "refund-plan-p-1-0", true);
+        when(attempts.beginPlanRefund("p-1", "u-1", new BigDecimal("40.00"))).thenReturn(refund);
+
+        PlanCheckout.Closing closing = checkout.beginRefund(EMAIL, "p-1");
+
+        assertThat(closing.refund()).contains(refund);
+        verify(attempts).beginPlanRefund("p-1", "u-1", new BigDecimal("40.00"));
+    }
+
+    @Test
+    @DisplayName("A deposit fully taken by a late-return fine is forfeited and nothing is sent to the gateway (BR-20)")
+    void testDepositFullyTaken() {
+        RentalPlan plan = endedPlan();
+        plan.activate();
+        Fine fine = mock(Fine.class);
+        when(fine.getAmount()).thenReturn(new BigDecimal("50.00"));
+        when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
+        when(fines.unpaidLateReturns("u-1")).thenReturn(List.of(fine));
+
+        PlanCheckout.Closing closing = checkout.beginRefund(EMAIL, "p-1");
+
+        assertThat(closing.refund()).isEmpty();
+        verify(attempts, never()).beginPlanRefund(any(), any(), any());
+        verify(fine).markPaid();
+        assertThat(closing.plan().getStatus()).isEqualTo(PlanStatus.CLOSED);
+        assertThat(closing.plan().getDepositStatus()).isEqualTo(DepositStatus.FORFEITED);
+    }
+
+    @Test
+    @DisplayName("An authorised refund marks the late-return fine paid, so it is never charged to the card too (BR-20)")
+    void testSettleRefundSettlesTheFine() {
+        RentalPlan plan = endedPlan();
+        plan.activate();
+        Fine fine = mock(Fine.class);
+        when(fine.getAmount()).thenReturn(new BigDecimal("10.00"));
+        when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
+        when(fines.unpaidLateReturns("u-1")).thenReturn(List.of(fine));
+        when(attempts.settlePlan("pay-1", ChargeOutcome.AUTHORISED)).thenReturn(planPayment("p-1", PaymentKind.REFUND));
+
+        RentalPlan closed = checkout.settleRefund("pay-1", ChargeOutcome.AUTHORISED);
+
+        verify(fine).markPaid();
+        assertThat(closed.getStatus()).isEqualTo(PlanStatus.CLOSED);
+        assertThat(closed.getDepositStatus()).isEqualTo(DepositStatus.REFUNDED);
+    }
+
+    @Test
+    @DisplayName("An unpaid plan past its deadline expires and frees its bike; one still in time does not (BR-14)")
+    void testExpireUnpaid() {
+        RentalPlan overdue = RentalPlan.subscribe("p-2", "u-1", "b-2", PlanType.MONTH, LocalDate.parse("2026-11-06"),
+            CALENDAR, new BigDecimal("15.00"), new BigDecimal("50.00"), Duration.ZERO, NOW);
+        when(plans.findByIdForUpdate("p-2")).thenReturn(Optional.of(overdue));
+
+        assertThat(checkout.expireUnpaid("p-2")).isTrue();
+        assertThat(overdue.getStatus()).isEqualTo(PlanStatus.EXPIRED);
+        verify(bikes).releaseFromPlan("b-2");
+
+        RentalPlan inTime = endedPlan();
+        when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(inTime));
+        assertThat(checkout.expireUnpaid("p-1")).isFalse();
+        assertThat(inTime.getStatus()).isEqualTo(PlanStatus.PENDING_PAYMENT);
     }
 
     @Test
