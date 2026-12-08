@@ -71,10 +71,15 @@ app:
     no-show-after: ${RESERVATION_NO_SHOW_AFTER:15m}
     no-show-check: ${RESERVATION_NO_SHOW_CHECK:1m}
   # BR-19: overtime on a short ride is fined per started block, capped per ride (EUR).
+  # BR-21: the no-show in the window from which the user is warned and the one from which each is fined (EUR).
   fines:
     overtime-per-block: ${FINES_OVERTIME_PER_BLOCK:0.50}
     overtime-block: ${FINES_OVERTIME_BLOCK:15m}
     overtime-cap: ${FINES_OVERTIME_CAP:10.00}
+    no-show-amount: ${FINES_NO_SHOW_AMOUNT:2.00}
+    no-show-warn-from: ${FINES_NO_SHOW_WARN_FROM:2}
+    no-show-fine-from: ${FINES_NO_SHOW_FINE_FROM:3}
+    no-show-window: ${FINES_NO_SHOW_WINDOW:30d}
   # BR-29: the time to repair a maintenance ticket, by severity.
   maintenance:
     sla:

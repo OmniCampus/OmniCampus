@@ -29,4 +29,11 @@ public class FineController {
     public List<FineResponse> listOwn(Authentication authentication) {
         return fines.listOwn(authentication.getName());
     }
+
+    /** BR-21: the caller's no-shows in the window the fine counts, and whether the second one already warned them. */
+    @GetMapping("/no-shows")
+    @Operation(summary = "Own no-shows in the fine window and whether the user has been warned")
+    public NoShowStanding noShowStanding(Authentication authentication) {
+        return fines.noShowStanding(authentication.getName());
+    }
 }

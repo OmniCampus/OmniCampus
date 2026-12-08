@@ -33,7 +33,8 @@ import pt.ua.tqs.omnicampus.repository.RideRepository;
 
 /**
  * Short reservations (SCRUM-45): BR-04 through the bike, BR-06 through the period, BR-07 and BR-08 here, and BR-23
- * through the payments module, also for rides. Cancelling and no-shows (SCRUM-48, BR-09) release the bike.
+ * through the payments module, also for rides. Cancelling and no-shows (SCRUM-48, BR-09) release the bike, and a
+ * no-show is reported to the payments module for the fine of BR-21 (SCRUM-59).
  */
 @Service
 public class ReservationService {
@@ -127,10 +128,8 @@ public class ReservationService {
         Instant now = clock.instant();
         if (confirmed.isPresent() && confirmed.get().isOverdue(now, rules.noShowAfter())) {
             Reservation reservation = confirmed.get();
-            reservation.expire(now, rules.noShowAfter());
+            expireAsNoShow(reservation, now);
             // Flushed before any new reservation of the user is inserted (uq_reservations_active_user).
-            reservationRepository.saveAndFlush(reservation);
-            bikeRepository.saveAndFlush(reservation.getBike());
             LOG.info("reservation {} of user {} expired as a no-show", reservation.getId(), userId);
             return Optional.empty();
         }
@@ -188,11 +187,20 @@ public class ReservationService {
         if (!reservation.isOverdue(now, rules.noShowAfter())) {
             return false;
         }
+        expireAsNoShow(reservation, now);
+        LOG.info("reservation {} of user {} expired as a no-show", reservation.getId(), reservation.getUserId());
+        return true;
+    }
+
+    /**
+     * Expires the reservation as a NO_SHOW, frees its bike and reports it to the payments module for the fine of
+     * BR-21, all in the caller's transaction (SCRUM-59).
+     */
+    private void expireAsNoShow(Reservation reservation, Instant now) {
         reservation.expire(now, rules.noShowAfter());
         reservationRepository.saveAndFlush(reservation);
         bikeRepository.saveAndFlush(reservation.getBike());
-        LOG.info("reservation {} of user {} expired as a no-show", reservation.getId(), reservation.getUserId());
-        return true;
+        fines.onNoShow(reservation.getId(), reservation.getUserId());
     }
 
     /** BR-07: a user has at most one active short reservation or ride. */

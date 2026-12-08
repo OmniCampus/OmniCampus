@@ -12,14 +12,17 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import pt.ua.tqs.omnicampus.domain.ReservationStatus;
 import pt.ua.tqs.omnicampus.domain.RideEnded;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
+import pt.ua.tqs.omnicampus.payments.api.NoShowStanding;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
 import pt.ua.tqs.omnicampus.payments.infrastructure.FineRepository;
+import pt.ua.tqs.omnicampus.repository.ReservationRepository;
 import pt.ua.tqs.omnicampus.service.UserService;
 
-/** Fines (payments module): the overtime fine of a ride (BR-19), and each user's fines. */
+/** Fines (payments module): the overtime fine of a ride (BR-19), the repeated no-show (BR-21), and each user's fines. */
 @Service
 public class FineService {
 
@@ -31,12 +34,15 @@ public class FineService {
     private final FineRepository fineRepository;
     private final FineRules rules;
     private final UserService users;
+    private final ReservationRepository reservationRepository;
     private final Clock clock;
 
-    public FineService(FineRepository fineRepository, FineRules rules, UserService users, Clock clock) {
+    public FineService(FineRepository fineRepository, FineRules rules, UserService users,
+                       ReservationRepository reservationRepository, Clock clock) {
         this.fineRepository = fineRepository;
         this.rules = rules;
         this.users = users;
+        this.reservationRepository = reservationRepository;
         this.clock = clock;
     }
 
@@ -59,6 +65,34 @@ public class FineService {
     @Transactional(readOnly = true)
     public boolean hasUnpaidFines(String userId) {
         return fineRepository.existsByUserIdAndStatus(userId, FineStatus.UNPAID);
+    }
+
+    /**
+     * BR-21: when the user's last no-show is the one the window starts fining from, every one from there on costs the
+     * configured amount. It runs in the transaction that expired the reservation, so a no-show is never lost; the
+     * caller holds the user's lock, so two no-shows never race on the count.
+     */
+    public void onNoShow(String reservationId, String userId) {
+        long noShowsInWindow = noShowsInWindow(userId);
+        BigDecimal amount = rules.noShowFine(noShowsInWindow);
+        if (amount.signum() == 0) {
+            return;
+        }
+        fineRepository.save(Fine.noShow(UUID.randomUUID().toString(), userId, reservationId, noShowsInWindow, amount,
+            clock.instant()));
+        LOG.info("no-show fine of {} EUR for reservation {} of user {}", amount, reservationId, userId);
+    }
+
+    /** BR-21: the caller's no-shows in the window, and whether they have been warned already. */
+    @Transactional(readOnly = true)
+    public NoShowStanding noShowStanding(String email) {
+        long noShowsInWindow = noShowsInWindow(users.idOf(email));
+        return new NoShowStanding((int) noShowsInWindow, rules.noShowWarning(noShowsInWindow));
+    }
+
+    private long noShowsInWindow(String userId) {
+        return reservationRepository.countByUserIdAndStatusAndStartAtGreaterThanEqual(userId,
+            ReservationStatus.NO_SHOW, clock.instant().minus(rules.noShowWindow()));
     }
 
     /** The caller's fines, the latest first. */
