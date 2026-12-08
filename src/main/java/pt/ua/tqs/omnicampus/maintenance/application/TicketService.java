@@ -66,9 +66,8 @@ public class TicketService {
     /**
      * Opens a ticket for a fault the fleet reported (SCRUM-82, BR-29): brakes and lock are HIGH, every other code
      * NORMAL, and a code with a ticket still open opens no second one. The fleet takes the bike out of service as for
-     * any other ticket (BR-26).
+     * any other ticket (BR-26). It runs in the transaction of the fault event, so it takes none of its own.
      */
-    @Transactional
     public void openForFault(String bikeId, String code) {
         if (ticketRepository.existsByBikeIdAndFaultCodeAndStatusNot(bikeId, code, TicketStatus.CLOSED)) {
             LOG.info("fault {} of bike {} still has an open ticket", code, bikeId);
