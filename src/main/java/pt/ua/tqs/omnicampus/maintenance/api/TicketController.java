@@ -50,6 +50,14 @@ public class TicketController {
         return tickets.assign(id, request);
     }
 
+    /** The caller, the ticket's technician, closes it with what was done (SCRUM-78, BR-31). */
+    @PatchMapping("/{id}/close")
+    @Operation(summary = "Close a ticket assigned to the caller with its resolution (technician)")
+    public TicketResponse close(Authentication authentication, @PathVariable String id,
+                                @Valid @RequestBody CloseTicketRequest request) {
+        return tickets.close(id, authentication.getName(), request);
+    }
+
     /** Opens a maintenance ticket for a bike, with its SLA deadline (SCRUM-76). */
     @PostMapping
     @Operation(summary = "Open a maintenance ticket for a bike (operator)")

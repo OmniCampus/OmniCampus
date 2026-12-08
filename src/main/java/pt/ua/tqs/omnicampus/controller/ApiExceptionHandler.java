@@ -25,6 +25,7 @@ import pt.ua.tqs.omnicampus.domain.TerminalFullException;
 import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
+import pt.ua.tqs.omnicampus.domain.TicketAccessDeniedException;
 import pt.ua.tqs.omnicampus.payments.domain.FineAccessDeniedException;
 import pt.ua.tqs.omnicampus.payments.domain.PaymentGatewayUnavailableException;
 
@@ -73,6 +74,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(PaymentGatewayUnavailableException.class)
     public ResponseEntity<ProblemDetail> handlePaymentGatewayUnavailable(PaymentGatewayUnavailableException exception) {
         return problem(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+    }
+
+    @ExceptionHandler(TicketAccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleTicketAccessDenied(TicketAccessDeniedException exception) {
+        return problem(HttpStatus.FORBIDDEN, exception.getMessage());
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)
