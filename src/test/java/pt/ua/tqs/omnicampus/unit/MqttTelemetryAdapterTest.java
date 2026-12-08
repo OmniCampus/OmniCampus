@@ -99,6 +99,25 @@ class MqttTelemetryAdapterTest {
     }
 
     @Test
+    @DisplayName("The fault topic is the configured filter, not a fixed /events suffix (SCRUM-82)")
+    void testFaultTopicFollowsTheConfiguration() {
+        String configured = "fleet/+/faults";
+        MqttTelemetryAdapter custom = new MqttTelemetryAdapter(port,
+            new MqttTelemetryProperties(true, "tcp://broker:1883", TOPIC, configured, "platform",
+                Duration.ofMillis(20)), client);
+        try {
+            custom.handle("fleet/UVS-0042/faults", FAULT.getBytes(StandardCharsets.UTF_8));
+        } finally {
+            custom.stop();
+        }
+
+        ArgumentCaptor<FaultEvent> fault = ArgumentCaptor.forClass(FaultEvent.class);
+        verify(port).acceptFault(fault.capture());
+        assertThat(fault.getValue().code()).isEqualTo("BRAKE");
+        verify(port, never()).accept(any());
+    }
+
+    @Test
     @DisplayName("An invalid fault event is reported as invalid, not accepted (BR-32)")
     void testInvalidFaultIsRejected() {
         adapter.messageArrived("fleet/UVS-0042/events", message(FAULT.replace("\"type\":\"FAULT\"", "\"type\":\"X\"")));
