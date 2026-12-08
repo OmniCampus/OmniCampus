@@ -22,7 +22,6 @@ import java.util.concurrent.Executors;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import io.cucumber.java.After;
 import io.cucumber.java.Before;
 import io.cucumber.java.ParameterType;
 import io.cucumber.java.en.Given;
@@ -75,10 +74,6 @@ public class ReservationSteps {
         clock.set(LocalDate.now(CAMPUS).atTime(SCENARIO_TIME).atZone(CAMPUS).toInstant());
     }
 
-    @After("@SCRUM-45")
-    public void resetTheClock() {
-        clock.reset();
-    }
 
     // ---- Successful reservation
 
