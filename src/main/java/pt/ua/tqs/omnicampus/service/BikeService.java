@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import pt.ua.tqs.omnicampus.domain.Bike;
+import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
@@ -97,6 +98,12 @@ public class BikeService {
     @Transactional
     public BikeResponse ticketClosed(String id) {
         return change(id, Bike::ticketClosed);
+    }
+
+    /** Whether the bike is retired, and so never returns to service (SCRUM-72, BR-26). */
+    @Transactional(readOnly = true)
+    public boolean isRetired(String id) {
+        return bikeRepository.findById(id).map(bike -> bike.getState() == BikeState.RETIRED).orElse(false);
     }
 
     /** Holds a free plan bike of this type for a new plan, if there is one (SCRUM-51, BR-13). */

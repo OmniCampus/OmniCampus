@@ -199,4 +199,16 @@ class BikeServiceTest {
         assertThatThrownBy(() -> service.activate("b-1")).isInstanceOf(BusinessRuleViolationException.class);
         assertThatThrownBy(() -> service.retire("nope")).isInstanceOf(ResourceNotFoundException.class);
     }
+
+    @Test
+    @DisplayName("A retired bike is told apart, so a fault of it opens no ticket (BR-26, SCRUM-82)")
+    void testIsRetired() {
+        Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.SHORT, library);
+        when(bikes.findById("b-1")).thenReturn(Optional.of(bike));
+
+        assertThat(service.isRetired("b-1")).isFalse();
+        bike.retire();
+        assertThat(service.isRetired("b-1")).isTrue();
+        assertThat(service.isRetired("nope")).isFalse();
+    }
 }

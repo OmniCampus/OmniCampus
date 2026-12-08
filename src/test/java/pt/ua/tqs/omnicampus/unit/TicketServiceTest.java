@@ -21,6 +21,7 @@ import org.mockito.ArgumentCaptor;
 
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
+import pt.ua.tqs.omnicampus.domain.VehicleFaultReported;
 import pt.ua.tqs.omnicampus.maintenance.api.AssignTicketRequest;
 import pt.ua.tqs.omnicampus.maintenance.api.OpenTicketRequest;
 import pt.ua.tqs.omnicampus.maintenance.api.TicketResponse;
@@ -59,6 +60,17 @@ class TicketServiceTest {
         assertThat(saved.getValue().getDeadline()).isEqualTo(NOW.plus(Duration.ofHours(8)));
         assertThat(saved.getValue().getStatus()).isEqualTo(TicketStatus.OPEN);
         verify(bikes).ticketOpened("b-1");
+    }
+
+    @Test
+    @DisplayName("A fault of a retired bike opens no ticket and the bike stays as it is (BR-26)")
+    void testFaultOfRetiredBike() {
+        when(bikes.isRetired("b-1")).thenReturn(true);
+
+        service.onVehicleFaultReported(new VehicleFaultReported("b-1", "BRAKE"));
+
+        verify(tickets, never()).save(any(MaintenanceTicket.class));
+        verify(bikes, never()).ticketOpened(any());
     }
 
     @Test

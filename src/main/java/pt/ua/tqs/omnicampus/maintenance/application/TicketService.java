@@ -8,14 +8,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
+import pt.ua.tqs.omnicampus.domain.VehicleFaultReported;
 import pt.ua.tqs.omnicampus.maintenance.api.AssignTicketRequest;
 import pt.ua.tqs.omnicampus.maintenance.api.CloseTicketRequest;
 import pt.ua.tqs.omnicampus.maintenance.api.OpenTicketRequest;
 import pt.ua.tqs.omnicampus.maintenance.api.TicketResponse;
 import pt.ua.tqs.omnicampus.maintenance.domain.MaintenanceTicket;
+import pt.ua.tqs.omnicampus.maintenance.domain.TicketSeverity;
 import pt.ua.tqs.omnicampus.maintenance.domain.TicketStatus;
 import pt.ua.tqs.omnicampus.maintenance.infrastructure.TicketRepository;
 import pt.ua.tqs.omnicampus.service.BikeService;
@@ -33,14 +37,16 @@ public class TicketService {
     private final BikeService bikes;
     private final UserService users;
     private final SlaRules sla;
+    private final FaultRules faults;
     private final Clock clock;
 
     public TicketService(TicketRepository ticketRepository, BikeService bikes, UserService users, SlaRules sla,
-                         Clock clock) {
+                         FaultRules faults, Clock clock) {
         this.ticketRepository = ticketRepository;
         this.bikes = bikes;
         this.users = users;
         this.sla = sla;
+        this.faults = faults;
         this.clock = clock;
     }
 
@@ -55,6 +61,37 @@ public class TicketService {
             request.bikeId(), request.severity(), request.description(), clock.instant(), sla.of(request.severity())));
         LOG.info("{} ticket {} opened for bike {}", ticket.getSeverity(), ticket.getId(), ticket.getBikeId());
         return TicketResponse.of(ticket);
+    }
+
+    /**
+     * Opens a ticket for a fault the fleet reported (SCRUM-82, BR-29): brakes and lock are HIGH, every other code
+     * NORMAL, and a code with a ticket still open opens no second one. The fleet takes the bike out of service as for
+     * any other ticket (BR-26).
+     */
+    @Transactional
+    public void openForFault(String bikeId, String code) {
+        if (ticketRepository.existsByBikeIdAndFaultCodeAndStatusNot(bikeId, code, TicketStatus.CLOSED)) {
+            LOG.info("fault {} of bike {} still has an open ticket", code, bikeId);
+            return;
+        }
+        TicketSeverity severity = faults.severityOf(code);
+        bikes.ticketOpened(bikeId);
+        MaintenanceTicket ticket = ticketRepository.save(MaintenanceTicket.forFault(UUID.randomUUID().toString(),
+            bikeId, severity, code, clock.instant(), sla.of(severity)));
+        LOG.info("{} ticket {} opened for the fault {} of bike {}", severity, ticket.getId(), code, bikeId);
+    }
+
+    /**
+     * A fault of a known bike (SCRUM-82), in the transaction that received it, so a fault is never recorded without
+     * its ticket. A retired bike gets none: it never returns to service (BR-26).
+     */
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void onVehicleFaultReported(VehicleFaultReported event) {
+        if (bikes.isRetired(event.bikeId())) {
+            LOG.info("fault {} of retired bike {} opened no ticket", event.code(), event.bikeId());
+            return;
+        }
+        openForFault(event.bikeId(), event.code());
     }
 
     /** Assigns a ticket to a technician; any other user is refused (SCRUM-77, BR-31). */
@@ -85,6 +122,12 @@ public class TicketService {
     @Transactional(readOnly = true)
     public TicketResponse get(String ticketId) {
         return TicketResponse.of(find(ticketId));
+    }
+
+    /** The tickets of a bike, the latest first (SCRUM-82): the operator sees what a fault opened for it. */
+    @Transactional(readOnly = true)
+    public List<TicketResponse> ofBike(String bikeId) {
+        return ticketRepository.findByBikeIdOrderByOpenedAtDescIdAsc(bikeId).stream().map(TicketResponse::of).toList();
     }
 
     /** The caller's work list: the tickets assigned to them, the nearest deadline first. */
