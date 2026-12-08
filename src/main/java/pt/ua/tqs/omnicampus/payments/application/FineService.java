@@ -66,7 +66,8 @@ public class FineService {
 
     /**
      * Records the late-return fine of a plan (BR-20), or keeps the one of a previous daily run up to date: a plan has
-     * one late-return fine however often the job runs. A fine already paid is never repriced.
+     * one late-return fine however often the job runs. A fine already paid is never repriced. The amount is taken from
+     * the plan's deposit when the plan closes, never charged to the card (SCRUM-52).
      */
     @Transactional
     public void recordLateReturn(String planId, String userId, long daysLate, BigDecimal amount) {
