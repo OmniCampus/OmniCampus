@@ -1,5 +1,7 @@
 package pt.ua.tqs.omnicampus.adapter.mqtt;
 
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -17,21 +19,25 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 
+import pt.ua.tqs.omnicampus.domain.FaultEvent;
 import pt.ua.tqs.omnicampus.domain.TelemetryReading;
 import pt.ua.tqs.omnicampus.service.TelemetryPort;
 
 /**
- * The MQTT telemetry adapter (architecture proposal, D1 and 2.3): subscribes to the telemetry topic, turns each
- * message into a reading and hands it to the {@link TelemetryPort}. It is the only code that knows the broker.
+ * The MQTT telemetry adapter (architecture proposal, D1 and 2.3): subscribes to the telemetry and the fault-event
+ * topics of the fleet, turns each message into a reading or a fault and hands it to the {@link TelemetryPort}. It is
+ * the only code that knows the broker.
  *
  * <p>It connects in the background and retries until the broker answers, so the platform starts and serves
- * requests without it; after the first connection the client reconnects on its own and the subscription is renewed
+ * requests without it; after the first connection the client reconnects on its own and the subscriptions are renewed
  * on every connection. No exception from one message reaches the client, which would drop the connection.
  */
 public final class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtended {
 
     private static final Logger LOG = LoggerFactory.getLogger(MqttTelemetryAdapter.class);
     private static final int TELEMETRY_QOS = 0;
+    private static final int EVENT_QOS = 1;
+    private static final String EVENTS_TOPIC_SUFFIX = "/events";
     private static final int CONNECTION_TIMEOUT_SECONDS = 10;
 
     private final TelemetryPort port;
@@ -43,8 +49,8 @@ public final class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackE
         return thread;
     });
     private final AtomicBoolean warnedUnreachable = new AtomicBoolean();
+    private final Set<String> subscribed = ConcurrentHashMap.newKeySet();
     private volatile boolean running;
-    private volatile boolean subscribed;
 
     public MqttTelemetryAdapter(TelemetryPort port, MqttTelemetryProperties properties, IMqttAsyncClient client) {
         this.port = port;
@@ -98,27 +104,32 @@ public final class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackE
     @Override
     public void connectComplete(boolean reconnect, String serverUri) {
         LOG.info("{} to the MQTT broker {}", reconnect ? "reconnected" : "connected", serverUri);
+        subscribe(properties.topic(), TELEMETRY_QOS);
+        subscribe(properties.eventsTopic(), EVENT_QOS);
+    }
+
+    private void subscribe(String filter, int qos) {
         try {
-            client.subscribe(properties.topic(), TELEMETRY_QOS, null, new IMqttActionListener() {
+            client.subscribe(filter, qos, null, new IMqttActionListener() {
                 @Override
                 public void onSuccess(IMqttToken token) {
-                    subscribed = true;
-                    LOG.info("subscribed to {}", properties.topic());
+                    subscribed.add(filter);
+                    LOG.info("subscribed to {}", filter);
                 }
 
                 @Override
                 public void onFailure(IMqttToken token, Throwable cause) {
-                    LOG.warn("cannot subscribe to {}: {}", properties.topic(), cause.getMessage());
+                    LOG.warn("cannot subscribe to {}: {}", filter, cause.getMessage());
                 }
             });
         } catch (MqttException e) {
-            LOG.warn("cannot subscribe to {}: {}", properties.topic(), e.getMessage());
+            LOG.warn("cannot subscribe to {}: {}", filter, e.getMessage());
         }
     }
 
     @Override
     public void connectionLost(Throwable cause) {
-        subscribed = false;
+        subscribed.clear();
         LOG.warn("lost the connection to the MQTT broker ({}); reconnecting", cause == null ? "no cause" : cause.getMessage());
     }
 
@@ -132,16 +143,19 @@ public final class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackE
         }
     }
 
-    /** Parses one message and hands it to the port; a message that is not a valid reading is counted as invalid. */
+    /** Parses one message and hands it to the port; a message that is not valid is counted as invalid. */
     public void handle(String topic, byte[] payload) {
-        TelemetryReading reading;
         try {
-            reading = TelemetryMessageParser.parse(topic, payload);
+            if (topic.endsWith(EVENTS_TOPIC_SUFFIX)) {
+                FaultEvent fault = TelemetryMessageParser.parseEvent(topic, payload);
+                port.acceptFault(fault);
+            } else {
+                TelemetryReading reading = TelemetryMessageParser.parse(topic, payload);
+                port.accept(reading);
+            }
         } catch (IllegalArgumentException e) {
             port.rejectInvalid(e.getMessage());
-            return;
         }
-        port.accept(reading);
     }
 
     @Override
@@ -149,14 +163,15 @@ public final class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackE
         // The platform only subscribes; it publishes nothing.
     }
 
+    /** Whether both subscriptions, telemetry and fault events, are in place. */
     public boolean isSubscribed() {
-        return subscribed;
+        return subscribed.size() == 2;
     }
 
     @Override
     public void stop() {
         running = false;
-        subscribed = false;
+        subscribed.clear();
         retries.shutdownNow();
         try {
             if (client.isConnected()) {
