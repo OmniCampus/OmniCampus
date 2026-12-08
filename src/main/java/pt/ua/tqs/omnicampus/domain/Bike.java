@@ -179,6 +179,17 @@ public class Bike {
         terminal = at;
     }
 
+    /**
+     * Releases a bike whose reservation was cancelled or expired (SCRUM-48, BR-09): it is AVAILABLE again, or in
+     * MAINTENANCE if a ticket was opened while it was reserved (BR-26).
+     */
+    public void release() {
+        if (state != BikeState.RESERVED) {
+            throw new IllegalStateException("only a reserved bike is released");
+        }
+        state = openTickets > 0 ? BikeState.MAINTENANCE : BikeState.AVAILABLE;
+    }
+
     /** Holds a free plan bike for a new plan (SCRUM-51, BR-13): it is RESERVED for the holder, docked or not. */
     public void holdForPlan() {
         if (usage != BikeUsage.PLAN || state != BikeState.AVAILABLE) {
