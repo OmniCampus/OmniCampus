@@ -142,6 +142,8 @@ class ReservationExpiryServiceTest {
         assertThat(mine.getBike().getState()).isEqualTo(BikeState.AVAILABLE);
         verify(reservations).saveAndFlush(mine);
         verify(bikes).saveAndFlush(mine.getBike());
+        // BR-21: the payments module sees the no-show in the same transaction.
+        verify(fines).onNoShow("r-1", "u-1");
     }
 
     @Test
@@ -190,6 +192,7 @@ class ReservationExpiryServiceTest {
         assertThat(mine.getStatus()).isEqualTo(ReservationStatus.NO_SHOW);
         assertThat(mine.getBike().getState()).isEqualTo(BikeState.AVAILABLE);
         verify(reservations).saveAndFlush(mine);
+        verify(fines).onNoShow("r-1", "u-1");
     }
 
     @Test
