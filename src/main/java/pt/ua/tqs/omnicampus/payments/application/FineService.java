@@ -56,18 +56,13 @@ public class FineService {
         LOG.info("overtime fine of {} EUR for ride {} of user {}", amount, event.rideId(), event.userId());
     }
 
-    /** Whether the user has a fine still to pay (BR-23). */
-    @Transactional(readOnly = true)
-    public boolean hasUnpaidFines(String userId) {
-        return fineRepository.existsByUserIdAndStatus(userId, FineStatus.UNPAID);
-    }
-
     /**
      * BR-23: a user with an unpaid fine cannot reserve, start a ride, subscribe to a plan or join the waiting list.
      * The one place of the rule, called by each operation when it starts, so a ride in progress is never interrupted.
      */
+    @Transactional(readOnly = true)
     public void requireNoUnpaidFines(String userId) {
-        if (hasUnpaidFines(userId)) {
+        if (fineRepository.existsByUserIdAndStatus(userId, FineStatus.UNPAID)) {
             throw new BusinessRuleViolationException(UNPAID_FINES);
         }
     }

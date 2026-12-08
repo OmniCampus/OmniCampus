@@ -97,15 +97,6 @@ class FineServiceTest {
     }
 
     @Test
-    @DisplayName("A user has unpaid fines while any fine of theirs is UNPAID (BR-23)")
-    void testHasUnpaidFines() {
-        when(fines.existsByUserIdAndStatus("u-1", FineStatus.UNPAID)).thenReturn(true);
-
-        assertThat(service.hasUnpaidFines("u-1")).isTrue();
-        assertThat(service.hasUnpaidFines("u-2")).isFalse();
-    }
-
-    @Test
     @DisplayName("An operation of a user with an unpaid fine is refused with \"unpaid fines\" (BR-23)")
     void testRequireNoUnpaidFines() {
         when(fines.existsByUserIdAndStatus("u-1", FineStatus.UNPAID)).thenReturn(true);
