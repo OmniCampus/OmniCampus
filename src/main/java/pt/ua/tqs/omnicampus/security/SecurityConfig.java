@@ -59,7 +59,10 @@ public class SecurityConfig {
                 // The deploy check and the availability probe (SCRUM-20); no other actuator endpoint is exposed
                 .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
-                .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/login", "/register", "/map", "/home/*").permitAll()
+                // The pages of the SPA (SpaController): a link or a reload carries no token, so the page decides; the
+                // data stays behind the rules of /api
+                .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/login", "/register", "/map",
+                    "/terminals/*", "/home/*").permitAll()
                 // Role-based access control per area
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/operator/**").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
