@@ -1,6 +1,7 @@
 package pt.ua.tqs.omnicampus.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -174,6 +176,18 @@ class NoShowFineIT extends AbstractOmniCampusIT {
         assertThat(JsonPath.<List<Object>>read(fines, "$[?(@.type == 'NO_SHOW')]")).hasSize(2);
         assertThat(JsonPath.<List<Object>>read(fines, "$[?(@.type == 'NO_SHOW' && @.amount == 2.00)]"))
             .hasSize(2);
+    }
+
+    @Test
+    @DisplayName("One reservation is fined at most once, so a repeated expiry cannot charge twice (BR-21)")
+    void testOneFinePerReservation() throws Exception {
+        AppUser rider = user(Role.END_USER);
+        String thirdReservation = missReservations(rider, 3);
+        String insert = "INSERT INTO fines (id, user_id, type, amount, reason, reservation_id, status, created_at) "
+            + "VALUES (?, ?, 'NO_SHOW', 2.00, '3 no-shows in the window', ?, 'UNPAID', now())";
+
+        assertThatThrownBy(() -> jdbc.update(insert, UUID.randomUUID().toString(), rider.getId(), thirdReservation))
+            .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
