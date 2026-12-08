@@ -31,6 +31,7 @@ public class Bike {
 
     public static final String RETIRED = "bike is retired";
     public static final String OPEN_TICKET = "bike has an open ticket";
+    public static final String NO_OPEN_TICKET = "bike has no open ticket";
 
     /** The answer when a bike that is otherwise free reports less battery than the threshold (BR-04, SCRUM-50). */
     public static final String BATTERY_TOO_LOW = "battery too low";
@@ -233,6 +234,20 @@ public class Bike {
         openTickets++;
         if (state == BikeState.AVAILABLE) {
             state = BikeState.MAINTENANCE;
+        }
+    }
+
+    /**
+     * A maintenance ticket of the bike was closed (SCRUM-78, BR-31): with no other ticket open, a bike in MAINTENANCE
+     * goes back into service, whatever put it there; a bike in use or reserved keeps its state.
+     */
+    public void ticketClosed() {
+        if (openTickets <= 0) {
+            throw new BusinessRuleViolationException(NO_OPEN_TICKET);
+        }
+        openTickets--;
+        if (openTickets == 0 && state == BikeState.MAINTENANCE) {
+            state = BikeState.AVAILABLE;
         }
     }
 
