@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.maintenance.api.AssignTicketRequest;
+import pt.ua.tqs.omnicampus.maintenance.api.CloseTicketRequest;
 import pt.ua.tqs.omnicampus.maintenance.api.OpenTicketRequest;
 import pt.ua.tqs.omnicampus.maintenance.api.TicketResponse;
 import pt.ua.tqs.omnicampus.maintenance.domain.MaintenanceTicket;
@@ -68,6 +69,19 @@ public class TicketService {
         return TicketResponse.of(ticketRepository.save(ticket));
     }
 
+    /**
+     * The caller, the ticket's technician, closes it with what was done (SCRUM-78, BR-31); the fleet puts the bike back
+     * into service if no other ticket of it is open.
+     */
+    @Transactional
+    public TicketResponse close(String ticketId, String technicianEmail, CloseTicketRequest request) {
+        MaintenanceTicket ticket = find(ticketId);
+        ticket.close(users.idOf(technicianEmail), request.resolution().trim(), clock.instant());
+        bikes.ticketClosed(ticket.getBikeId());
+        LOG.info("ticket {} closed after {} minutes", ticket.getId(), ticket.timeToRepair().toMinutes());
+        return TicketResponse.of(ticketRepository.save(ticket));
+    }
+
     @Transactional(readOnly = true)
     public TicketResponse get(String ticketId) {
         return TicketResponse.of(find(ticketId));
@@ -76,7 +90,7 @@ public class TicketService {
     /** The caller's work list: the tickets assigned to them, the nearest deadline first. */
     @Transactional(readOnly = true)
     public List<TicketResponse> workList(String technicianEmail) {
-        return ticketRepository.findByAssignedTechnicianIdAndStatusOrderByDeadlineAsc(users.idOf(technicianEmail),
+        return ticketRepository.findByAssignedTechnicianIdAndStatusOrderByDeadlineAscIdAsc(users.idOf(technicianEmail),
             TicketStatus.ASSIGNED).stream().map(TicketResponse::of).toList();
     }
 

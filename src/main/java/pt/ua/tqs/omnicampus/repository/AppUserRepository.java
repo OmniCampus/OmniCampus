@@ -22,5 +22,10 @@ public interface AppUserRepository extends JpaRepository<AppUser, String> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from AppUser u where u.email = :email")
     Optional<AppUser> findByEmailForUpdate(@Param("email") String email);
+
+    /** The same lock, taken by the no-show check, which knows the user only by id (SCRUM-48). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from AppUser u where u.id = :id")
+    Optional<AppUser> findByIdForUpdate(@Param("id") String id);
     boolean existsByEmail(String email);
 }

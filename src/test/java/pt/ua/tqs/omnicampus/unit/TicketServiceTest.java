@@ -87,7 +87,7 @@ class TicketServiceTest {
         MaintenanceTicket ticket = stored("k-1");
         ticket.assignTo("tech-1");
         when(users.idOf("bruno@uvs.example")).thenReturn("tech-1");
-        when(tickets.findByAssignedTechnicianIdAndStatusOrderByDeadlineAsc("tech-1", TicketStatus.ASSIGNED))
+        when(tickets.findByAssignedTechnicianIdAndStatusOrderByDeadlineAscIdAsc("tech-1", TicketStatus.ASSIGNED))
             .thenReturn(List.of(ticket));
 
         assertThat(service.workList("bruno@uvs.example")).extracting(TicketResponse::id).containsExactly("k-1");
