@@ -85,9 +85,7 @@ public class ReservationService {
         requireNoUnpaidFines(user.getId());
         Bike bike = bikeRepository.findById(request.bikeId())
             .orElseThrow(() -> new ResourceNotFoundException("bike not found"));
-        if (!policy.allowedBikeTypes(user.getUserGroup()).contains(bike.getType())) {
-            throw new BusinessRuleViolationException(BIKE_TYPE_NOT_ALLOWED);
-        }
+        requireBikeTypeAllowed(user, bike);
         bike.reserve(availability.at(now));
         Reservation reservation = Reservation.confirm(UUID.randomUUID().toString(), user.getId(), bike, period, now);
         try {
@@ -116,6 +114,13 @@ public class ReservationService {
     public void requireNoUnpaidFines(String userId) {
         if (fines.hasUnpaidFines(userId)) {
             throw new BusinessRuleViolationException(FineService.UNPAID_FINES);
+        }
+    }
+
+    /** BR-04: the bike type must be allowed for the group of the user who is about to reserve or ride it. */
+    public void requireBikeTypeAllowed(AppUser user, Bike bike) {
+        if (!policy.allowedBikeTypes(user.getUserGroup()).contains(bike.getType())) {
+            throw new BusinessRuleViolationException(BIKE_TYPE_NOT_ALLOWED);
         }
     }
 

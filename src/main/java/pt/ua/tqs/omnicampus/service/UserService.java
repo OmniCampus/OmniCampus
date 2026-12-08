@@ -51,10 +51,11 @@ public class UserService {
             .orElseThrow(() -> new ResourceNotFoundException("user not found"));
     }
 
-    /** The group of the user signed in with this email (BR-04); an unknown account is treated as a student. */
+    /** The group of the user signed in with this email (BR-04); an unknown account is a 404, as in {@link #idOf}. */
     @Transactional(readOnly = true)
     public UserGroup groupOf(String email) {
-        return userRepository.findByEmail(email).map(user -> user.getUserGroup()).orElse(UserGroup.STUDENT);
+        return userRepository.findByEmail(email).map(user -> user.getUserGroup())
+            .orElseThrow(() -> new ResourceNotFoundException("user not found"));
     }
 
     /** The full name of the user signed in with this email, recorded as the author of a rule change (BR-33). */

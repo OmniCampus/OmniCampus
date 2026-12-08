@@ -33,8 +33,8 @@ import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.RideRepository;
 
 /**
- * Rides (SCRUM-46): BR-04 and BR-08 through the bike, BR-07 here, with the user's row locked as for reservations, and
- * BR-23 through the reservations.
+ * Rides (SCRUM-46): BR-04 and BR-08 through the bike and the reservation rules, BR-07 here, with the user's row locked
+ * as for reservations, and BR-23 through the reservations.
  */
 @Service
 public class RideService {
@@ -86,6 +86,7 @@ public class RideService {
         reservations.requireNoUnpaidFines(user.getId());
         Bike bike = bikeRepository.findById(request.bikeId())
             .orElseThrow(() -> new ResourceNotFoundException("bike not found"));
+        reservations.requireBikeTypeAllowed(user, bike);
         Terminal from = bike.getTerminal();
         Instant now = clock.instant();
         Optional<Reservation> reservation = reservations.confirmedOf(user.getId());
