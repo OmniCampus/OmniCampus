@@ -18,6 +18,7 @@ import pt.ua.tqs.omnicampus.config.DemoFleetSeeder;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.maintenance.application.TicketService;
 import pt.ua.tqs.omnicampus.maintenance.domain.TicketStatus;
+import pt.ua.tqs.omnicampus.maintenance.infrastructure.TicketRepository;
 import pt.ua.tqs.omnicampus.plans.application.PlanService;
 import pt.ua.tqs.omnicampus.plans.domain.PlanStatus;
 import pt.ua.tqs.omnicampus.plans.domain.WaitingStatus;
@@ -54,8 +55,11 @@ class DemoActivitySeederIT extends AbstractOmniCampusIT {
     @Autowired
     private TicketService tickets;
 
+    @Autowired
+    private TicketRepository ticketRepository;
+
     private DemoActivitySeeder seeder() {
-        return new DemoActivitySeeder(users, userService, plans, tickets, jdbc);
+        return new DemoActivitySeeder(users, userService, plans, tickets, ticketRepository);
     }
 
     @Test

@@ -14,4 +14,7 @@ public interface TicketRepository extends JpaRepository<MaintenanceTicket, Strin
     /** A technician's tickets in this status, the nearest deadline first and by id when the deadlines are equal. */
     List<MaintenanceTicket> findByAssignedTechnicianIdAndStatusOrderByDeadlineAscIdAsc(String technicianId,
                                                                                     TicketStatus status);
+
+    /** Whether the bike ever had a ticket, open or closed (the demo activity of SCRUM-24 opens one only once). */
+    boolean existsByBikeId(String bikeId);
 }
