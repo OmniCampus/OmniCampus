@@ -93,6 +93,12 @@ public class BikeService {
         return change(id, Bike::ticketOpened);
     }
 
+    /** Records that a ticket of the bike was closed (SCRUM-78): it goes back into service if no other is open. */
+    @Transactional
+    public BikeResponse ticketClosed(String id) {
+        return change(id, Bike::ticketClosed);
+    }
+
     /** Holds a free plan bike of this type for a new plan, if there is one (SCRUM-51, BR-13). */
     @Transactional
     public Optional<BikeResponse> holdFreePlanBike(BikeType type) {

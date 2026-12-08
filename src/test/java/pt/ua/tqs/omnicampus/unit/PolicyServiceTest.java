@@ -50,7 +50,7 @@ class PolicyServiceTest {
     private final RuleChangeRepository changes = mock(RuleChangeRepository.class);
     private final UserService users = mock(UserService.class);
     private final PolicyService service = new PolicyService(overrides, changes,
-        new ReservationRules(Duration.ofMinutes(120), Duration.ofHours(24)),
+        new ReservationRules(Duration.ofMinutes(120), Duration.ofHours(24), Duration.ofMinutes(15)),
         new PlanRules(CAMPUS, 30, new BigDecimal("15.00"), new BigDecimal("60.00"), new BigDecimal("100.00"),
             List.of(LocalDate.parse("2027-02-05")), List.of(LocalDate.parse("2027-07-31"))),
         new FineRules(new BigDecimal("0.50"), Duration.ofMinutes(15), new BigDecimal("10.00")),
