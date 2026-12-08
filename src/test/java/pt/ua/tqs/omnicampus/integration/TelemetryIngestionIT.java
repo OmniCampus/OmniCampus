@@ -121,6 +121,27 @@ class TelemetryIngestionIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("A fault event published on fleet/{id}/events opens a HIGH ticket and takes the bike out of service")
+    void testPublishedFaultOpensTicket() throws Exception {
+        String terminalId = create("/api/terminals", """
+            {"name":"%s","docks":10,"latitude":40.631,"longitude":-8.659}""".formatted(unique("Library")));
+        String frame = unique("UVS");
+        String bikeId = create("/api/bikes", """
+            {"frameNumber":"%s","type":"E_BIKE","usage":"SHORT","terminalId":"%s"}""".formatted(frame, terminalId));
+        mvc.perform(patch("/api/bikes/" + bikeId + "/activate").header("Authorization", operator()))
+            .andExpect(status().isOk());
+        awaitSubscribed();
+
+        publisher.publish("fleet/" + frame + "/events", """
+            {"vehicleId":"%s","timestamp":"%s","type":"FAULT","code":"BRAKE"}""".formatted(frame, Instant.now()));
+
+        String json = awaitTickets(bikeId, tickets -> tickets.contains("\"BRAKE\""));
+        assertThat((String) JsonPath.read(json, "$[0].faultCode")).isEqualTo("BRAKE");
+        assertThat((String) JsonPath.read(json, "$[0].severity")).isEqualTo("HIGH");
+        assertThat((String) JsonPath.read(bikeJson(bikeId), "$.state")).isEqualTo("MAINTENANCE");
+    }
+
+    @Test
     @DisplayName("Only a newer reading changes the stored telemetry, and it changes every field (BR-32)")
     void testConditionalUpdate() {
         Terminal library = terminals.saveAndFlush(new Terminal(UUID.randomUUID().toString(), unique("T"), 4, 40.6, -8.6));
@@ -189,5 +210,22 @@ class TelemetryIngestionIT extends AbstractOmniCampusIT {
         }
         assertThat(condition.test(json)).as("bike updated from telemetry").isTrue();
         return json;
+    }
+
+    private String awaitTickets(String bikeId, Predicate<String> condition) throws Exception {
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        String json = ticketsJson(bikeId);
+        while (!condition.test(json) && System.nanoTime() < deadline) {
+            Thread.sleep(50);
+            json = ticketsJson(bikeId);
+        }
+        assertThat(condition.test(json)).as("ticket opened from the fault event").isTrue();
+        return json;
+    }
+
+    private String ticketsJson(String bikeId) throws Exception {
+        return mvc.perform(get("/api/tickets").param("bikeId", bikeId).header("Authorization", operator()))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
     }
 }
