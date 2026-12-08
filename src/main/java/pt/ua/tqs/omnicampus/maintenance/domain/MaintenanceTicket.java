@@ -9,11 +9,16 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.TicketAccessDeniedException;
 
 /** A repair of a bike, tracked against the deadline of the SLA agreed with the client (SCRUM-76, BR-29). */
 @Entity
 @Table(name = "maintenance_tickets")
 public class MaintenanceTicket {
+
+    public static final String NOT_THE_ASSIGNEE = "only the assigned technician can close the ticket";
+    public static final String ALREADY_CLOSED = "ticket is already closed";
 
     @Id
     private String id;
@@ -40,6 +45,12 @@ public class MaintenanceTicket {
     // The technician responsible for the repair (SCRUM-77); only technicians are assigned (BR-31).
     @Column(name = "assigned_technician_id")
     private String assignedTechnicianId;
+
+    // What the technician did, and when the ticket was closed (SCRUM-78).
+    private String resolution;
+
+    @Column(name = "closed_at")
+    private Instant closedAt;
 
     protected MaintenanceTicket() {
     }
@@ -69,11 +80,33 @@ public class MaintenanceTicket {
      * technician (BR-31).
      */
     public void assignTo(String technicianId) {
-        if (status != TicketStatus.OPEN && status != TicketStatus.ASSIGNED) {
-            throw new IllegalStateException("only an open or assigned ticket can be assigned");
+        // A closed ticket stays with the technician who closed it (SCRUM-78).
+        if (status == TicketStatus.CLOSED) {
+            throw new BusinessRuleViolationException(ALREADY_CLOSED);
         }
         this.assignedTechnicianId = technicianId;
         this.status = TicketStatus.ASSIGNED;
+    }
+
+    /**
+     * Closes the ticket with what was done (SCRUM-78): only the technician it is assigned to may close it (BR-31). The
+     * time to repair runs from opening to closing.
+     */
+    public void close(String technicianId, String resolution, Instant now) {
+        if (status == TicketStatus.CLOSED) {
+            throw new BusinessRuleViolationException(ALREADY_CLOSED);
+        }
+        if (status != TicketStatus.ASSIGNED || !assignedTechnicianId.equals(technicianId)) {
+            throw new TicketAccessDeniedException(NOT_THE_ASSIGNEE);
+        }
+        this.resolution = resolution;
+        this.closedAt = now;
+        this.status = TicketStatus.CLOSED;
+    }
+
+    /** From opening to closing, or null while the ticket is not closed. */
+    public Duration timeToRepair() {
+        return closedAt == null ? null : Duration.between(openedAt, closedAt);
     }
 
     public String getId() {
@@ -106,5 +139,13 @@ public class MaintenanceTicket {
 
     public String getAssignedTechnicianId() {
         return assignedTechnicianId;
+    }
+
+    public String getResolution() {
+        return resolution;
+    }
+
+    public Instant getClosedAt() {
+        return closedAt;
     }
 }
