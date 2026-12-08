@@ -102,6 +102,18 @@ class ActivityServiceTest {
         assertThat(current.minutesLeft()).isEqualTo(150);
     }
 
+    @ParameterizedTest(name = "end {0} s after now -> current: {1}")
+    @DisplayName("A confirmed reservation whose period is over is not the current use, so it never looks overdue")
+    @CsvSource({"-60, false", "0, false", "1, true"})
+    void testReservationOver(long endAfterSeconds, boolean current) {
+        Instant end = NOW.plusSeconds(endAfterSeconds);
+        when(reservations.list(EMAIL, null)).thenReturn(List.of(
+            new ReservationResponse("res-1", "b-1", "UVS-0001", "t-lib", end.minus(Duration.ofMinutes(90)), end,
+                ReservationStatus.CONFIRMED)));
+
+        assertThat(service.of(EMAIL).current() != null).isEqualTo(current);
+    }
+
     @Test
     @DisplayName("Past rides carry their terminals by name and the fines given for them")
     void testPastRides() {
@@ -128,12 +140,12 @@ class ActivityServiceTest {
     }
 
     @Test
-    @DisplayName("The active plan shows its end date and the refundable deposit; the waiting request has no offer yet")
+    @DisplayName("The active plan shows its end date, and the waiting request its position")
     void testPlanAndWaitingRequest() {
         PlanResponse active = new PlanResponse("p-1", PlanType.SEMESTER, "b-9", "UVS-0009", LocalDate.of(2026, 12, 1),
-            LocalDate.of(2027, 2, 5), new BigDecimal("60.00"), new BigDecimal("50.00"), PlanStatus.ACTIVE);
+            LocalDate.of(2027, 2, 5), new BigDecimal("60.00"), PlanStatus.ACTIVE);
         WaitingRequestResponse waiting = new WaitingRequestResponse("w-1", PlanType.MONTH, BikeType.CARGO_BIKE,
-            WaitingStatus.WAITING, NOW, 3L, null);
+            WaitingStatus.WAITING, NOW, 3L);
         when(plans.listOwn(EMAIL)).thenReturn(List.of(active));
         when(plans.listOwnRequests(EMAIL)).thenReturn(List.of(waiting));
 
@@ -141,10 +153,8 @@ class ActivityServiceTest {
 
         assertThat(activity.plan()).isEqualTo(active);
         assertThat(activity.plan().endDate()).isEqualTo(LocalDate.of(2027, 2, 5));
-        assertThat(activity.plan().deposit()).isEqualByComparingTo("50.00");
         assertThat(activity.waitingRequest()).isEqualTo(waiting);
         assertThat(activity.waitingRequest().position()).isEqualTo(3L);
-        assertThat(activity.waitingRequest().offerDeadline()).isNull();
     }
 
     @Test

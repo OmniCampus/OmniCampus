@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
@@ -39,27 +38,25 @@ public class DashboardSteps {
         this.clock = clock;
     }
 
-    @After("@SCRUM-68")
-    public void resetTheClock() {
-        clock.reset();
-    }
+    // The clock is reset after every scenario by CommonSteps.
 
     @Given("I have a ride in progress that is due in {int} minutes")
     public void iHaveARideInProgressThatIsDueIn(int minutes) {
-        clock.set(Instant.now().truncatedTo(ChronoUnit.MINUTES));
-        fleet.availableBike("Library");
-        fleet.startMyRide();
-        Instant due = Instant.parse(api.json().get("dueAt").asString());
-        clock.set(due.minus(Duration.ofMinutes(minutes)));
+        rideInProgressDueAtNowPlus(Duration.ofMinutes(minutes));
     }
 
     @Given("I have a ride in progress that was due {int} minutes ago")
     public void iHaveARideInProgressThatWasDue(int minutes) {
-        clock.set(Instant.now().truncatedTo(ChronoUnit.MINUTES));
+        rideInProgressDueAtNowPlus(Duration.ofMinutes(-minutes));
+    }
+
+    /** Starts my ride, then moves the clock so that it is due {@code untilDue} from now (negative: already overdue). */
+    private void rideInProgressDueAtNowPlus(Duration untilDue) {
+        clock.set(clock.instant().truncatedTo(ChronoUnit.MINUTES));
         fleet.availableBike("Library");
         fleet.startMyRide();
         Instant due = Instant.parse(api.json().get("dueAt").asString());
-        clock.set(due.plus(Duration.ofMinutes(minutes)));
+        clock.set(due.minus(untilDue));
     }
 
     @Given("I am in the waiting list for a {string}")
@@ -93,7 +90,7 @@ public class DashboardSteps {
 
     @Given("another user has a confirmed reservation that starts at {hourMinute}")
     public void anotherUserHasAConfirmedReservationThatStartsAt(LocalTime start) {
-        clock.set(LocalDate.now(CAMPUS).atTime(start.minusHours(1)).atZone(CAMPUS).toInstant());
+        clock.set(today(start.minusHours(1)));
         String token = fleet.tokenFor(fleet.newEndUser(), Role.END_USER);
         String bike = fleet.availableBike("Library");
         Instant from = today(start);
@@ -136,21 +133,20 @@ public class DashboardSteps {
         assertThat(current.get("minutesLeft").asLong()).isEqualTo(minutes);
     }
 
-    @Then("it shows my plan with its end date and a deposit of {bigdecimal} EUR")
-    public void itShowsMyPlanWithItsEndDateAndDeposit(BigDecimal deposit) {
+    @Then("it shows my plan with its end date")
+    public void itShowsMyPlanWithItsEndDate() {
         JsonNode plan = dashboard.get("plan");
         assertThat(plan.get("status").asString()).isEqualTo("ACTIVE");
-        assertThat(LocalDate.parse(plan.get("endDate").asString())).isAfterOrEqualTo(LocalDate.now(CAMPUS));
-        assertThat(plan.get("deposit").decimalValue()).isEqualByComparingTo(deposit);
+        assertThat(LocalDate.parse(plan.get("endDate").asString()))
+            .isAfterOrEqualTo(LocalDate.ofInstant(clock.instant(), CAMPUS));
         assertThat(dashboard.get("waitingRequest").isNull()).isTrue();
     }
 
-    @Then("it shows my waiting-list request with its position and no offer yet")
-    public void itShowsMyWaitingListRequestWithItsPositionAndNoOffer() {
+    @Then("it shows my waiting-list request with its position")
+    public void itShowsMyWaitingListRequestWithItsPosition() {
         JsonNode request = dashboard.get("waitingRequest");
         assertThat(request.get("status").asString()).isEqualTo("WAITING");
         assertThat(request.get("position").asLong()).isPositive();
-        assertThat(request.get("offerDeadline").isNull()).as("no offer yet (SCRUM-56)").isTrue();
         assertThat(dashboard.get("plan").isNull()).isTrue();
     }
 
@@ -186,7 +182,7 @@ public class DashboardSteps {
 
     /** An immediate ride from the Library, ended at the terminal {@code minutes} after it was due; returns its id. */
     private String rideEndedLate(String token, int minutes, String terminal) {
-        clock.set(Instant.now().truncatedTo(ChronoUnit.MINUTES));
+        clock.set(clock.instant().truncatedTo(ChronoUnit.MINUTES));
         String bike = fleet.availableBike("Library");
         api.token(token);
         api.send("POST", "/api/rides", Map.of("bikeId", bike));

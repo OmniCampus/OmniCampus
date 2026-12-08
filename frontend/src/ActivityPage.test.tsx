@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,13 +7,13 @@ import ActivityPage from './ActivityPage'
 const mocks = vi.hoisted(() => ({
   api: vi.fn(),
   getSession: vi.fn(),
-  clearSession: vi.fn(),
+  logout: vi.fn(),
 }))
 
 vi.mock('./api', () => ({
   api: mocks.api,
   getSession: mocks.getSession,
-  clearSession: mocks.clearSession,
+  logout: mocks.logout,
 }))
 
 const RIDE = {
@@ -23,12 +23,12 @@ const RIDE = {
 
 const PLAN = {
   id: 'p-1', planType: 'SEMESTER', bikeId: 'b-9', frameNumber: 'UVS-0009',
-  startDate: '2026-12-01', endDate: '2027-02-05', price: 60.0, deposit: 50.0, status: 'ACTIVE',
+  startDate: '2026-12-01', endDate: '2027-02-05', price: 60.0, status: 'ACTIVE',
 }
 
 const WAITING = {
   id: 'w-1', planType: 'MONTH', bikeType: 'CARGO_BIKE', status: 'WAITING',
-  requestedAt: '2026-12-07T13:00:00Z', position: 3, offerDeadline: null,
+  requestedAt: '2026-12-07T13:00:00Z', position: 3,
 }
 
 const PAST_RIDE = {
@@ -38,8 +38,6 @@ const PAST_RIDE = {
 
 const MONEY = [
   { kind: 'FINE', id: 'f-1', amount: 0.5, reason: 'overtime of 10 minutes', status: 'UNPAID', at: '2026-12-06T12:10:00Z' },
-  { kind: 'PAYMENT', id: 'pay-1', amount: 60.0, reason: 'SEMESTER plan', status: 'PAID', at: '2026-12-01T10:00:00Z' },
-  { kind: 'REFUND', id: 'ref-1', amount: 50.0, reason: 'deposit of an ended plan', status: 'REFUNDED', at: '2026-12-02T10:00:00Z' },
 ]
 
 function activity(overrides: Record<string, unknown> = {}) {
@@ -81,23 +79,21 @@ describe('ActivityPage', () => {
     expect(screen.queryByText(/0 minutes left/i)).not.toBeInTheDocument()
   })
 
-  it('shows the plan with its end date and the refundable deposit', async () => {
+  it('shows the plan with its end date and price', async () => {
     mocks.api.mockResolvedValue(activity({ pastRides: [], money: [] }))
 
     renderPage()
 
     expect(await screen.findByText(/2027-02-05/)).toBeInTheDocument()
-    expect(screen.getByText(/deposit/i)).toBeInTheDocument()
-    expect(screen.getByText('50.00 EUR')).toBeInTheDocument()
+    expect(screen.getByText('60.00 EUR')).toBeInTheDocument()
   })
 
-  it('shows the waiting-list position and no offer yet', async () => {
+  it('shows the waiting-list position', async () => {
     mocks.api.mockResolvedValue(activity({ plan: null, waitingRequest: WAITING }))
 
     renderPage()
 
     expect(await screen.findByText(/position 3/i)).toBeInTheDocument()
-    expect(screen.getByText(/no offer yet/i)).toBeInTheDocument()
   })
 
   it('lists past rides with their terminals, duration and fine', async () => {
@@ -112,18 +108,46 @@ describe('ActivityPage', () => {
     expect(rides).toHaveTextContent('0.50 EUR')
   })
 
-  it('lists every payment, fine and refund with amount, reason and status', async () => {
+  it('lists the fines with amount, reason and status', async () => {
     mocks.api.mockResolvedValue(activity())
 
     renderPage()
 
-    const money = await screen.findByRole('table', { name: /payments, fines and refunds/i })
+    const money = await screen.findByRole('table', { name: /fines/i })
     expect(money).toHaveTextContent('Fine')
+    expect(money).toHaveTextContent('0.50 EUR')
     expect(money).toHaveTextContent('overtime of 10 minutes')
     expect(money).toHaveTextContent('UNPAID')
-    expect(money).toHaveTextContent('Payment')
-    expect(money).toHaveTextContent('Refund')
-    expect(money).toHaveTextContent('50.00 EUR')
+  })
+
+  it('refreshes the activity every 30 seconds, so the countdown keeps counting', async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.api.mockResolvedValueOnce(activity()).mockResolvedValue(activity({ current: { ...RIDE, minutesLeft: 24 } }))
+
+      renderPage()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(screen.getByText(/25 minutes left before overtime/i)).toBeInTheDocument()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000)
+      })
+      expect(mocks.api).toHaveBeenCalledTimes(2)
+      expect(screen.getByText(/24 minutes left before overtime/i)).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('logs out through the shared session module', async () => {
+    mocks.api.mockResolvedValue(activity())
+
+    renderPage()
+    ;(await screen.findByRole('button', { name: 'Log out' })).click()
+
+    expect(mocks.logout).toHaveBeenCalled()
   })
 
   it('shows an alert when the activity cannot be loaded', async () => {

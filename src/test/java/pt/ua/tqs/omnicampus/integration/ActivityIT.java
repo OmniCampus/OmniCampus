@@ -54,19 +54,29 @@ class ActivityIT extends AbstractOmniCampusIT {
     }
 
     @Test
-    @DisplayName("A ride in progress is the current use, and another user's ride never shows")
-    void testRideInProgressOnlyMine() throws Exception {
+    @DisplayName("A ride in progress is the current use, with its bike and the minutes left")
+    void testRideInProgress() throws Exception {
         AppUser rider = api.endUser();
         String bike = api.availableBike();
         api.startRide(rider, bike).andExpect(status().isCreated());
-        AppUser other = api.endUser();
-        api.startRide(other, api.availableBike()).andExpect(status().isCreated());
 
         mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(rider)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.current.kind").value("RIDE"))
             .andExpect(jsonPath("$.current.bikeId").value(bike))
             .andExpect(jsonPath("$.current.minutesLeft").isNumber());
+    }
+
+    @Test
+    @DisplayName("Another user's ride in progress never shows on my dashboard (BR-02)")
+    void testOtherUsersRideExcluded() throws Exception {
+        AppUser me = api.endUser();
+        AppUser other = api.endUser();
+        api.startRide(other, api.availableBike()).andExpect(status().isCreated());
+
+        mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(me)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.current").isEmpty());
     }
 
     @Test
@@ -84,8 +94,8 @@ class ActivityIT extends AbstractOmniCampusIT {
     }
 
     @Test
-    @DisplayName("The plan shows its end date and the refundable deposit (BR-14)")
-    void testPlanDeposit() throws Exception {
+    @DisplayName("The active plan shows its end date")
+    void testPlanEndDate() throws Exception {
         AppUser rider = api.endUser();
         api.freePlanBike("E_BIKE");
         api.subscribe(rider, "MONTH", "E_BIKE").andExpect(status().isCreated());
@@ -93,12 +103,11 @@ class ActivityIT extends AbstractOmniCampusIT {
         mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(rider)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.plan.status").value("ACTIVE"))
-            .andExpect(jsonPath("$.plan.endDate").isNotEmpty())
-            .andExpect(jsonPath("$.plan.deposit").value(50.0));
+            .andExpect(jsonPath("$.plan.endDate").isNotEmpty());
     }
 
     @Test
-    @DisplayName("A waiting request shows its position and no offer deadline until an offer is made (BR-18)")
+    @DisplayName("A waiting request shows its position in the list")
     void testWaitingRequestWithoutOffer() throws Exception {
         AppUser rider = api.endUser();
         api.noFreePlanBike("E_BIKE");
@@ -106,8 +115,7 @@ class ActivityIT extends AbstractOmniCampusIT {
 
         mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(rider)))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.waitingRequest.position").value(1))
-            .andExpect(jsonPath("$.waitingRequest.offerDeadline").isEmpty());
+            .andExpect(jsonPath("$.waitingRequest.position").value(1));
     }
 
     @Test
