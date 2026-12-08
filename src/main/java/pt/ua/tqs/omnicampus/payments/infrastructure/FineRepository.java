@@ -13,6 +13,7 @@ import jakarta.persistence.LockModeType;
 
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
+import pt.ua.tqs.omnicampus.payments.domain.PaymentStatus;
 
 @Repository
 public interface FineRepository extends JpaRepository<Fine, String> {
@@ -26,13 +27,18 @@ public interface FineRepository extends JpaRepository<Fine, String> {
     @Query("select f from Fine f where f.id = :id")
     Optional<Fine> findByIdForUpdate(@Param("id") String id);
 
-    /** The fines of users with a card that were never sent to the gateway: the sweep charges them (SCRUM-61). */
+    /**
+     * The fines in {@code status} of users with a card whose latest charge, if any, did not end in {@code stop}: the
+     * sweep charges or reconciles them (SCRUM-61).
+     */
     @Query("""
         select f from Fine f
         where f.status = :status
           and exists (select c from PaymentCard c where c.userId = f.userId)
-          and not exists (select p from Payment p where p.fineId = f.id)
+          and not exists (
+            select p from Payment p where p.fineId = f.id and p.status = :stop
+              and not exists (select later from Payment later where later.fineId = f.id and later.createdAt > p.createdAt))
         order by f.createdAt
         """)
-    List<Fine> findOutstanding(@Param("status") FineStatus status);
+    List<Fine> findOutstanding(@Param("status") FineStatus status, @Param("stop") PaymentStatus stop);
 }

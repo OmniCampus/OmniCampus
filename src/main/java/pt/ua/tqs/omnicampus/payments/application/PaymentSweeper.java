@@ -16,8 +16,8 @@ public class PaymentSweeper {
         this.payments = payments;
     }
 
-    @Scheduled(fixedDelayString = "${app.payments.sweep-interval:60s}",
-        initialDelayString = "${app.payments.sweep-interval:60s}")
+    /** The interval has one home, {@code app.payments.sweep-interval} in application.yml. */
+    @Scheduled(fixedDelayString = "${app.payments.sweep-interval}", initialDelayString = "${app.payments.sweep-interval}")
     public void chargeOutstandingFines() {
         payments.chargeOutstandingFines();
     }
