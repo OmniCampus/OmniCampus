@@ -1,6 +1,7 @@
 package pt.ua.tqs.omnicampus.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -8,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.UUID;
 
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -26,6 +29,9 @@ import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.FaultEvent;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.TelemetryOutcome;
+import pt.ua.tqs.omnicampus.maintenance.domain.MaintenanceTicket;
+import pt.ua.tqs.omnicampus.maintenance.domain.TicketSeverity;
+import pt.ua.tqs.omnicampus.maintenance.infrastructure.TicketRepository;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 import pt.ua.tqs.omnicampus.service.TelemetryPort;
@@ -47,6 +53,9 @@ class FaultTicketIT extends AbstractOmniCampusIT {
 
     @Autowired
     private TelemetryPort telemetry;
+
+    @Autowired
+    private TicketRepository tickets;
 
     private ApiFixture api;
 
@@ -190,6 +199,37 @@ class FaultTicketIT extends AbstractOmniCampusIT {
             .andExpect(jsonPath("$", Matchers.hasSize(1)))
             .andExpect(jsonPath("$[0].bikeId").value(bike))
             .andExpect(jsonPath("$[0].faultCode").value("BRAKE"));
+    }
+
+    @Test
+    @DisplayName("The database refuses a second open ticket for the same bike and fault code (BR-29)")
+    void testTheConstraintRefusesASecondOpenTicket() throws Exception {
+        String bike = api.availableBike();
+        tickets.saveAndFlush(faultTicket(bike, "BRAKE"));
+
+        assertThatThrownBy(() -> tickets.saveAndFlush(faultTicket(bike, "BRAKE")))
+            .isInstanceOf(DataIntegrityViolationException.class)
+            .hasMessageContaining("uq_tickets_open_fault");
+    }
+
+    @Test
+    @DisplayName("A closed ticket of the code does not stop a new open one (BR-29)")
+    void testTheConstraintIgnoresAClosedTicket() throws Exception {
+        String bike = api.availableBike();
+        AppUser technician = api.user(Role.TECHNICIAN);
+        MaintenanceTicket closed = faultTicket(bike, "BRAKE");
+        closed.assignTo(technician.getId());
+        closed.close(technician.getId(), "brake pads replaced", Instant.now());
+        tickets.saveAndFlush(closed);
+
+        tickets.saveAndFlush(faultTicket(bike, "BRAKE"));
+
+        assertThat(ticketCount(bike)).isEqualTo(2);
+    }
+
+    private MaintenanceTicket faultTicket(String bikeId, String code) {
+        return MaintenanceTicket.forFault(UUID.randomUUID().toString(), bikeId, TicketSeverity.HIGH, code,
+            Instant.now(), Duration.ofHours(8));
     }
 
     private String ticketJson(String bikeId) throws Exception {

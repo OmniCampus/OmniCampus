@@ -82,7 +82,8 @@ public class TicketService {
 
     /**
      * A fault of a known bike (SCRUM-82), in the transaction that received it, so a fault is never recorded without
-     * its ticket. A retired bike gets none: it never returns to service (BR-26).
+     * its ticket. A retired bike gets none: it never returns to service (BR-26). The ticket opens at the platform
+     * clock, not at the event's timestamp: that one comes from the bike's clock and only orders telemetry readings.
      */
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onVehicleFaultReported(VehicleFaultReported event) {

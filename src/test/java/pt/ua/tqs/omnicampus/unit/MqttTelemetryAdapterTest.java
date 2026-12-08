@@ -16,8 +16,11 @@ import static org.mockito.Mockito.when;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
-import org.eclipse.paho.client.mqttv3.IMqttActionListener;
-import org.eclipse.paho.client.mqttv3.IMqttAsyncClient;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.eclipse.paho.client.mqttv3.IMqttActionListener;import org.eclipse.paho.client.mqttv3.IMqttAsyncClient;
 import org.eclipse.paho.client.mqttv3.IMqttToken;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.eclipse.paho.client.mqttv3.MqttException;
@@ -26,6 +29,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import pt.ua.tqs.omnicampus.adapter.mqtt.MqttTelemetryAdapter;
 import pt.ua.tqs.omnicampus.adapter.mqtt.MqttTelemetryProperties;
@@ -115,6 +120,28 @@ class MqttTelemetryAdapterTest {
         verify(port).acceptFault(fault.capture());
         assertThat(fault.getValue().code()).isEqualTo("BRAKE");
         verify(port, never()).accept(any());
+    }
+
+    @Test
+    @DisplayName("A fault that races another one is a duplicate, logged as INFO, not an error (SCRUM-82)")
+    void testDuplicateFaultIsLoggedAsInfo() {
+        Logger logger = (Logger) LoggerFactory.getLogger(MqttTelemetryAdapter.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            when(port.acceptFault(any())).thenThrow(
+                new DataIntegrityViolationException("duplicate key: uq_tickets_open_fault"));
+
+            assertThatNoException().isThrownBy(
+                () -> adapter.messageArrived("fleet/UVS-0042/events", message(FAULT)));
+
+            assertThat(appender.list).anyMatch(event -> event.getLevel() == Level.INFO
+                && event.getFormattedMessage().contains("duplicate fault event"));
+            assertThat(appender.list).noneMatch(event -> event.getLevel() == Level.ERROR);
+        } finally {
+            logger.detachAppender(appender);
+        }
     }
 
     @Test

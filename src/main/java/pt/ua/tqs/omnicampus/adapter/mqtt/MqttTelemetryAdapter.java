@@ -15,9 +15,11 @@ import org.eclipse.paho.client.mqttv3.MqttCallbackExtended;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.eclipse.paho.client.mqttv3.MqttException;
 import org.eclipse.paho.client.mqttv3.MqttMessage;
+import org.eclipse.paho.client.mqttv3.MqttTopic;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import pt.ua.tqs.omnicampus.domain.FaultEvent;
 import pt.ua.tqs.omnicampus.domain.TelemetryReading;
@@ -37,7 +39,7 @@ public final class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackE
     private static final Logger LOG = LoggerFactory.getLogger(MqttTelemetryAdapter.class);
     private static final int TELEMETRY_QOS = 0;
     private static final int EVENT_QOS = 1;
-    private static final String EVENTS_TOPIC_SUFFIX = "/events";
+    private static final String DUPLICATE_FAULT_CONSTRAINT = "uq_tickets_open_fault";
     private static final int CONNECTION_TIMEOUT_SECONDS = 10;
 
     private final TelemetryPort port;
@@ -138,15 +140,32 @@ public final class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackE
         try {
             handle(topic, message.getPayload());
         } catch (RuntimeException e) {
-            // For example the database being unavailable: the reading is lost, the ingestion goes on.
-            LOG.error("telemetry message on {} could not be processed", topic, e);
+            if (isDuplicateFault(e)) {
+                // Another fault event of the same bike and code won the race: the unique index refused this
+                // second ticket, so the message is a duplicate and nothing was lost.
+                LOG.info("duplicate fault event on {} dropped", topic);
+            } else {
+                // For example the database being unavailable: the reading is lost, the ingestion goes on.
+                LOG.error("telemetry message on {} could not be processed", topic, e);
+            }
         }
+    }
+
+    /** The ticket index is the only unique constraint a fault event can break (SCRUM-82). */
+    private static boolean isDuplicateFault(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof DataIntegrityViolationException && cause.getMessage() != null
+                && cause.getMessage().contains(DUPLICATE_FAULT_CONSTRAINT)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Parses one message and hands it to the port; a message that is not valid is counted as invalid. */
     public void handle(String topic, byte[] payload) {
         try {
-            if (topic.endsWith(EVENTS_TOPIC_SUFFIX)) {
+            if (MqttTopic.isMatched(properties.eventsTopic(), topic)) {
                 FaultEvent fault = TelemetryMessageParser.parseEvent(topic, payload);
                 port.acceptFault(fault);
             } else {
