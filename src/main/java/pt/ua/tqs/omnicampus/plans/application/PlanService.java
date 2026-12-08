@@ -203,6 +203,7 @@ public class PlanService {
         String bikeId = offer.getOfferedBikeId();
         offer.accept(now);
         LocalDate today = LocalDate.ofInstant(now, rules.timeZone());
+        // Checked before the bike is taken: a date outside the calendar is refused for everyone.
         rules.calendar().endOf(offer.getPlanType(), today);
         BikeResponse bike = bikes.get(bikeId);
         RentalPlan plan = activatePlan(offer.getUserId(), bike, offer.getPlanType(), today, now);
