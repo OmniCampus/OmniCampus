@@ -16,6 +16,7 @@ import io.cucumber.java.en.When;
 import pt.ua.tqs.omnicampus.integration.MutableClock;
 import pt.ua.tqs.omnicampus.integration.RecordingPaymentGateway;
 import pt.ua.tqs.omnicampus.payments.application.FineRules;
+import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -143,6 +144,6 @@ public class PayFineSteps {
 
     /** The idempotency key of the first charge of the fine: until a decline, every attempt uses it. */
     private String firstKey() {
-        return "fine-" + fineId + "-0";
+        return PaymentAttempts.fineKey(fineId, 0);
     }
 }

@@ -38,11 +38,13 @@ import pt.ua.tqs.omnicampus.payments.domain.PaymentGatewayUnavailableException;
 /** Paying fines through the payment gateway (SCRUM-61, BR-25), around the attempts the ledger keeps. */
 class PaymentServiceTest {
 
+    private static final String KEY = PaymentAttempts.fineKey("f-1", 0);
+
     private static final Instant NOW = Instant.parse("2026-12-07T13:00:00Z");
     private static final String EMAIL = "ines.carvalho@uvs.example";
-    private static final ChargeStep CHARGE = new ChargeStep("p-1", "tok_visa", new BigDecimal("1.50"), "fine-f-1-0",
+    private static final ChargeStep CHARGE = new ChargeStep("p-1", "tok_visa", new BigDecimal("1.50"), KEY,
         true);
-    private static final ChargeStep RECONCILE = new ChargeStep("p-1", "tok_visa", new BigDecimal("1.50"), "fine-f-1-0",
+    private static final ChargeStep RECONCILE = new ChargeStep("p-1", "tok_visa", new BigDecimal("1.50"), KEY,
         false);
 
     private final PaymentAttempts attempts = mock(PaymentAttempts.class);
@@ -60,7 +62,7 @@ class PaymentServiceTest {
     @Test
     @DisplayName("An authorised charge pays the fine")
     void testAuthorised() {
-        when(gateway.charge("tok_visa", new BigDecimal("1.50"), "fine-f-1-0")).thenReturn(ChargeOutcome.AUTHORISED);
+        when(gateway.charge("tok_visa", new BigDecimal("1.50"), KEY)).thenReturn(ChargeOutcome.AUTHORISED);
         fine.markPaid();
         when(attempts.settle("p-1", ChargeOutcome.AUTHORISED)).thenReturn(fine);
 
@@ -110,7 +112,7 @@ class PaymentServiceTest {
     @DisplayName("A stored attempt that got no answer is asked for its status, not charged again (BR-25)")
     void testReconcile() {
         when(attempts.begin("f-1", EMAIL)).thenReturn(RECONCILE);
-        when(gateway.status("fine-f-1-0")).thenReturn(ChargeOutcome.AUTHORISED);
+        when(gateway.status(KEY)).thenReturn(ChargeOutcome.AUTHORISED);
         fine.markPaid();
         when(attempts.settle("p-1", ChargeOutcome.AUTHORISED)).thenReturn(fine);
 
@@ -124,15 +126,15 @@ class PaymentServiceTest {
     @DisplayName("An attempt the gateway never saw is sent again under the same key, never under a new one")
     void testReconcileUnknown() {
         when(attempts.begin("f-1", EMAIL)).thenReturn(RECONCILE);
-        when(gateway.status("fine-f-1-0")).thenReturn(ChargeOutcome.PENDING);
-        when(gateway.charge("tok_visa", new BigDecimal("1.50"), "fine-f-1-0")).thenReturn(ChargeOutcome.AUTHORISED);
+        when(gateway.status(KEY)).thenReturn(ChargeOutcome.PENDING);
+        when(gateway.charge("tok_visa", new BigDecimal("1.50"), KEY)).thenReturn(ChargeOutcome.AUTHORISED);
         fine.markPaid();
         when(attempts.settle("p-1", ChargeOutcome.AUTHORISED)).thenReturn(fine);
 
         FineResponse paid = service.payFine(EMAIL, "f-1");
 
         assertThat(paid.status()).isEqualTo(FineStatus.PAID);
-        verify(gateway).charge("tok_visa", new BigDecimal("1.50"), "fine-f-1-0");
+        verify(gateway).charge("tok_visa", new BigDecimal("1.50"), KEY);
     }
 
     @Test
