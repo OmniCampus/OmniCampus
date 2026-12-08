@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -31,7 +33,7 @@ import pt.ua.tqs.omnicampus.repository.RideRepository;
 
 /**
  * Short reservations (SCRUM-45): BR-04 through the bike, BR-06 through the period, BR-07 and BR-08 here, and BR-23
- * through the payments module, also for rides.
+ * through the payments module, also for rides. Cancelling and no-shows (SCRUM-48, BR-09) release the bike.
  */
 @Service
 public class ReservationService {
@@ -39,6 +41,7 @@ public class ReservationService {
     public static final String ACTIVE_RESERVATION = "user already has an active reservation or ride";
     private static final String ACTIVE_USER_INDEX = "uq_reservations_active_user";
     private static final String ACTIVE_BIKE_INDEX = "uq_reservations_active_bike";
+    private static final Logger LOG = LoggerFactory.getLogger(ReservationService.class);
 
     private final ReservationRepository reservationRepository;
     private final RideRepository rideRepository;
@@ -74,6 +77,8 @@ public class ReservationService {
         Instant now = clock.instant();
         ReservationPeriod period = ReservationPeriod.of(request.start(), request.end(), now, rules.maxDuration(),
             rules.maxLeadTime());
+        // A reservation the no-show check has not reached yet no longer holds the user (BR-09).
+        confirmedOf(user.getId());
         if (hasActiveReservationOrRide(user.getId())) {
             throw new BusinessRuleViolationException(ACTIVE_RESERVATION);
         }
@@ -111,9 +116,83 @@ public class ReservationService {
         }
     }
 
-    /** The user's confirmed reservation, from which their ride starts (SCRUM-46). */
+    /**
+     * The user's confirmed reservation, from which their ride starts (SCRUM-46). One not started within the
+     * no-show time expires here, as the no-show check would, so the answer never depends on when the check last ran.
+     */
+    @Transactional
     public Optional<Reservation> confirmedOf(String userId) {
-        return reservationRepository.findByUserIdAndStatus(userId, ReservationStatus.CONFIRMED);
+        Optional<Reservation> confirmed = reservationRepository.findByUserIdAndStatus(userId,
+            ReservationStatus.CONFIRMED);
+        Instant now = clock.instant();
+        if (confirmed.isPresent() && confirmed.get().isOverdue(now, rules.noShowAfter())) {
+            Reservation reservation = confirmed.get();
+            reservation.expire(now, rules.noShowAfter());
+            // Flushed before any new reservation of the user is inserted (uq_reservations_active_user).
+            reservationRepository.saveAndFlush(reservation);
+            bikeRepository.saveAndFlush(reservation.getBike());
+            LOG.info("reservation {} of user {} expired as a no-show", reservation.getId(), userId);
+            return Optional.empty();
+        }
+        return confirmed;
+    }
+
+    /**
+     * The caller cancels their reservation before its start time, and its bike is free again (BR-09). Only the
+     * reservation's user may cancel it. The user's lock orders this against their ride starting (see RideService).
+     */
+    @Transactional
+    public ReservationResponse cancel(String email, String reservationId) {
+        AppUser user = userRepository.findByEmailForUpdate(email)
+            .orElseThrow(() -> new ResourceNotFoundException("user not found"));
+        Reservation reservation = reservationRepository.findByIdWithBike(reservationId)
+            .orElseThrow(() -> new ResourceNotFoundException("reservation not found"));
+        if (!reservation.getUserId().equals(user.getId())) {
+            throw new ReservationAccessDeniedException();
+        }
+        reservation.cancel(clock.instant());
+        try {
+            reservationRepository.saveAndFlush(reservation);
+            bikeRepository.saveAndFlush(reservation.getBike());
+        } catch (OptimisticLockingFailureException e) {
+            // The bike changed since it was read, for instance by a ticket; the reservation is still CONFIRMED and
+            // the user can try again.
+            throw new BusinessRuleViolationException(Reservation.CHANGED_MEANWHILE);
+        }
+        LOG.info("reservation {} cancelled by user {}", reservation.getId(), user.getId());
+        return ReservationResponse.of(reservation);
+    }
+
+    /** The confirmed reservations not started within the no-show time (BR-09), for {@link ReservationExpiryJob}. */
+    @Transactional(readOnly = true)
+    public List<String> overdueNoShows() {
+        return reservationRepository.findIdsByStatusStartedBy(ReservationStatus.CONFIRMED,
+            clock.instant().minus(rules.noShowAfter()));
+    }
+
+    /**
+     * Expires one overdue reservation as NO_SHOW and releases its bike (BR-09), in a transaction of its own. It first
+     * takes its user's lock, as reserving, cancelling and starting a ride do, and only then reads the reservation, so a
+     * ride started meanwhile is never overwritten. Returns whether it expired.
+     */
+    @Transactional
+    public boolean expireNoShow(String reservationId) {
+        Optional<String> userId = reservationRepository.findUserIdById(reservationId);
+        if (userId.isEmpty()) {
+            return false;
+        }
+        userRepository.findByIdForUpdate(userId.get());
+        Reservation reservation = reservationRepository.findByIdWithBike(reservationId)
+            .orElseThrow(() -> new ResourceNotFoundException("reservation not found"));
+        Instant now = clock.instant();
+        if (!reservation.isOverdue(now, rules.noShowAfter())) {
+            return false;
+        }
+        reservation.expire(now, rules.noShowAfter());
+        reservationRepository.saveAndFlush(reservation);
+        bikeRepository.saveAndFlush(reservation.getBike());
+        LOG.info("reservation {} of user {} expired as a no-show", reservation.getId(), reservation.getUserId());
+        return true;
     }
 
     /** BR-07: a user has at most one active short reservation or ride. */

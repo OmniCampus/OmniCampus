@@ -85,6 +85,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/tickets").hasAnyRole("OPERATOR", "ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/tickets/*/assignee").hasAnyRole("OPERATOR", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/tickets/work-list").hasRole("TECHNICIAN")
+                // BR-31 narrows the area: only a technician closes a ticket, and the service refuses one assigned to
+                // another technician, so an admin gets 403 here too (AGENTS.md, as with priority claims)
+                .requestMatchers(HttpMethod.PATCH, "/api/tickets/*/close").hasRole("TECHNICIAN")
                 .requestMatchers("/api/tickets/**").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
                 .anyRequest().authenticated()
             )
