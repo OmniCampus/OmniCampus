@@ -9,6 +9,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import pt.ua.tqs.omnicampus.integration.ApiFixture;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -16,9 +17,6 @@ import tools.jackson.databind.JsonNode;
  * dock each, so one docked bike makes a terminal full.
  */
 public class NearestTerminalSteps {
-
-    /** About one meter of latitude, in degrees. */
-    private static final double METER = 1 / 111_195.0;
 
     private final ApiSession api;
     private final FleetFixture fleet;
@@ -36,9 +34,9 @@ public class NearestTerminalSteps {
                                            int thirdMeters) {
         latitude = ThreadLocalRandom.current().nextDouble(-50, -10);
         longitude = ThreadLocalRandom.current().nextDouble(-170, 170);
-        fleet.terminal(first, 1, latitude + firstMeters * METER, longitude);
-        fleet.terminal(second, 1, latitude + secondMeters * METER, longitude);
-        fleet.terminal(third, 1, latitude + thirdMeters * METER, longitude);
+        fleet.terminal(first, 1, latitude + firstMeters * ApiFixture.METRE_IN_DEGREES, longitude);
+        fleet.terminal(second, 1, latitude + secondMeters * ApiFixture.METRE_IN_DEGREES, longitude);
+        fleet.terminal(third, 1, latitude + thirdMeters * ApiFixture.METRE_IN_DEGREES, longitude);
     }
 
     @Given("{string} has an available {string} and {string} has none")

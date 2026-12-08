@@ -10,15 +10,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import pt.ua.tqs.omnicampus.domain.BikeType;
+import pt.ua.tqs.omnicampus.domain.InvalidRequestException;
 import pt.ua.tqs.omnicampus.domain.NearbyTerminal;
 import pt.ua.tqs.omnicampus.domain.TerminalAvailability;
 import pt.ua.tqs.omnicampus.domain.TerminalNeed;
 import pt.ua.tqs.omnicampus.dto.NearestTerminalResponse;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
+import pt.ua.tqs.omnicampus.integration.ApiFixture;
 import pt.ua.tqs.omnicampus.service.NearestTerminals;
 
 /** Ordering terminals by distance and keeping those with a bike or a free dock (SCRUM-44, BR-04, BR-05). */
@@ -26,12 +26,10 @@ class NearestTerminalsTest {
 
     private static final double LAT = 40.6300;
     private static final double LON = -8.6590;
-    /** About one meter of latitude, in degrees. */
-    private static final double METER = 1 / 111_195.0;
 
     private static TerminalResponse terminal(String name, double metersNorth, long availableBikes, int freeDocks) {
         return new TerminalResponse(name.toLowerCase(), name, 10, freeDocks, availableBikes,
-            Map.of(BikeType.E_BIKE, availableBikes), LAT + metersNorth * METER, LON, true,
+            Map.of(BikeType.E_BIKE, availableBikes), LAT + metersNorth * ApiFixture.METRE_IN_DEGREES, LON, true,
             TerminalAvailability.of(availableBikes, freeDocks));
     }
 
@@ -89,10 +87,8 @@ class NearestTerminalsTest {
     @DisplayName("A bike type with a free dock is a bad request: the type applies only to bikes")
     void testTypeWithDock() {
         assertThatThrownBy(() -> NearestTerminals.needFor(BikeType.E_BIKE, TerminalNeed.DOCK))
-            .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
-                assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-                assertThat(e.getReason()).isEqualTo("a bike type applies only when looking for a bike");
-            });
+            .isInstanceOf(InvalidRequestException.class)
+            .hasMessage("a bike type applies only when looking for a bike");
     }
 
     @Test

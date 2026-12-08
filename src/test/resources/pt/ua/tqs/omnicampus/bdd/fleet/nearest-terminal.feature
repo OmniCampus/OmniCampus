@@ -1,6 +1,10 @@
 @SCRUM-44 @fleet
 Feature: SCRUM-44 Nearest terminal with a bike or a free dock
 
+  # The third acceptance criterion (suggesting the nearest terminals with free docks when ending a ride at a full
+  # terminal) is the scenario "Full terminal at the end of a ride" of SCRUM-47 in reservations/end-ride.feature, which
+  # now uses this story's ranking.
+  #
   # The database is shared by the whole run, so every scenario places its terminals around a point of its own, far
   # from the campus and from the other scenarios; the nearest terminals are then always this scenario's.
 
@@ -25,8 +29,3 @@ Feature: SCRUM-44 Nearest terminal with a bike or a free dock
     When I do not share my location and choose "Rectory" as the starting terminal
     Then they are listed in the order "Rectory", "Library", "Canteen"
 
-  Scenario: Full terminal at the end of a ride
-    Given the terminal "Engineering" has no free dock
-    When I end the ride at the terminal "Engineering"
-    Then the operation is rejected
-    And I am shown the nearest terminals with free docks
