@@ -12,9 +12,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
@@ -40,6 +42,7 @@ import pt.ua.tqs.omnicampus.domain.RideStatus;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.domain.TerminalFullException;
+import pt.ua.tqs.omnicampus.domain.UserGroup;
 import pt.ua.tqs.omnicampus.dto.EndRideRequest;
 import pt.ua.tqs.omnicampus.dto.RideRequest;
 import pt.ua.tqs.omnicampus.dto.RideResponse;
@@ -80,6 +83,11 @@ class RideServiceTest {
     private final RideService service = new RideService(rides, reservationService, bikes, users, reservationRules,
         availabilityRules, terminals, plans, events, clock);
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);
+
+    @BeforeEach
+    void allowEveryBikeType() {
+        when(policy.allowedBikeTypes(any())).thenReturn(EnumSet.allOf(BikeType.class));
+    }
 
     private Bike bike(String id, BikeState state) {
         Bike bike = Bike.register(id, "UVS-" + id, BikeType.E_BIKE, BikeUsage.SHORT, LIBRARY);
@@ -130,6 +138,21 @@ class RideServiceTest {
         assertThatThrownBy(() -> service.start(EMAIL, new RideRequest("b-1")))
             .isInstanceOf(BusinessRuleViolationException.class)
             .hasMessage("unpaid fines");
+        assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
+        verify(rides, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("An immediate use of a bike type its group may not use is refused, and the bike stays available (BR-04)")
+    void testBikeTypeNotAllowedForRide() {
+        signedIn();
+        Bike bike = bike("b-1", BikeState.AVAILABLE);
+        ReflectionTestUtils.setField(bike, "type", BikeType.CARGO_BIKE);
+        when(policy.allowedBikeTypes(UserGroup.STUDENT)).thenReturn(EnumSet.of(BikeType.E_BIKE));
+
+        assertThatThrownBy(() -> service.start(EMAIL, new RideRequest("b-1")))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("bike type not allowed for your group");
         assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
         verify(rides, never()).saveAndFlush(any());
     }

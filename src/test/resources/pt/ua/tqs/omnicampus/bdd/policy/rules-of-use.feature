@@ -10,7 +10,7 @@ Feature: SCRUM-84 Define the rules of use
 
   Scenario: Restrict a bike type to a user group
     When I allow "CARGO_BIKE" only for the group "STAFF"
-    Then a student does not see cargo bikes and cannot reserve one
+    Then a student does not see cargo bikes and cannot reserve or ride one
 
   Scenario: Set plan prices and semester dates
     Given a user has a SEMESTER plan at the current price

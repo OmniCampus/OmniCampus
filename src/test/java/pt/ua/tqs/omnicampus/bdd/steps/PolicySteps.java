@@ -137,8 +137,8 @@ public class PolicySteps {
         setRule(groupKeyOf(bikeType), group);
     }
 
-    @Then("a student does not see cargo bikes and cannot reserve one")
-    public void aStudentDoesNotSeeCargoBikesAndCannotReserveOne() {
+    @Then("a student does not see cargo bikes and cannot reserve or ride one")
+    public void aStudentDoesNotSeeCargoBikesAndCannotReserveOrRideOne() {
         String cargoBike = fleet.availableBike("Library", "CARGO_BIKE");
         AppUser student = fleet.newUser(Role.END_USER, "Policy Student " + suffix);
         api.token(fleet.tokenFor(student.getEmail(), Role.END_USER));
@@ -151,6 +151,10 @@ public class PolicySteps {
         Instant start = startOfThePeriod();
         api.send("POST", "/api/reservations", Map.of("bikeId", cargoBike, "start", start.toString(),
             "end", start.plus(Duration.ofMinutes(30)).toString()));
+        assertThat(api.status()).isEqualTo(409);
+        assertThat(api.json().get("detail").asString()).isEqualTo("bike type not allowed for your group");
+
+        api.send("POST", "/api/rides", Map.of("bikeId", cargoBike));
         assertThat(api.status()).isEqualTo(409);
         assertThat(api.json().get("detail").asString()).isEqualTo("bike type not allowed for your group");
     }
