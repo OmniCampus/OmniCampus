@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.annotation.Order;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.stereotype.Component;
@@ -17,7 +18,11 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @Profile("demo")
+@Order(DemoFleetSeeder.ORDER)
 public class DemoFleetSeeder implements ApplicationRunner {
+
+    /** The demo data loads in order: the fleet, the accounts, then their activity (SCRUM-24). */
+    static final int ORDER = 1;
 
     static final String SCRIPT = "db/demo/demo-fleet.sql";
     private static final Logger LOG = LoggerFactory.getLogger(DemoFleetSeeder.class);
