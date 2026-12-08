@@ -194,6 +194,17 @@ class FindBikeJourneyIT {
     }
 
     @Test
+    @DisplayName("A terminal's page opened directly, as from a shared link or a reload, shows its bikes")
+    void testTerminalOpenedDirectly() {
+        logInAsEndUser();
+
+        page.navigate(url("/terminals/" + terminalId));
+
+        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName(terminalName))).isVisible();
+        assertThat(page.getByText("2 of 4 docks free")).isVisible();
+    }
+
+    @Test
     @DisplayName("A terminal that does not exist shows the not-found message instead of an empty page")
     void testUnknownTerminal() {
         logInAsEndUser();
