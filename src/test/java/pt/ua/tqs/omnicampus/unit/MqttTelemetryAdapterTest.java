@@ -29,20 +29,25 @@ import org.mockito.ArgumentCaptor;
 
 import pt.ua.tqs.omnicampus.adapter.mqtt.MqttTelemetryAdapter;
 import pt.ua.tqs.omnicampus.adapter.mqtt.MqttTelemetryProperties;
+import pt.ua.tqs.omnicampus.domain.FaultEvent;
 import pt.ua.tqs.omnicampus.domain.TelemetryReading;
 import pt.ua.tqs.omnicampus.service.TelemetryPort;
 
 class MqttTelemetryAdapterTest {
 
     private static final String TOPIC = "fleet/+/telemetry";
+    private static final String EVENTS_TOPIC = "fleet/+/events";
     private static final String MESSAGE = """
         {"vehicleId":"UVS-0042","timestamp":"2026-11-26T10:00:00Z","batteryPct":64,"charging":true,
          "lat":40.631,"lon":-8.6592,"terminalId":"library","locked":true}""";
+    private static final String FAULT = """
+        {"vehicleId":"UVS-0042","timestamp":"2026-11-26T10:00:05Z","type":"FAULT","code":"BRAKE"}""";
 
     private final TelemetryPort port = mock(TelemetryPort.class);
     private final IMqttAsyncClient client = mock(IMqttAsyncClient.class);
     private final MqttTelemetryAdapter adapter = new MqttTelemetryAdapter(port,
-        new MqttTelemetryProperties(true, "tcp://broker:1883", TOPIC, "platform", Duration.ofMillis(20)), client);
+        new MqttTelemetryProperties(true, "tcp://broker:1883", TOPIC, EVENTS_TOPIC, "platform", Duration.ofMillis(20)),
+        client);
 
     @AfterEach
     void stop() {
@@ -82,7 +87,28 @@ class MqttTelemetryAdapterTest {
     }
 
     @Test
-    @DisplayName("The subscription is renewed on the first connection and on every reconnection")
+    @DisplayName("A message of fleet/{id}/events is handed to the port as a fault, not as a reading (SCRUM-82)")
+    void testFaultGoesToPort() {
+        adapter.messageArrived("fleet/UVS-0042/events", message(FAULT));
+
+        ArgumentCaptor<FaultEvent> fault = ArgumentCaptor.forClass(FaultEvent.class);
+        verify(port).acceptFault(fault.capture());
+        assertThat(fault.getValue().frameNumber()).isEqualTo("UVS-0042");
+        assertThat(fault.getValue().code()).isEqualTo("BRAKE");
+        verify(port, never()).accept(any());
+    }
+
+    @Test
+    @DisplayName("An invalid fault event is reported as invalid, not accepted (BR-32)")
+    void testInvalidFaultIsRejected() {
+        adapter.messageArrived("fleet/UVS-0042/events", message(FAULT.replace("\"type\":\"FAULT\"", "\"type\":\"X\"")));
+
+        verify(port).rejectInvalid(anyString());
+        verify(port, never()).acceptFault(any());
+    }
+
+    @Test
+    @DisplayName("The subscriptions are renewed on the first connection and on every reconnection")
     void testSubscribesOnEveryConnection() throws MqttException {
         adapter.connectComplete(false, "tcp://broker:1883");
         adapter.connectionLost(new MqttException(MqttException.REASON_CODE_CONNECTION_LOST));
@@ -90,8 +116,9 @@ class MqttTelemetryAdapterTest {
 
         ArgumentCaptor<IMqttActionListener> listener = ArgumentCaptor.forClass(IMqttActionListener.class);
         verify(client, times(2)).subscribe(eq(TOPIC), eq(0), isNull(), listener.capture());
+        verify(client, times(2)).subscribe(eq(EVENTS_TOPIC), eq(1), isNull(), listener.capture());
         assertThat(adapter.isSubscribed()).isFalse();
-        listener.getValue().onSuccess(mock(IMqttToken.class));
+        listener.getAllValues().forEach(each -> each.onSuccess(mock(IMqttToken.class)));
         assertThat(adapter.isSubscribed()).isTrue();
         listener.getValue().onFailure(mock(IMqttToken.class), new MqttException(MqttException.REASON_CODE_SUBSCRIBE_FAILED));
     }

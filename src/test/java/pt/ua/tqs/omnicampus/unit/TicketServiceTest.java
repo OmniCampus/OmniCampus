@@ -17,12 +17,14 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.maintenance.api.AssignTicketRequest;
 import pt.ua.tqs.omnicampus.maintenance.api.OpenTicketRequest;
 import pt.ua.tqs.omnicampus.maintenance.api.TicketResponse;
+import pt.ua.tqs.omnicampus.maintenance.application.FaultRules;
 import pt.ua.tqs.omnicampus.maintenance.application.SlaRules;
 import pt.ua.tqs.omnicampus.maintenance.application.TicketService;
 import pt.ua.tqs.omnicampus.maintenance.domain.MaintenanceTicket;
@@ -40,7 +42,48 @@ class TicketServiceTest {
     private final BikeService bikes = mock(BikeService.class);
     private final UserService users = mock(UserService.class);
     private final TicketService service = new TicketService(tickets, bikes, users,
-        new SlaRules(Duration.ofHours(8), Duration.ofHours(48)), Clock.fixed(NOW, ZoneOffset.UTC));
+        new SlaRules(Duration.ofHours(8), Duration.ofHours(48)),
+        new FaultRules(List.of("BRAKE", "LOCK")), Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @Test
+    @DisplayName("A fault opens a ticket with its code, due by the SLA of its severity, and the bike leaves service")
+    void testOpenForFault() {
+        when(tickets.save(any(MaintenanceTicket.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.openForFault("b-1", "BRAKE");
+
+        ArgumentCaptor<MaintenanceTicket> saved = ArgumentCaptor.forClass(MaintenanceTicket.class);
+        verify(tickets).save(saved.capture());
+        assertThat(saved.getValue().getFaultCode()).isEqualTo("BRAKE");
+        assertThat(saved.getValue().getSeverity()).isEqualTo(TicketSeverity.HIGH);
+        assertThat(saved.getValue().getDeadline()).isEqualTo(NOW.plus(Duration.ofHours(8)));
+        assertThat(saved.getValue().getStatus()).isEqualTo(TicketStatus.OPEN);
+        verify(bikes).ticketOpened("b-1");
+    }
+
+    @Test
+    @DisplayName("A fault whose code has a ticket still open opens no second ticket and leaves the bike as it is (BR-29)")
+    void testRepeatedFault() {
+        when(tickets.existsByBikeIdAndFaultCodeAndStatusNot("b-1", "BRAKE", TicketStatus.CLOSED)).thenReturn(true);
+
+        service.openForFault("b-1", "BRAKE");
+
+        verify(tickets, never()).save(any(MaintenanceTicket.class));
+        verify(bikes, never()).ticketOpened(any());
+    }
+
+    @Test
+    @DisplayName("A fault without an open ticket of its code opens a NORMAL ticket, due 48 hours later (BR-29)")
+    void testFaultWithoutOpenTicket() {
+        when(tickets.save(any(MaintenanceTicket.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.openForFault("b-1", "BATTERY");
+
+        ArgumentCaptor<MaintenanceTicket> saved = ArgumentCaptor.forClass(MaintenanceTicket.class);
+        verify(tickets).save(saved.capture());
+        assertThat(saved.getValue().getSeverity()).isEqualTo(TicketSeverity.NORMAL);
+        assertThat(saved.getValue().getDeadline()).isEqualTo(NOW.plus(Duration.ofHours(48)));
+    }
 
     @Test
     @DisplayName("Opening a ticket takes the bike out of service and sets the deadline of its severity")
