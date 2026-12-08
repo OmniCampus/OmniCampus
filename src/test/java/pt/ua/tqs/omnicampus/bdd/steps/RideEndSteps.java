@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
@@ -31,21 +30,18 @@ public class RideEndSteps {
 
     private final ApiSession api;
     private final FleetFixture fleet;
+    private final Fines fines;
     private final MutableClock clock;
     private final ReservationRules rules;
     private String rideId;
     private JsonNode ended;
 
-    public RideEndSteps(ApiSession api, FleetFixture fleet, MutableClock clock, ReservationRules rules) {
+    public RideEndSteps(ApiSession api, FleetFixture fleet, Fines fines, MutableClock clock, ReservationRules rules) {
         this.api = api;
         this.fleet = fleet;
+        this.fines = fines;
         this.clock = clock;
         this.rules = rules;
-    }
-
-    @After("@SCRUM-47")
-    public void resetTheClock() {
-        clock.reset();
     }
 
     @Given("I have a ride in progress that started {int} minutes ago")
@@ -116,16 +112,8 @@ public class RideEndSteps {
 
     @Then("an overtime fine is created \\(US-17)")
     public void anOvertimeFineIsCreated() {
-        api.token(fleet.myToken());
-        api.send("GET", "/api/fines", null);
-        assertThat(api.status()).isEqualTo(200);
-        JsonNode fine = api.json().get(0);
-        assertThat(fine).as("a fine").isNotNull();
-        assertThat(fine.get("type").asString()).isEqualTo("OVERTIME");
-        assertThat(fine.get("rideId").asString()).isEqualTo(rideId);
-        assertThat(fine.get("status").asString()).isEqualTo("UNPAID");
         // 30 minutes are two started blocks of 15 minutes at 0.50 EUR (BR-19).
-        assertThat(fine.get("amount").decimalValue()).isEqualByComparingTo(new BigDecimal("1.00"));
+        fines.assertOvertimeFine(rideId, new BigDecimal("1.00"));
     }
 
     private void startRideAt(Instant start) {

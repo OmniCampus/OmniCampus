@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Map;
 
+import io.cucumber.java.After;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import pt.ua.tqs.omnicampus.integration.MutableClock;
 
 public class CommonSteps {
 
@@ -17,10 +19,18 @@ public class CommonSteps {
 
     private final ApiSession api;
     private final FleetFixture fleet;
+    private final MutableClock clock;
 
-    public CommonSteps(ApiSession api, FleetFixture fleet) {
+    public CommonSteps(ApiSession api, FleetFixture fleet, MutableClock clock) {
         this.api = api;
         this.fleet = fleet;
+        this.clock = clock;
+    }
+
+    /** Every scenario starts from the system time, whatever the clock a scenario set for its own times. */
+    @After
+    public void resetTheClock() {
+        clock.reset();
     }
 
     /** Deactivates what the scenario is about: a terminal (SCRUM-70) or a bike (SCRUM-72). */

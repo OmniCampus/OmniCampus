@@ -11,7 +11,6 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 
-import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
@@ -39,10 +38,6 @@ public class RideSteps {
         this.rules = rules;
     }
 
-    @After("@SCRUM-46")
-    public void resetTheClock() {
-        clock.reset();
-    }
 
     @Given("I have no active reservation or ride")
     public void iHaveNoActiveReservationOrRide() {
