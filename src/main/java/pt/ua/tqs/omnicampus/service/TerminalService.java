@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import pt.ua.tqs.omnicampus.domain.AvailabilityCriteria;
 import pt.ua.tqs.omnicampus.domain.Bike;
+import pt.ua.tqs.omnicampus.domain.BikeOffer;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.NearbyTerminal;
@@ -25,8 +26,10 @@ import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
 import pt.ua.tqs.omnicampus.domain.TerminalNeed;
 import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
+import pt.ua.tqs.omnicampus.dto.DockedBikeResponse;
 import pt.ua.tqs.omnicampus.dto.NearestTerminalQuery;
 import pt.ua.tqs.omnicampus.dto.NearestTerminalResponse;
+import pt.ua.tqs.omnicampus.dto.TerminalDetailsResponse;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
@@ -163,5 +166,27 @@ public class TerminalService {
         }
         terminal.setActive(false);
         return TerminalResponse.empty(terminalRepository.save(terminal));
+    }
+
+    /**
+     * The details of a terminal (SCRUM-43): its free docks and its short-use bikes with type, battery and whether each
+     * can be reserved or is charging (BR-04), the reservable ones first, then by battery. As in the list, end users
+     * only see terminals they can use.
+     */
+    @Transactional(readOnly = true)
+    public TerminalDetailsResponse details(Role viewer, String id) {
+        Terminal terminal = terminalRepository.findById(id).orElseThrow(TerminalNotFoundException::new);
+        if (!terminal.isActive() && !viewer.isStaff()) {
+            throw new TerminalNotFoundException();
+        }
+        AvailabilityCriteria criteria = availability.at(clock.instant());
+        List<DockedBikeResponse> bikes = bikeRepository
+            .findByTerminalId(id).stream()
+            .map(bike -> DockedBikeResponse.of(bike, BikeOffer.of(bike, criteria)))
+            .sorted(Comparator.comparing(DockedBikeResponse::offer)
+                .thenComparing(DockedBikeResponse::batteryPct, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(DockedBikeResponse::frameNumber))
+            .toList();
+        return TerminalDetailsResponse.of(terminal, bikeRepository.countByTerminalId(id), bikes);
     }
 }

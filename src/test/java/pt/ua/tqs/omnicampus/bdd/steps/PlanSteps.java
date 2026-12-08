@@ -9,7 +9,6 @@ import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 
-import io.cucumber.java.After;
 import io.cucumber.java.ParameterType;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
@@ -43,10 +42,6 @@ public class PlanSteps {
         return LocalDate.parse(value);
     }
 
-    @After("@SCRUM-51")
-    public void resetTheClock() {
-        clock.reset();
-    }
 
     @Given("the current semester ends on {isoDate} and the academic year on {isoDate}")
     public void theCurrentSemesterEndsOn(LocalDate semesterEnd, LocalDate yearEnd) {

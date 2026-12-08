@@ -32,6 +32,7 @@ public class ApiSession {
     private String password;
     private String token;
     private String expectedRejection;
+    private int expectedStatus = 409;
     private final List<Runnable> rejectionChecks = new ArrayList<>();
 
     public String baseUrl() {
@@ -94,11 +95,21 @@ public class ApiSession {
 
     /** The rejection message the current scenario expects, set by the step that sends the rejected request. */
     public void expectRejection(String message) {
+        expectRejection(409, message);
+    }
+
+    /** A rejection with this HTTP status, such as 403 for another user's data, and this message. */
+    public void expectRejection(int status, String message) {
+        this.expectedStatus = status;
         this.expectedRejection = message;
     }
 
     public String expectedRejection() {
         return expectedRejection;
+    }
+
+    public int expectedStatus() {
+        return expectedStatus;
     }
 
     /** A check that a rejected operation changed nothing, run by the generic rejection step after its own checks. */

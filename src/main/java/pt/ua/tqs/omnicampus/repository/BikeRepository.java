@@ -46,6 +46,8 @@ public interface BikeRepository extends JpaRepository<Bike, String> {
         nativeQuery = true)
     Optional<Bike> findFreePlanBikeForUpdate(@Param("type") String type);
 
+    /** Every bike in the docks of a terminal, whatever its pool and state (SCRUM-43). */
+    List<Bike> findByTerminalId(String terminalId);
 
     /**
      * The bike with this frame number, compared as stored (upper case, BR-27), with what a telemetry reading needs:
