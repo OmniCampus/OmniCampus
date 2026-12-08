@@ -63,7 +63,6 @@ public class ActivityService {
             .filter(p -> p.status() == PlanStatus.ACTIVE).findFirst().orElse(null);
         WaitingRequestResponse waiting = plans.listOwnRequests(email).stream()
             .filter(r -> r.status() == WaitingStatus.WAITING).findFirst().orElse(null);
-        // Payments and refunds join this list when SCRUM-61 lands; the response already carries their kinds.
         List<MoneyMovement> money = myFines.stream().map(MoneyMovement::fine).toList();
         return new ActivityResponse(current(email, myRides, now), plan, waiting, pastRides(myRides, myFines), money);
     }
@@ -76,7 +75,10 @@ public class ActivityService {
         return Math.floorDiv(Duration.between(now, due).getSeconds(), 60);
     }
 
-    /** A ride in progress, or else the confirmed reservation; a user has at most one of them (BR-07). */
+    /**
+     * A ride in progress, or else the confirmed reservation whose period is not over yet; a user has at most one of them
+     * (BR-07). A reservation past its end is not in use, so it never shows as an overdue ride.
+     */
     private CurrentUse current(String email, List<RideResponse> myRides, Instant now) {
         return myRides.stream()
             .filter(r -> r.status() == RideStatus.IN_PROGRESS)
@@ -84,7 +86,7 @@ public class ActivityService {
             .map(r -> new CurrentUse(ActivityResponse.CurrentKind.RIDE, r.id(), r.bikeId(), r.startedAt(), r.dueAt(),
                 minutesLeft(r.dueAt(), now)))
             .orElseGet(() -> reservations.list(email, null).stream()
-                .filter(r -> r.status() == ReservationStatus.CONFIRMED)
+                .filter(r -> r.status() == ReservationStatus.CONFIRMED && r.end().isAfter(now))
                 .findFirst()
                 .map(r -> new CurrentUse(ActivityResponse.CurrentKind.RESERVATION, r.id(), r.bikeId(), r.start(),
                     r.end(), minutesLeft(r.end(), now)))

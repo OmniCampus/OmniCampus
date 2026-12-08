@@ -87,7 +87,7 @@ public class PlanService {
         RentalPlan plan = planRepository.save(RentalPlan.subscribe(UUID.randomUUID().toString(), userId,
             bike.get().id(), request.planType(), today, rules.calendar(), rules.priceOf(request.planType()), now));
         LOG.info("{} plan {} for user {} with bike {}", plan.getPlanType(), plan.getId(), userId, plan.getBikeId());
-        return SubscriptionResponse.active(PlanResponse.of(plan, bike.get().frameNumber(), rules.deposit()));
+        return SubscriptionResponse.active(PlanResponse.of(plan, bike.get().frameNumber()));
     }
 
     /** The user's active plan of this bike, if they hold one: they ride it without a reservation (BR-13). */
@@ -116,7 +116,7 @@ public class PlanService {
     @Transactional(readOnly = true)
     public List<PlanResponse> listOwn(String email) {
         return planRepository.findByUserIdOrderByCreatedAtDesc(users.idOf(email)).stream()
-            .map(plan -> PlanResponse.of(plan, bikes.get(plan.getBikeId()).frameNumber(), rules.deposit()))
+            .map(plan -> PlanResponse.of(plan, bikes.get(plan.getBikeId()).frameNumber()))
             .toList();
     }
 }

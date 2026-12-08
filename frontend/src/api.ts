@@ -39,6 +39,15 @@ export function clearSession(): void {
   sessionStorage.removeItem(SESSION_KEY)
 }
 
+/**
+ * Logs out. Stateless JWT: dropping the token is what logs out, so the call is not awaited (it reads the token
+ * before the session is cleared).
+ */
+export function logout(): void {
+  api('/api/auth/logout', { method: 'POST' }).catch(() => undefined)
+  clearSession()
+}
+
 /** END_USER -> /activity (the dashboard); every other role -> /home/<role> */
 export function homePath(role: string): string {
   return role === 'END_USER' ? '/activity' : `/home/${role.toLowerCase().replace(/_/g, '-')}`

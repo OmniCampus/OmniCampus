@@ -10,7 +10,8 @@ import pt.ua.tqs.omnicampus.plans.api.WaitingRequestResponse;
 
 /**
  * The end user's dashboard (SCRUM-68): what they are using now, their plan or waiting request, their past rides and
- * the money they owe or paid. Payments and refunds join {@code money} with SCRUM-61.
+ * the money they owe. Today that money is their fines; payments (SCRUM-61) and refunds (SCRUM-52) add their kinds to
+ * {@code money} when they exist.
  */
 public record ActivityResponse(CurrentUse current, PlanResponse plan, WaitingRequestResponse waitingRequest,
                                List<PastRide> pastRides, List<MoneyMovement> money) {
@@ -20,11 +21,9 @@ public record ActivityResponse(CurrentUse current, PlanResponse plan, WaitingReq
         RIDE
     }
 
-    /** A payment or a refund joins the fines when SCRUM-61 lands; the API already names their kinds. */
+    /** What a money movement is; only fines exist so far. */
     public enum MoneyKind {
-        FINE,
-        PAYMENT,
-        REFUND
+        FINE
     }
 
     /**
@@ -39,7 +38,10 @@ public record ActivityResponse(CurrentUse current, PlanResponse plan, WaitingReq
                            Long durationMinutes, Integer overtimeMinutes, BigDecimal fine) {
     }
 
-    /** An amount owed or paid, with its reason and status. */
+    /**
+     * An amount owed or paid, with its reason and status. The status is the name of the movement's own status, since a
+     * fine and, later, a payment or a refund each have their own lifecycle.
+     */
     public record MoneyMovement(MoneyKind kind, String id, BigDecimal amount, String reason, String status,
                                 Instant at) {
 

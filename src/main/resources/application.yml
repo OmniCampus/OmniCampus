@@ -88,8 +88,6 @@ app:
     month-price: ${PLANS_MONTH_PRICE:15.00}
     semester-price: ${PLANS_SEMESTER_PRICE:60.00}
     year-price: ${PLANS_YEAR_PRICE:100.00}
-    # BR-14: refundable deposit a plan needs, on top of its price.
-    deposit: ${PLANS_DEPOSIT:50.00}
     semester-ends: ${PLANS_SEMESTER_ENDS:2027-02-05,2027-07-31}
     academic-year-ends: ${PLANS_ACADEMIC_YEAR_ENDS:2027-07-31}
   # Demo accounts of every role (profile "demo", SCRUM-20); none are created without a password.

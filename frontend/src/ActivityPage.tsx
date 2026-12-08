@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { api, clearSession, getSession } from './api'
+import { api, getSession, logout } from './api'
 
 interface CurrentUse {
   kind: 'RESERVATION' | 'RIDE'
@@ -20,7 +20,6 @@ interface Plan {
   startDate: string
   endDate: string
   price: number
-  deposit: number
   status: string
 }
 
@@ -31,7 +30,6 @@ interface WaitingRequest {
   status: string
   requestedAt: string
   position: number | null
-  offerDeadline: string | null
 }
 
 interface PastRide {
@@ -46,7 +44,7 @@ interface PastRide {
 }
 
 interface MoneyMovement {
-  kind: 'FINE' | 'PAYMENT' | 'REFUND'
+  kind: 'FINE'
   id: string
   amount: number
   reason: string
@@ -62,8 +60,11 @@ interface Activity {
   money: MoneyMovement[]
 }
 
-const KIND: Record<MoneyMovement['kind'], string> = { FINE: 'Fine', PAYMENT: 'Payment', REFUND: 'Refund' }
+const KIND: Record<MoneyMovement['kind'], string> = { FINE: 'Fine' }
+/** Times are shown on the campus clock, whatever the browser's zone (display only: the server sends instants). */
 const CAMPUS = 'Europe/Lisbon'
+/** The server counts the minutes left (BR-19); reading it again this often keeps the countdown within a minute. */
+const REFRESH_MS = 30_000
 
 function when(instant: string): string {
   return new Date(instant).toLocaleString('en-GB', {
@@ -94,9 +95,27 @@ export default function ActivityPage() {
     if (!session) {
       return
     }
-    api<Activity>('/api/me/activity')
-      .then(setActivity)
-      .catch((e: Error) => setError(e.message))
+    let active = true
+    const load = () => {
+      api<Activity>('/api/me/activity')
+        .then((loaded) => {
+          if (active) {
+            setActivity(loaded)
+            setError(null)
+          }
+        })
+        .catch((e: Error) => {
+          if (active) {
+            setError(e.message)
+          }
+        })
+    }
+    load()
+    const timer = window.setInterval(load, REFRESH_MS)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
     // Runs once: getSession() returns a new object on every render.
   }, [])
 
@@ -104,9 +123,8 @@ export default function ActivityPage() {
     return <Navigate to="/login" replace />
   }
 
-  function logout() {
-    api('/api/auth/logout', { method: 'POST' }).catch(() => undefined)
-    clearSession()
+  function logOut() {
+    logout()
     navigate('/login', { replace: true })
   }
 
@@ -140,8 +158,6 @@ export default function ActivityPage() {
                 <dd>{activity.plan.planType} until {activity.plan.endDate}</dd>
                 <dt>Price</dt>
                 <dd>{money(activity.plan.price)}</dd>
-                <dt>Deposit</dt>
-                <dd>{money(activity.plan.deposit)}</dd>
               </dl>
             )}
             {activity.waitingRequest && (
@@ -150,12 +166,6 @@ export default function ActivityPage() {
                 <dd>a {activity.waitingRequest.bikeType} {activity.waitingRequest.planType} plan</dd>
                 <dt>Position</dt>
                 <dd>position {activity.waitingRequest.position}</dd>
-                <dt>Offer</dt>
-                <dd>
-                  {activity.waitingRequest.offerDeadline
-                    ? `valid until ${when(activity.waitingRequest.offerDeadline)}`
-                    : 'no offer yet'}
-                </dd>
               </dl>
             )}
             {!activity.plan && !activity.waitingRequest && <p>You have no plan or waiting-list request.</p>}
@@ -192,9 +202,9 @@ export default function ActivityPage() {
           </section>
 
           <section aria-labelledby="money-heading">
-            <h2 id="money-heading">Payments, fines and refunds</h2>
+            <h2 id="money-heading">Fines</h2>
             {activity.money.length === 0 ? (
-              <p>You have no payments, fines or refunds.</p>
+              <p>You have no fines.</p>
             ) : (
               <table aria-labelledby="money-heading">
                 <thead>
@@ -222,7 +232,7 @@ export default function ActivityPage() {
           </section>
         </>
       )}
-      <p><button type="button" onClick={logout}>Log out</button></p>
+      <p><button type="button" onClick={logOut}>Log out</button></p>
     </main>
   )
 }
