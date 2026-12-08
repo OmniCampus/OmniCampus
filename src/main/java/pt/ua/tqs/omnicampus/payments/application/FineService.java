@@ -66,14 +66,15 @@ public class FineService {
 
     /**
      * Records the late-return fine of a plan (BR-20), or keeps the one of a previous daily run up to date: a plan has
-     * one late-return fine however often the job runs.
+     * one late-return fine however often the job runs. A fine already paid is never repriced.
      */
     @Transactional
     public void recordLateReturn(String planId, String userId, long daysLate, BigDecimal amount) {
         Optional<Fine> existing = fineRepository.findByPlanIdAndType(planId, FineType.LATE_RETURN);
         if (existing.isPresent()) {
-            // shortcut: a fine already paid is repriced too, so paying must freeze it (SCRUM-61)
-            existing.get().repriceLateReturn(daysLate, amount);
+            if (existing.get().getStatus() == FineStatus.UNPAID) {
+                existing.get().repriceLateReturn(daysLate, amount);
+            }
             return;
         }
         fineRepository.save(Fine.lateReturn(UUID.randomUUID().toString(), userId, planId, daysLate, amount,
