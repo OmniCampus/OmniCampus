@@ -31,11 +31,10 @@ public interface RentalPlanRepository extends JpaRepository<RentalPlan, String> 
                                       @Param("today") LocalDate today);
 
     /**
-     * The same plans for the daily late-return job, each row locked until the job's transaction ends: a return of the
+     * The same plan for the daily late-return job, its row locked until the job's transaction ends: a return of the
      * same plan at the same time waits for it, and neither writes over the other.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select p from RentalPlan p where p.status in :statuses and p.endDate < :today order by p.id")
-    List<RentalPlan> lockDueForReturn(@Param("statuses") Collection<PlanStatus> statuses,
-                                      @Param("today") LocalDate today);
+    @Query("select p from RentalPlan p where p.id = :id")
+    Optional<RentalPlan> lockById(@Param("id") String id);
 }

@@ -36,7 +36,7 @@ import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.Terminal;
-import pt.ua.tqs.omnicampus.plans.application.LateReturnService;
+import pt.ua.tqs.omnicampus.plans.application.LateReturnJob;
 import pt.ua.tqs.omnicampus.plans.application.PlanRules;
 import pt.ua.tqs.omnicampus.plans.domain.PlanType;
 import pt.ua.tqs.omnicampus.plans.domain.RentalPlan;
@@ -66,7 +66,7 @@ class LateReturnIT extends AbstractOmniCampusIT {
     private PlanRules planRules;
 
     @Autowired
-    private LateReturnService lateReturns;
+    private LateReturnJob lateReturnJob;
 
     @Autowired
     private RentalPlanRepository plans;
@@ -173,7 +173,7 @@ class LateReturnIT extends AbstractOmniCampusIT {
         assertThat(new BigDecimal(entry.get("fine").toString())).isEqualByComparingTo("2.00");
         assertThat(new BigDecimal(entry.get("refund").toString())).isEqualByComparingTo("48.00");
 
-        lateReturns.applyLateReturnFines();
+        lateReturnJob.applyLateReturnFines();
         List<Map<String, Object>> fines = finesOf(plan.holder());
         assertThat(fines).hasSize(1);
         assertThat(fines.getFirst().get("type")).isEqualTo("LATE_RETURN");
@@ -187,8 +187,19 @@ class LateReturnIT extends AbstractOmniCampusIT {
         clock.set(dueAt(plan.plan()).plus(Duration.ofHours(23)).plus(Duration.ofMinutes(59)));
 
         assertThat(entryOf(plan.plan().getId()).get("daysLate")).isEqualTo(0);
-        lateReturns.applyLateReturnFines();
+        lateReturnJob.applyLateReturnFines();
         assertThat(finesOf(plan.holder())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A plan bike 29 days late is not yet forfeited: the plan stays ACTIVE (BR-20)")
+    void testNotForfeitedBeforeThirtyDays() throws Exception {
+        PlanOf plan = planEndingOn(LocalDate.parse("2026-03-30"));
+        clock.set(dueAt(plan.plan()).plus(Duration.ofDays(29)));
+
+        lateReturnJob.applyLateReturnFines();
+
+        assertThat(entryOf(plan.plan().getId()).get("status")).isEqualTo("ACTIVE");
     }
 
     @Test
@@ -197,7 +208,7 @@ class LateReturnIT extends AbstractOmniCampusIT {
         PlanOf plan = planEndingOn(LocalDate.parse("2026-03-30"));
         clock.set(dueAt(plan.plan()).plus(Duration.ofDays(30)));
 
-        lateReturns.applyLateReturnFines();
+        lateReturnJob.applyLateReturnFines();
 
         Map<String, Object> entry = entryOf(plan.plan().getId());
         assertThat(entry.get("status")).isEqualTo("NOT_RETURNED");
@@ -214,9 +225,9 @@ class LateReturnIT extends AbstractOmniCampusIT {
     void testIdempotent() throws Exception {
         PlanOf plan = planEndingOn(LocalDate.parse("2026-03-30"));
         clock.set(dueAt(plan.plan()).plus(Duration.ofDays(2)));
-        lateReturns.applyLateReturnFines();
+        lateReturnJob.applyLateReturnFines();
         clock.set(dueAt(plan.plan()).plus(Duration.ofDays(3)));
-        lateReturns.applyLateReturnFines();
+        lateReturnJob.applyLateReturnFines();
 
         assertThat(finesOf(plan.holder())).hasSize(1);
         assertThat(jdbc.queryForObject("select count(*) from fines where plan_id = ?", Integer.class,
@@ -235,12 +246,12 @@ class LateReturnIT extends AbstractOmniCampusIT {
         try {
             Future<?> first = pool.submit(() -> {
                 start.await();
-                lateReturns.applyLateReturnFines();
+                lateReturnJob.applyLateReturnFines();
                 return null;
             });
             Future<?> second = pool.submit(() -> {
                 start.await();
-                lateReturns.applyLateReturnFines();
+                lateReturnJob.applyLateReturnFines();
                 return null;
             });
             start.countDown();

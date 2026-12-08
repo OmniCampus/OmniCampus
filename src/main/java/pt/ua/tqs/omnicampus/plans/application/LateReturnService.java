@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,31 +42,47 @@ public class LateReturnService {
         this.clock = clock;
     }
 
+    /** The plan bikes still out after their last day, which the daily job fines one by one. */
+    @Transactional(readOnly = true)
+    public List<String> dueForReturn() {
+        return planRepository.findDueForReturn(OUT, today()).stream().map(RentalPlan::getId).toList();
+    }
+
     /**
-     * The daily run of BR-20: fines each plan bike still out after its last day, keeps the amount of an earlier run up
-     * to date instead of fining twice, and forfeits the deposit and flags the plan NOT_RETURNED after 30 days.
+     * The daily run of BR-20 for one plan, in its own transaction: fines the plan bike still out after its last day,
+     * keeps the amount of an earlier run up to date instead of fining twice, and forfeits the deposit and flags the
+     * plan NOT_RETURNED after 30 days. Returns whether the plan was still out.
      */
     @Transactional
-    public void applyLateReturnFines() {
+    public boolean fineLateReturn(String planId) {
         Instant now = clock.instant();
-        for (RentalPlan plan : planRepository.lockDueForReturn(OUT, LocalDate.ofInstant(now, planRules.timeZone()))) {
-            LateReturnFine charge = chargeOf(plan, now);
-            if (charge.days() >= fineRules.lateReturnForfeitDays()) {
-                plan.flagNotReturned();
-            }
-            if (charge.fine().signum() > 0) {
-                fines.recordLateReturn(plan.getId(), plan.getUserId(), charge.days(), charge.fine());
-            }
+        Optional<RentalPlan> found = planRepository.lockById(planId);
+        if (found.isEmpty() || !OUT.contains(found.get().getStatus())
+            || !found.get().getEndDate().isBefore(LocalDate.ofInstant(now, planRules.timeZone()))) {
+            return false;
         }
+        RentalPlan plan = found.get();
+        LateReturnFine charge = chargeOf(plan, now);
+        if (charge.days() >= fineRules.lateReturnForfeitDays()) {
+            plan.flagNotReturned();
+        }
+        if (charge.fine().signum() > 0) {
+            fines.recordLateReturn(plan.getId(), plan.getUserId(), charge.days(), charge.fine());
+        }
+        return true;
     }
 
     /** The plans still out, with what their return would cost now, for the operator. */
     @Transactional(readOnly = true)
     public List<LateReturnResponse> listLateReturns() {
         Instant now = clock.instant();
-        return planRepository.findDueForReturn(OUT, LocalDate.ofInstant(now, planRules.timeZone())).stream()
+        return planRepository.findDueForReturn(OUT, today()).stream()
             .map(plan -> LateReturnResponse.of(plan, chargeOf(plan, now)))
             .toList();
+    }
+
+    private LocalDate today() {
+        return LocalDate.ofInstant(clock.instant(), planRules.timeZone());
     }
 
     private LateReturnFine chargeOf(RentalPlan plan, Instant at) {

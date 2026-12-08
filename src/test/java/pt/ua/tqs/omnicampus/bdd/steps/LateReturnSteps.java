@@ -17,7 +17,7 @@ import io.cucumber.java.en.When;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.integration.MutableClock;
 import pt.ua.tqs.omnicampus.payments.application.FineRules;
-import pt.ua.tqs.omnicampus.plans.application.LateReturnService;
+import pt.ua.tqs.omnicampus.plans.application.LateReturnJob;
 import pt.ua.tqs.omnicampus.plans.application.PlanRules;
 import tools.jackson.databind.JsonNode;
 
@@ -31,7 +31,7 @@ public class LateReturnSteps {
     private final MutableClock clock;
     private final PlanRules planRules;
     private final FineRules fineRules;
-    private final LateReturnService lateReturns;
+    private final LateReturnJob lateReturns;
 
     private String planId;
     private LocalDate endDate;
@@ -39,7 +39,7 @@ public class LateReturnSteps {
     private JsonNode lateReturnsView;
 
     public LateReturnSteps(ApiSession api, FleetFixture fleet, MutableClock clock, PlanRules planRules,
-                           FineRules fineRules, LateReturnService lateReturns) {
+                           FineRules fineRules, LateReturnJob lateReturns) {
         this.api = api;
         this.fleet = fleet;
         this.clock = clock;
