@@ -26,6 +26,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
@@ -38,6 +39,7 @@ import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
 import pt.ua.tqs.omnicampus.domain.UserGroup;
+import pt.ua.tqs.omnicampus.dto.DockedBikeResponse;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.policy.application.PolicyService;
@@ -180,6 +182,20 @@ class TerminalServiceTest {
 
         assertThat(library.availableBikes()).isEqualTo(2);
         assertThat(library.availableByType()).containsEntry(BikeType.CARGO_BIKE, 0L);
+    }
+
+    @Test
+    @DisplayName("The details of a terminal leave out the bike types a student may not use (BR-04)")
+    void testDetailsGroupRestriction() {
+        Terminal library = new Terminal("t-1", "Library", 12, 40.6, -8.6);
+        when(repository.findById("t-1")).thenReturn(Optional.of(library));
+        when(bikes.findByTerminalId("t-1")).thenReturn(List.of(
+            Bike.register("b-1", "E-1", BikeType.E_BIKE, BikeUsage.SHORT, library),
+            Bike.register("b-2", "C-1", BikeType.CARGO_BIKE, BikeUsage.SHORT, library)));
+        when(policy.allowedBikeTypes(UserGroup.STUDENT)).thenReturn(EnumSet.of(BikeType.E_BIKE));
+
+        assertThat(service.details(END_USER, EMAIL, "t-1").bikes()).extracting(DockedBikeResponse::id)
+            .containsExactly("b-1");
     }
 
     @ParameterizedTest(name = "{0}")

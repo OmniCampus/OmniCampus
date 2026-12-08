@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import pt.ua.tqs.omnicampus.domain.AvailabilityCriteria;
 import pt.ua.tqs.omnicampus.domain.Bike;
+import pt.ua.tqs.omnicampus.domain.BikeOffer;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.GeoDistance;
@@ -26,6 +27,8 @@ import pt.ua.tqs.omnicampus.domain.TerminalFullException;
 import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
+import pt.ua.tqs.omnicampus.dto.DockedBikeResponse;
+import pt.ua.tqs.omnicampus.dto.TerminalDetailsResponse;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.policy.application.PolicyService;
@@ -86,8 +89,7 @@ public class TerminalService {
     @Transactional(readOnly = true)
     public List<TerminalResponse> list(Role viewer, String email, BikeType type) {
         boolean staff = viewer.isStaff();
-        Set<BikeType> allowed = staff ? EnumSet.allOf(BikeType.class)
-            : policy.allowedBikeTypes(users.groupOf(email));
+        Set<BikeType> allowed = allowedTypes(viewer, email);
         // Telemetry older than the maximum age no longer says where the bike is or that it works, and a bike below
         // the battery threshold is left to charge (BR-04).
         AvailabilityCriteria criteria = availability.at(clock.instant());
@@ -152,5 +154,34 @@ public class TerminalService {
         }
         terminal.setActive(false);
         return TerminalResponse.empty(terminalRepository.save(terminal));
+    }
+
+    /** BR-04: the bike types the viewer may see; staff and technicians see every type. */
+    private Set<BikeType> allowedTypes(Role viewer, String email) {
+        return viewer.isStaff() ? EnumSet.allOf(BikeType.class) : policy.allowedBikeTypes(users.groupOf(email));
+    }
+
+    /**
+     * The details of a terminal (SCRUM-43): its free docks and its short-use bikes with type, battery and whether each
+     * can be reserved or is charging (BR-04), the reservable ones first, then by battery. As in the list, end users
+     * only see terminals they can use and the bike types allowed for their group.
+     */
+    @Transactional(readOnly = true)
+    public TerminalDetailsResponse details(Role viewer, String email, String id) {
+        Terminal terminal = terminalRepository.findById(id).orElseThrow(TerminalNotFoundException::new);
+        if (!terminal.isActive() && !viewer.isStaff()) {
+            throw new TerminalNotFoundException();
+        }
+        Set<BikeType> allowed = allowedTypes(viewer, email);
+        AvailabilityCriteria criteria = availability.at(clock.instant());
+        List<DockedBikeResponse> bikes = bikeRepository
+            .findByTerminalId(id).stream()
+            .filter(bike -> allowed.contains(bike.getType()))
+            .map(bike -> DockedBikeResponse.of(bike, BikeOffer.of(bike, criteria)))
+            .sorted(Comparator.comparing(DockedBikeResponse::offer)
+                .thenComparing(DockedBikeResponse::batteryPct, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(DockedBikeResponse::frameNumber))
+            .toList();
+        return TerminalDetailsResponse.of(terminal, bikeRepository.countByTerminalId(id), bikes);
     }
 }

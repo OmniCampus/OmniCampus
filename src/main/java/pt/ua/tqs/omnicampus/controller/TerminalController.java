@@ -19,6 +19,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import pt.ua.tqs.omnicampus.config.OpenApiConfig;
 import pt.ua.tqs.omnicampus.domain.BikeType;
+import pt.ua.tqs.omnicampus.dto.TerminalDetailsResponse;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.security.CurrentUser;
@@ -52,5 +53,12 @@ public class TerminalController {
     @Operation(summary = "Deactivate an empty terminal (operator)")
     public TerminalResponse deactivate(@PathVariable String id) {
         return terminalService.deactivate(id);
+    }
+
+    /** A terminal with its free docks and its bikes, each available or charging (SCRUM-43). */
+    @GetMapping("/{id}")
+    @Operation(summary = "Get a terminal with its free docks and the bikes in its docks")
+    public TerminalDetailsResponse details(Authentication authentication, @PathVariable String id) {
+        return terminalService.details(CurrentUser.roleOf(authentication), authentication.getName(), id);
     }
 }
