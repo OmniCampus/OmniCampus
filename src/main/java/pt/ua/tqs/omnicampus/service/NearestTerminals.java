@@ -3,11 +3,9 @@ package pt.ua.tqs.omnicampus.service;
 import java.util.Comparator;
 import java.util.List;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
-
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.GeoDistance;
+import pt.ua.tqs.omnicampus.domain.InvalidRequestException;
 import pt.ua.tqs.omnicampus.domain.NearbyTerminal;
 import pt.ua.tqs.omnicampus.domain.TerminalNeed;
 import pt.ua.tqs.omnicampus.dto.NearestTerminalResponse;
@@ -46,7 +44,7 @@ public final class NearestTerminals {
             return need;
         }
         if (need == TerminalNeed.DOCK) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, TYPE_ONLY_FOR_BIKES);
+            throw new InvalidRequestException(TYPE_ONLY_FOR_BIKES);
         }
         return TerminalNeed.BIKE;
     }

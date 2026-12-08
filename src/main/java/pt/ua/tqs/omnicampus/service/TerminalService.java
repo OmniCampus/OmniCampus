@@ -1,6 +1,7 @@
 package pt.ua.tqs.omnicampus.service;
 
 import java.time.Clock;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -8,16 +9,15 @@ import java.util.stream.Collectors;
 
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import pt.ua.tqs.omnicampus.domain.AvailabilityCriteria;
 import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.BikeOffer;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.InvalidRequestException;
 import pt.ua.tqs.omnicampus.domain.NearbyTerminal;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.Terminal;
@@ -42,7 +42,7 @@ public class TerminalService {
     public static final String TERMINAL_NOT_ACTIVE = "terminal is not active";
     /** How many nearby terminals are offered when a terminal is full. */
     static final int NEAREST = 3;
-    public static final String NO_STARTING_POINT = "location or starting terminal required";
+    public static final String NO_STARTING_POINT = "give either a location (latitude and longitude) or a starting terminal";
 
     private final TerminalRepository terminalRepository;
     private final BikeRepository bikeRepository;
@@ -113,21 +113,22 @@ public class TerminalService {
         TerminalNeed need = NearestTerminals.needFor(query.type(), query.need());
         double fromLatitude;
         double fromLongitude;
-        if (query.latitude() != null && query.longitude() != null) {
+        if (query.latitude() != null && query.longitude() != null && query.from() == null) {
             fromLatitude = query.latitude();
             fromLongitude = query.longitude();
         } else if (query.from() != null && query.latitude() == null && query.longitude() == null) {
-            Terminal start = terminalRepository.findById(query.from()).orElseThrow(TerminalNotFoundException::new);
-            if (!start.isActive()) {
-                throw new BusinessRuleViolationException(TERMINAL_NOT_ACTIVE);
-            }
+            // A deactivated terminal is hidden from end users, so it cannot be chosen either: not found, as in the list.
+            Terminal start = terminalRepository.findById(query.from()).filter(Terminal::isActive)
+                .orElseThrow(TerminalNotFoundException::new);
             fromLatitude = start.getLatitude();
             fromLongitude = start.getLongitude();
         } else {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, NO_STARTING_POINT);
+            throw new InvalidRequestException(NO_STARTING_POINT);
         }
         // As an end user sees them: active terminals only, with the bikes on offer (BR-04).
-        return NearestTerminals.rank(list(Role.END_USER, query.type()), fromLatitude, fromLongitude, need);
+        return NearestTerminals.rank(list(Role.END_USER, query.type()), fromLatitude, fromLongitude, need).stream()
+            .limit(query.limitOrDefault())
+            .toList();
     }
 
     /**
