@@ -11,7 +11,10 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param maxDuration the longest short reservation (BR-06, default 120 minutes); the client sets it with SCRUM-84
  * @param maxLeadTime how far ahead a short reservation may start (BR-06, default 24 hours), decided by the Product
  *                    Owner in SCRUM-90
+ * @param noShowAfter how long after its start time a reservation not started expires as a no-show (BR-09, default
+ *                    15 minutes)
  */
 @ConfigurationProperties("app.reservations")
-public record ReservationRules(@DefaultValue("120m") Duration maxDuration, @DefaultValue("24h") Duration maxLeadTime) {
+public record ReservationRules(@DefaultValue("120m") Duration maxDuration, @DefaultValue("24h") Duration maxLeadTime,
+                               @DefaultValue("15m") Duration noShowAfter) {
 }

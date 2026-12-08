@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -37,6 +38,13 @@ public class ReservationController {
     public ResponseEntity<ReservationResponse> reserve(Authentication authentication,
                                                        @Valid @RequestBody ReservationRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(reservations.reserve(authentication.getName(), request));
+    }
+
+    /** The caller cancels their reservation before its start time; the bike is free again (SCRUM-48, BR-09). */
+    @PostMapping("/{id}/cancel")
+    @Operation(summary = "Cancel the caller's reservation before its start time (end user)")
+    public ReservationResponse cancel(Authentication authentication, @PathVariable String id) {
+        return reservations.cancel(authentication.getName(), id);
     }
 
     /** The caller's reservations; an admin can ask for any user's with {@code userId} (BR-02). */
