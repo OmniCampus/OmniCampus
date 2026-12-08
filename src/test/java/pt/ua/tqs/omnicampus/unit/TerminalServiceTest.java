@@ -71,6 +71,7 @@ class TerminalServiceTest {
     void setUpGroups() {
         when(users.groupOf(EMAIL)).thenReturn(UserGroup.STUDENT);
         when(policy.allowedBikeTypes(any())).thenReturn(EnumSet.allOf(BikeType.class));
+        when(policy.terminalAllowedCapacity()).thenReturn(12);
     }
 
     private static void assertDomainFailure(Runnable call, Class<? extends RuntimeException> type, String reason) {
@@ -102,6 +103,16 @@ class TerminalServiceTest {
 
         assertDomainFailure(() -> service.register(new TerminalRequest("  Library ", 5, 40.6, -8.6)),
             TerminalNameInUseException.class, "terminal name already in use");
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("A terminal with more docks than the rule allows is refused before inserting (BR-05)")
+    void testRegisterBeyondAllowedCapacity() {
+        when(policy.terminalAllowedCapacity()).thenReturn(12);
+
+        assertDomainFailure(() -> service.register(new TerminalRequest("Huge", 13, 40.6, -8.6)),
+            BusinessRuleViolationException.class, "terminal exceeds the allowed capacity");
         verify(repository, never()).saveAndFlush(any());
     }
 

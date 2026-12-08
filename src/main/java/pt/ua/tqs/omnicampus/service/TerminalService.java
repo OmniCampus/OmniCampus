@@ -41,6 +41,8 @@ import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 public class TerminalService {
 
     public static final String TERMINAL_NOT_ACTIVE = "terminal is not active";
+    /** BR-05: the client manager sets the most docks a terminal may have (BR-33). */
+    public static final String TERMINAL_CAPACITY = "terminal exceeds the allowed capacity";
     /** How many nearby terminals are offered when a terminal is full. */
     static final int NEAREST = 3;
 
@@ -62,6 +64,9 @@ public class TerminalService {
     }
 
     public TerminalResponse register(TerminalRequest request) {
+        if (request.docks() > policy.terminalAllowedCapacity()) {
+            throw new BusinessRuleViolationException(TERMINAL_CAPACITY);
+        }
         String name = request.name().trim();
         if (terminalRepository.existsByNameIgnoreCase(name)) {
             throw new TerminalNameInUseException();
