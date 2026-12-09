@@ -19,17 +19,17 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-import pt.ua.tqs.omnicampus.domain.ReservationStatus;
+import pt.ua.tqs.omnicampus.domain.NoShowRecorded;
 import pt.ua.tqs.omnicampus.domain.RideEnded;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
 import pt.ua.tqs.omnicampus.payments.api.NoShowStanding;
 import pt.ua.tqs.omnicampus.payments.application.FineRules;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
+import pt.ua.tqs.omnicampus.payments.application.NoShowHistory;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
 import pt.ua.tqs.omnicampus.payments.domain.FineType;
 import pt.ua.tqs.omnicampus.payments.infrastructure.FineRepository;
-import pt.ua.tqs.omnicampus.repository.ReservationRepository;
 import pt.ua.tqs.omnicampus.service.UserService;
 
 class FineServiceTest {
@@ -37,12 +37,12 @@ class FineServiceTest {
     private static final Instant NOW = Instant.parse("2026-11-30T16:00:00Z");
 
     private final FineRepository fines = mock(FineRepository.class);
-    private final ReservationRepository reservations = mock(ReservationRepository.class);
+    private final NoShowHistory noShows = mock(NoShowHistory.class);
     private final UserService users = mock(UserService.class);
     private final FineService service = new FineService(fines,
         new FineRules(new BigDecimal("0.50"), Duration.ofMinutes(15), new BigDecimal("10.00"),
             new BigDecimal("2.00"), 3, 2, Duration.ofDays(30)),
-        users, reservations, Clock.fixed(NOW, ZoneOffset.UTC));
+        users, noShows, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     @DisplayName("A ride ended with 30 minutes of overtime gets an unpaid overtime fine of 1.00 EUR (BR-19)")
@@ -82,10 +82,7 @@ class FineServiceTest {
     @Test
     @DisplayName("The third no-show within the window is fined 2.00 EUR and names the reservation (BR-21)")
     void testThirdNoShowIsFined() {
-        when(reservations.countByUserIdAndStatusAndStartAtGreaterThanEqual("u-1", ReservationStatus.NO_SHOW,
-            NOW.minus(Duration.ofDays(30)))).thenReturn(3L);
-
-        service.onNoShow("res-3", "u-1");
+        service.onNoShowRecorded(new NoShowRecorded("res-3", "u-1", 3));
 
         ArgumentCaptor<Fine> saved = ArgumentCaptor.forClass(Fine.class);
         verify(fines).save(saved.capture());
@@ -103,10 +100,7 @@ class FineServiceTest {
     @Test
     @DisplayName("The second no-show in the window is not fined (BR-21)")
     void testSecondNoShowNotFined() {
-        when(reservations.countByUserIdAndStatusAndStartAtGreaterThanEqual("u-1", ReservationStatus.NO_SHOW,
-            NOW.minus(Duration.ofDays(30)))).thenReturn(2L);
-
-        service.onNoShow("res-2", "u-1");
+        service.onNoShowRecorded(new NoShowRecorded("res-2", "u-1", 2));
 
         verify(fines, never()).save(any());
     }
@@ -115,8 +109,7 @@ class FineServiceTest {
     @DisplayName("The user is warned from the second no-show in the window on (BR-21)")
     void testNoShowStanding() {
         when(users.idOf("ines@uvs.example")).thenReturn("u-1");
-        when(reservations.countByUserIdAndStatusAndStartAtGreaterThanEqual("u-1", ReservationStatus.NO_SHOW,
-            NOW.minus(Duration.ofDays(30)))).thenReturn(2L);
+        when(noShows.countInWindow("u-1")).thenReturn(2L);
 
         NoShowStanding standing = service.noShowStanding("ines@uvs.example");
 
@@ -128,8 +121,7 @@ class FineServiceTest {
     @DisplayName("A single no-show in the window does not warn the user yet (BR-21)")
     void testNoShowStandingNotWarned() {
         when(users.idOf("ines@uvs.example")).thenReturn("u-1");
-        when(reservations.countByUserIdAndStatusAndStartAtGreaterThanEqual("u-1", ReservationStatus.NO_SHOW,
-            NOW.minus(Duration.ofDays(30)))).thenReturn(1L);
+        when(noShows.countInWindow("u-1")).thenReturn(1L);
 
         NoShowStanding standing = service.noShowStanding("ines@uvs.example");
 

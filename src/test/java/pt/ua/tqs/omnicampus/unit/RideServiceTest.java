@@ -44,6 +44,7 @@ import pt.ua.tqs.omnicampus.dto.EndRideRequest;
 import pt.ua.tqs.omnicampus.dto.RideRequest;
 import pt.ua.tqs.omnicampus.dto.RideResponse;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
+import pt.ua.tqs.omnicampus.payments.application.NoShowHistory;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.ReservationRepository;
@@ -70,12 +71,13 @@ class RideServiceTest {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final PlanService plans = mock(PlanService.class);
     private final FineService fines = mock(FineService.class);
+    private final NoShowHistory noShows = mock(NoShowHistory.class);
     private final ReservationRules reservationRules = new ReservationRules(Duration.ofMinutes(120), Duration.ofHours(24),
         Duration.ofMinutes(15));
     private final AvailabilityRules availabilityRules = new AvailabilityRules(Duration.ofMinutes(5), 20);
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final ReservationService reservationService = new ReservationService(reservations, rides, bikes, users,
-        reservationRules, availabilityRules, fines, clock);
+        reservationRules, availabilityRules, fines, noShows, events, clock);
     private final RideService service = new RideService(rides, reservationService, bikes, users, reservationRules,
         availabilityRules, terminals, plans, events, clock);
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);

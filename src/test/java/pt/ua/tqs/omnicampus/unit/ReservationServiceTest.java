@@ -18,6 +18,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -39,6 +40,7 @@ import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.ReservationRequest;
 import pt.ua.tqs.omnicampus.dto.ReservationResponse;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
+import pt.ua.tqs.omnicampus.payments.application.NoShowHistory;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.ReservationRepository;
@@ -58,9 +60,11 @@ class ReservationServiceTest {
     private final BikeRepository bikes = mock(BikeRepository.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final FineService fines = mock(FineService.class);
+    private final NoShowHistory noShows = mock(NoShowHistory.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final ReservationService service = new ReservationService(reservations, rides, bikes, users,
         new ReservationRules(Duration.ofMinutes(120), Duration.ofHours(24), Duration.ofMinutes(15)),
-        new AvailabilityRules(Duration.ofMinutes(5), 20), fines, Clock.fixed(NOW, ZoneOffset.UTC));
+        new AvailabilityRules(Duration.ofMinutes(5), 20), fines, noShows, events, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);
 
     private Bike availableBike() {

@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -17,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.NoShowRecorded;
 import pt.ua.tqs.omnicampus.domain.Reservation;
 import pt.ua.tqs.omnicampus.domain.ReservationAccessDeniedException;
 import pt.ua.tqs.omnicampus.domain.ReservationPeriod;
@@ -26,6 +28,7 @@ import pt.ua.tqs.omnicampus.domain.RideStatus;
 import pt.ua.tqs.omnicampus.dto.ReservationRequest;
 import pt.ua.tqs.omnicampus.dto.ReservationResponse;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
+import pt.ua.tqs.omnicampus.payments.application.NoShowHistory;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.ReservationRepository;
@@ -51,11 +54,14 @@ public class ReservationService {
     private final ReservationRules rules;
     private final AvailabilityRules availability;
     private final FineService fines;
+    private final NoShowHistory noShows;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     public ReservationService(ReservationRepository reservationRepository, RideRepository rideRepository,
                               BikeRepository bikeRepository, AppUserRepository userRepository, ReservationRules rules,
-                              AvailabilityRules availability, FineService fines, Clock clock) {
+                              AvailabilityRules availability, FineService fines, NoShowHistory noShows,
+                              ApplicationEventPublisher events, Clock clock) {
         this.reservationRepository = reservationRepository;
         this.rideRepository = rideRepository;
         this.bikeRepository = bikeRepository;
@@ -63,6 +69,8 @@ public class ReservationService {
         this.rules = rules;
         this.availability = availability;
         this.fines = fines;
+        this.noShows = noShows;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -194,13 +202,15 @@ public class ReservationService {
 
     /**
      * Expires the reservation as a NO_SHOW, frees its bike and reports it to the payments module for the fine of
-     * BR-21, all in the caller's transaction (SCRUM-59).
+     * BR-21, all in the caller's transaction (SCRUM-59). The count travels in the event, so payments never reads the
+     * reservations repository.
      */
     private void expireAsNoShow(Reservation reservation, Instant now) {
         reservation.expire(now, rules.noShowAfter());
         reservationRepository.saveAndFlush(reservation);
         bikeRepository.saveAndFlush(reservation.getBike());
-        fines.onNoShow(reservation.getId(), reservation.getUserId());
+        events.publishEvent(new NoShowRecorded(reservation.getId(), reservation.getUserId(),
+            noShows.countInWindow(reservation.getUserId())));
     }
 
     /** BR-07: a user has at most one active short reservation or ride. */

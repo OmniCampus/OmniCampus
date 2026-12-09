@@ -7,17 +7,20 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -32,6 +35,7 @@ import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 import pt.ua.tqs.omnicampus.service.ReservationExpiryJob;
 
 /** The fine for repeated no-shows (SCRUM-59, BR-21) through the API, against PostgreSQL. */
+@Import(TestClockConfig.class)
 class NoShowFineIT extends AbstractOmniCampusIT {
 
     @Autowired
@@ -48,6 +52,14 @@ class NoShowFineIT extends AbstractOmniCampusIT {
 
     @Autowired
     private ReservationExpiryJob expiryJob;
+
+    @Autowired
+    private MutableClock clock;
+
+    @AfterEach
+    void resetClock() {
+        clock.reset();
+    }
 
     private static String unique(String prefix) {
         return prefix + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
@@ -88,11 +100,21 @@ class NoShowFineIT extends AbstractOmniCampusIT {
     /** A confirmed reservation of a new bike by the rider, starting in two minutes; returns its id. */
     private String reservation(AppUser rider) throws Exception {
         Instant start = Instant.now().truncatedTo(ChronoUnit.MINUTES).plus(Duration.ofMinutes(2));
+        return reservationStarting(rider, start);
+    }
+
+    private String reservationStarting(AppUser rider, Instant start) throws Exception {
         return JsonPath.read(mvc.perform(post("/api/reservations").header("Authorization", bearer(rider))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"bikeId\":\"%s\",\"start\":\"%s\",\"end\":\"%s\"}"
                     .formatted(availableBike(), start, start.plus(Duration.ofMinutes(30)))))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+    }
+
+    /** Moves the reservation's start, both dates as stored, so the window is measured from a fixed instant. */
+    private void moveStart(String reservation, Instant start) {
+        jdbc.update("UPDATE reservations SET start_at = ?, end_at = ? WHERE id = ?",
+            Timestamp.from(start), Timestamp.from(start.plus(Duration.ofHours(1))), reservation);
     }
 
     /** Moves the reservation's period so that it started {@code minutes} minutes ago. */
@@ -191,17 +213,48 @@ class NoShowFineIT extends AbstractOmniCampusIT {
     }
 
     @Test
-    @DisplayName("A no-show older than the 30-day window is not counted (BR-21)")
+    @DisplayName("A no-show exactly 30 days old is still counted (BR-21)")
+    void testNoShowOnTheWindowBoundary() throws Exception {
+        AppUser rider = user(Role.END_USER);
+        Instant base = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        clock.set(base);
+        String boundary = reservation(rider);
+        moveStart(boundary, base.minus(Duration.ofDays(30)));
+        expiryJob.run();
+
+        missReservationsAt(rider, 2, base);
+
+        assertThat(JsonPath.<List<Object>>read(finesOf(rider), "$")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("A no-show one second older than the 30-day window is not counted (BR-21)")
     void testNoShowOlderThanTheWindow() throws Exception {
         AppUser rider = user(Role.END_USER);
+        Instant base = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        clock.set(base);
         String old = reservation(rider);
-        startedMinutesAgo(old, 16);
+        moveStart(old, base.minus(Duration.ofDays(30)).minusSeconds(1));
         expiryJob.run();
-        jdbc.update("UPDATE reservations SET start_at = now() - interval '31 days' WHERE id = ?", old);
 
-        missReservations(rider, 2);
+        missReservationsAt(rider, 2, base);
 
         assertThat(JsonPath.<List<Object>>read(finesOf(rider), "$")).isEmpty();
+        mvc.perform(get("/api/fines/no-shows").header("Authorization", bearer(rider)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.noShowsInWindow").value(2))
+            .andExpect(jsonPath("$.warned").value(true));
+    }
+
+    /** {@code count} reservations that expire as a NO_SHOW at {@code now}, independently of the database's clock. */
+    private String missReservationsAt(AppUser rider, int count, Instant now) throws Exception {
+        String last = null;
+        for (int i = 0; i < count; i++) {
+            last = reservation(rider);
+            moveStart(last, now.minus(Duration.ofMinutes(16)));
+            expiryJob.run();
+        }
+        return last;
     }
 
     @Test
