@@ -19,6 +19,16 @@ public enum PriorityTier {
         return rank;
     }
 
+    /** The tier of this rank, 1 to 4, as a waiting-list request stores it (SCRUM-55). */
+    public static PriorityTier ofRank(int rank) {
+        for (PriorityTier tier : values()) {
+            if (tier.rank == rank) {
+                return tier;
+            }
+        }
+        throw new IllegalArgumentException("no priority tier of rank " + rank);
+    }
+
     /**
      * The tier a user has (BR-16): 1 reduced mobility or a social support grant, 2 a student living more than 3 km
      * from campus, 3 any other student, 4 staff. Only verified claims count, and the tier 1 claims win over the

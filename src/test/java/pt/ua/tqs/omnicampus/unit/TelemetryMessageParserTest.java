@@ -13,6 +13,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import pt.ua.tqs.omnicampus.adapter.mqtt.TelemetryMessageParser;
+import pt.ua.tqs.omnicampus.domain.FaultEvent;
 import pt.ua.tqs.omnicampus.domain.TelemetryReading;
 
 class TelemetryMessageParserTest {
@@ -89,5 +90,47 @@ class TelemetryMessageParserTest {
     void testOutOfRange() {
         assertThatThrownBy(() -> parse(TOPIC, DOCKED.replace("\"batteryPct\":64", "\"batteryPct\":150")))
             .hasMessageContaining("battery");
+    }
+
+    // ---- Fault events of fleet/{vehicleId}/events (SCRUM-82)
+
+    private static final String EVENTS = "fleet/UVS-0042/events";
+    private static final String FAULT = """
+        {"vehicleId":"UVS-0042","timestamp":"2026-11-26T10:00:05Z","type":"FAULT","code":"BRAKE"}""";
+
+    private static FaultEvent parseEvent(String topic, String json) {
+        return TelemetryMessageParser.parseEvent(topic, json.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    @DisplayName("A fault event of the contract becomes the fault of the bike")
+    void testFaultEvent() {
+        FaultEvent event = parseEvent(EVENTS, FAULT);
+
+        assertThat(event.frameNumber()).isEqualTo("UVS-0042");
+        assertThat(event.timestamp()).isEqualTo(Instant.parse("2026-11-26T10:00:05Z"));
+        assertThat(event.code()).isEqualTo("BRAKE");
+    }
+
+    @ParameterizedTest(name = "code {0}")
+    @DisplayName("Every code of the contract is a fault; one the contract does not know is still NORMAL at the ticket")
+    @ValueSource(strings = {"BRAKE", "LOCK", "BATTERY", "MOTOR", "GEARBOX"})
+    void testKnownCodes(String code) {
+        assertThat(parseEvent(EVENTS, FAULT.replace("\"BRAKE\"", "\"" + code + "\"")).code()).isEqualTo(code);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("Fault events that are not a FAULT of the bike of the topic are invalid")
+    @CsvSource(delimiter = '|', textBlock = """
+        {"vehicleId":"UVS-0042","timestamp":"2026-11-26T10:00:05Z","type":"ARRIVAL","code":"BRAKE"} | type
+        {"vehicleId":"UVS-0001","timestamp":"2026-11-26T10:00:05Z","type":"FAULT","code":"BRAKE"}  | topic
+        {"vehicleId":"UVS-0042","timestamp":"2026-11-26T10:00:05Z","type":"FAULT"}                 | code
+        {"vehicleId":"UVS-0042","type":"FAULT","code":"BRAKE"}                                     | timestamp
+        {"timestamp":"2026-11-26T10:00:05Z","type":"FAULT","code":"BRAKE"}                         | vehicleId
+        """)
+    void testInvalidFaultEvent(String json, String field) {
+        assertThatThrownBy(() -> parseEvent(EVENTS, json))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining(field);
     }
 }

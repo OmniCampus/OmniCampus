@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -41,6 +42,13 @@ public class TicketController {
     @Operation(summary = "Get a ticket")
     public TicketResponse get(@PathVariable String id) {
         return tickets.get(id);
+    }
+
+    /** The tickets of a bike, the latest first (SCRUM-82): what its faults opened, whatever their status. */
+    @GetMapping
+    @Operation(summary = "List the tickets of a bike, the latest first (operator, technician)")
+    public List<TicketResponse> ofBike(@RequestParam String bikeId) {
+        return tickets.ofBike(bikeId);
     }
 
     /** Assigns a ticket to a technician (SCRUM-77, BR-31). */

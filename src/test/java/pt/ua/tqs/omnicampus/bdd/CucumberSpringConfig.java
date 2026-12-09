@@ -9,13 +9,15 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import pt.ua.tqs.omnicampus.integration.MosquittoTestContainer;
 import pt.ua.tqs.omnicampus.integration.PostgresTestContainer;
+import pt.ua.tqs.omnicampus.integration.RecordingGatewayConfig;
 import pt.ua.tqs.omnicampus.integration.TestClockConfig;
 
 @CucumberContextConfiguration
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 // Scenarios with a time of day (SCRUM-45) set the business clock; it is the system time otherwise.
-@Import(TestClockConfig.class)
+// The payment gateway is recorded, so a scenario can check what the platform asked it (SCRUM-61).
+@Import({TestClockConfig.class, RecordingGatewayConfig.class})
 public class CucumberSpringConfig {
 
     @DynamicPropertySource
