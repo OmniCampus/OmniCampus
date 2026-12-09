@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import io.cucumber.spring.ScenarioScope;
 import pt.ua.tqs.omnicampus.domain.AppUser;
+import pt.ua.tqs.omnicampus.domain.FaultEvent;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.TelemetryOutcome;
 import pt.ua.tqs.omnicampus.domain.TelemetryReading;
@@ -132,9 +133,21 @@ public class FleetFixture {
      * directly until the lifecycle commands of SCRUM-72 exist.
      */
     public String availableBike(String terminal) {
-        String id = registerBike(terminal, "E_BIKE", "SHORT");
+        return availableBike(terminal, "E_BIKE");
+    }
+
+    /** A short-use bike of this type, AVAILABLE and reporting a charged battery now. */
+    public String availableBike(String terminal, String type) {
+        String id = registerBike(terminal, type, "SHORT");
         activate(id);
         report(id, CHARGED, false, terminal, now());
+        return id;
+    }
+
+    /** A plan bike of this type, docked and activated: free for a new plan (SCRUM-51). */
+    public String freePlanBike(String type) {
+        String id = registerBike("Plans", type, "PLAN");
+        activate(id);
         return id;
     }
 
@@ -180,10 +193,14 @@ public class FleetFixture {
 
     /**
      * Makes every free plan bike of the type busy, as a scenario about a scarce type needs (SCRUM-51, SCRUM-54). The
-     * database is shared by the whole run, so other scenarios and tests may have left free plan bikes behind; none of
-     * them needs one later.
+     * database is shared by the whole run, so other scenarios and tests may have left free plan bikes behind; an offer
+     * left for one of them would end at its deadline and release it (SCRUM-56), so those go out of service as well.
      */
     public void noFreePlanBike(String type) {
+        jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE id IN (SELECT offered_bike_id"
+            + " FROM waiting_list_requests WHERE bike_type = ? AND status = 'OFFERED')", type);
+        jdbc.update("UPDATE waiting_list_requests SET status = 'EXPIRED', offered_bike_id = NULL,"
+            + " offer_expires_at = NULL WHERE bike_type = ? AND status = 'OFFERED'", type);
         jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE bike_usage = 'PLAN' AND type = ? AND state = 'AVAILABLE'",
             type);
     }
@@ -225,6 +242,12 @@ public class FleetFixture {
 
     public Instant now() {
         return clock.instant();
+    }
+
+    /** Reports a fault of the bike through the telemetry port, as the in-memory adapter does (SCRUM-82). */
+    public void reportFault(String id, String code) {
+        TelemetryOutcome outcome = telemetry.acceptFault(new FaultEvent(frameNumbers.get(id), clock.instant(), code));
+        assertThat(outcome).as("fault accepted").isEqualTo(TelemetryOutcome.APPLIED);
     }
 
     // ---- users

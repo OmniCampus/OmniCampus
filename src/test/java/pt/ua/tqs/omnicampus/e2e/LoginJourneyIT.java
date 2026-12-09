@@ -103,8 +103,13 @@ class LoginJourneyIT {
         return "http://localhost:" + port + path;
     }
 
+    /** The end user's home is the activity dashboard (SCRUM-68); the staff roles still land on the placeholder. */
     private static String homePath(Role role) {
-        return "/home/" + role.name().toLowerCase(Locale.ROOT).replace('_', '-');
+        return role == Role.END_USER ? "/activity" : "/home/" + role.name().toLowerCase(Locale.ROOT).replace('_', '-');
+    }
+
+    private static String homeHeading(Role role) {
+        return role == Role.END_USER ? "My activity" : role.name() + " home";
     }
 
     private String account(Role role) {
@@ -127,7 +132,8 @@ class LoginJourneyIT {
         logIn(account(role), PASSWORD);
 
         assertThat(page).hasURL(url(homePath(role)));
-        assertThat(page.getByRole(AriaRole.HEADING)).hasText(role.name() + " home");
+        assertThat(page.getByRole(AriaRole.HEADING,
+            new Page.GetByRoleOptions().setLevel(1).setName(homeHeading(role)))).isVisible();
     }
 
     @Test

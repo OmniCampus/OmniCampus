@@ -31,15 +31,11 @@ import pt.ua.tqs.omnicampus.domain.BikeUsage;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.TerminalBikeCount;
-import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 
 class AvailabilityIT extends AbstractOmniCampusIT {
 
     @Autowired
     private MockMvc mvc;
-
-    @Autowired
-    private JwtTokenProvider tokenProvider;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -53,7 +49,7 @@ class AvailabilityIT extends AbstractOmniCampusIT {
     }
 
     private String bearer(Role role) {
-        return "Bearer " + tokenProvider.generateToken(role.name().toLowerCase() + "@uvs.example", role);
+        return bearerOf(role);
     }
 
     private String terminal() throws Exception {

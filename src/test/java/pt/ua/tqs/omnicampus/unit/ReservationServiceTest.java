@@ -3,6 +3,7 @@ package pt.ua.tqs.omnicampus.unit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -13,11 +14,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -39,6 +43,7 @@ import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.ReservationRequest;
 import pt.ua.tqs.omnicampus.dto.ReservationResponse;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
+import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.ReservationRepository;
@@ -58,10 +63,19 @@ class ReservationServiceTest {
     private final BikeRepository bikes = mock(BikeRepository.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final FineService fines = mock(FineService.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final PolicyService policy = mock(PolicyService.class);
     private final ReservationService service = new ReservationService(reservations, rides, bikes, users,
         new ReservationRules(Duration.ofMinutes(120), Duration.ofHours(24), Duration.ofMinutes(15)),
-        new AvailabilityRules(Duration.ofMinutes(5), 20), fines, Clock.fixed(NOW, ZoneOffset.UTC));
+        new AvailabilityRules(Duration.ofMinutes(5), 20), fines, events, policy,
+        Clock.fixed(NOW, ZoneOffset.UTC));
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);
+
+    @BeforeEach
+    void setUpPolicy() {
+        when(policy.maxShortReservation()).thenReturn(Duration.ofMinutes(120));
+        when(policy.allowedBikeTypes(any())).thenReturn(EnumSet.allOf(BikeType.class));
+    }
 
     private Bike availableBike() {
         Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.SHORT, LIBRARY);
@@ -112,14 +126,15 @@ class ReservationServiceTest {
     }
 
     @Test
-    @DisplayName("A user with an unpaid fine cannot reserve, and the bike stays available (BR-23)")
+    @DisplayName("Reserving asks the payments module's one unpaid-fine check, and the bike stays available (BR-23)")
     void testUnpaidFineBlocksReservation() {
         Bike bike = givenUserAndBike();
-        when(fines.hasUnpaidFines("u-1")).thenReturn(true);
+        doThrow(new BusinessRuleViolationException("unpaid fines")).when(fines).requireNoUnpaidFines("u-1");
 
         assertThatThrownBy(() -> service.reserve(EMAIL, request("b-1")))
             .isInstanceOf(BusinessRuleViolationException.class)
             .hasMessage("unpaid fines");
+        verify(fines).requireNoUnpaidFines("u-1");
         assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
         verify(reservations, never()).saveAndFlush(any());
     }

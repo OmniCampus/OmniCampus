@@ -30,6 +30,10 @@ public class MaintenanceTicket {
     @Column(nullable = false)
     private TicketSeverity severity;
 
+    // The code of the fault that opened the ticket (SCRUM-82); empty for a ticket the operator opened.
+    @Column(name = "fault_code")
+    private String faultCode;
+
     private String description;
 
     @Enumerated(EnumType.STRING)
@@ -55,11 +59,12 @@ public class MaintenanceTicket {
     protected MaintenanceTicket() {
     }
 
-    private MaintenanceTicket(String id, String bikeId, TicketSeverity severity, String description, Instant openedAt,
-                              Instant deadline) {
+    private MaintenanceTicket(String id, String bikeId, TicketSeverity severity, String faultCode, String description,
+                              Instant openedAt, Instant deadline) {
         this.id = id;
         this.bikeId = bikeId;
         this.severity = severity;
+        this.faultCode = faultCode;
         this.description = description;
         this.status = TicketStatus.OPEN;
         this.openedAt = openedAt;
@@ -72,7 +77,21 @@ public class MaintenanceTicket {
         if (sla.isNegative() || sla.isZero()) {
             throw new IllegalArgumentException("an SLA must be positive");
         }
-        return new MaintenanceTicket(id, bikeId, severity, description, now, now.plus(sla));
+        return new MaintenanceTicket(id, bikeId, severity, null, description, now, now.plus(sla));
+    }
+
+    /**
+     * An open ticket for a fault the fleet reported (SCRUM-82, BR-29): the code of the fault is kept, from which the
+     * severity and the deadline follow as for any other ticket.
+     */
+    public static MaintenanceTicket forFault(String id, String bikeId, TicketSeverity severity, String faultCode,
+                                             Instant now, Duration sla) {
+        if (faultCode == null || faultCode.isBlank()) {
+            throw new IllegalArgumentException("a fault ticket needs its code");
+        }
+        MaintenanceTicket ticket = open(id, bikeId, severity, null, now, sla);
+        ticket.faultCode = faultCode;
+        return ticket;
     }
 
     /**
@@ -119,6 +138,10 @@ public class MaintenanceTicket {
 
     public TicketSeverity getSeverity() {
         return severity;
+    }
+
+    public String getFaultCode() {
+        return faultCode;
     }
 
     public String getDescription() {
