@@ -156,6 +156,18 @@ public class BikeService {
         }
     }
 
+    /**
+     * BR-14: an unpaid plan expired, so its bike is free again. Like an activated bike, a free plan bike is announced
+     * so that the waiting list offers it to the next applicant first (BR-17, SCRUM-55).
+     */
+    @Transactional
+    public void releaseFromPlan(String bikeId) {
+        BikeResponse bike = change(bikeId, Bike::releaseFromPlan);
+        if (bike.usage() == BikeUsage.PLAN && bike.state() == BikeState.AVAILABLE) {
+            events.publishEvent(new PlanBikeFreed(bike.id(), bike.type()));
+        }
+    }
+
     @Transactional(readOnly = true)
     public BikeResponse get(String id) {
         return bikeRepository.findById(id)

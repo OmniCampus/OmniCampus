@@ -20,6 +20,8 @@ import pt.ua.tqs.omnicampus.plans.domain.PlanType;
  * @param monthPrice the price of a MONTH plan (default 15.00 EUR)
  * @param semesterPrice the price of a SEMESTER plan (default 60.00 EUR)
  * @param yearPrice the price of a YEAR plan (default 100.00 EUR)
+ * @param deposit the refundable deposit every plan holds while it is active (BR-14, default 50.00 EUR)
+ * @param paymentValidity how long an unpaid plan holds its bike before it expires (BR-14, default 48 h)
  * @param semesterEnds the last day of each semester of the academic calendar
  * @param academicYearEnds the last day of each academic year
  * @param offerValidity how long an offer holds its plan bike before the next applicant gets it (BR-18, default 48h)
@@ -27,7 +29,8 @@ import pt.ua.tqs.omnicampus.plans.domain.PlanType;
 @ConfigurationProperties("app.plans")
 public record PlanRules(@DefaultValue("Europe/Lisbon") ZoneId timeZone, @DefaultValue("30") int monthDays,
                         @DefaultValue("15.00") BigDecimal monthPrice, @DefaultValue("60.00") BigDecimal semesterPrice,
-                        @DefaultValue("100.00") BigDecimal yearPrice, List<LocalDate> semesterEnds,
+                        @DefaultValue("100.00") BigDecimal yearPrice, @DefaultValue("50.00") BigDecimal deposit,
+                        @DefaultValue("PT48H") Duration paymentValidity, List<LocalDate> semesterEnds,
                         List<LocalDate> academicYearEnds, @DefaultValue("PT48H") Duration offerValidity) {
 
     public PlanRules {

@@ -23,7 +23,11 @@ import pt.ua.tqs.omnicampus.domain.OfferAccessDeniedException;
 import pt.ua.tqs.omnicampus.domain.PlanBikeFreed;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.dto.BikeResponse;
+import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
+import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts.ChargeStep;
+import pt.ua.tqs.omnicampus.payments.application.PaymentService;
+import pt.ua.tqs.omnicampus.payments.domain.PaymentGatewayUnavailableException;
 import pt.ua.tqs.omnicampus.plans.api.PlanResponse;
 import pt.ua.tqs.omnicampus.plans.api.SubscribeRequest;
 import pt.ua.tqs.omnicampus.plans.api.SubscriptionResponse;
@@ -39,13 +43,15 @@ import pt.ua.tqs.omnicampus.service.BikeService;
 import pt.ua.tqs.omnicampus.service.PriorityClaimService;
 import pt.ua.tqs.omnicampus.service.UserService;
 
-/** Rental plans (plans module): BR-11 through the calendar, BR-12 here, BR-13 through the fleet. */
+/** Rental plans (plans module): BR-11 through the calendar, BR-12 here, BR-13 through the fleet, BR-14 with payment. */
 @Service
 public class PlanService {
 
     public static final String ACTIVE_PLAN = "user already has an active plan or waiting request";
     public static final String OFFER_NOT_FOUND = "offer not found";
-
+    public static final String REFUND_DECLINED = "deposit refund declined";
+    /** The states that hold a bike and the user's place, so a second plan is refused (BR-12). */
+    static final Set<PlanStatus> HOLDING = EnumSet.of(PlanStatus.PENDING_PAYMENT, PlanStatus.ACTIVE);
     /** The requests that still hold the user's place in the list (BR-12). */
     static final Set<WaitingStatus> OPEN_REQUESTS = EnumSet.of(WaitingStatus.WAITING, WaitingStatus.OFFERED);
     private static final Logger LOG = LoggerFactory.getLogger(PlanService.class);
@@ -57,11 +63,13 @@ public class PlanService {
     private final FineService fines;
     private final PriorityClaimService claims;
     private final PlanRules rules;
+    private final PlanCheckout checkout;
+    private final PaymentService payments;
     private final Clock clock;
 
     public PlanService(RentalPlanRepository planRepository, WaitingListRepository waitingList, BikeService bikes,
                        UserService users, FineService fines, PriorityClaimService claims, PlanRules rules,
-                       Clock clock) {
+                       PlanCheckout checkout, PaymentService payments, Clock clock) {
         this.planRepository = planRepository;
         this.waitingList = waitingList;
         this.bikes = bikes;
@@ -69,24 +77,26 @@ public class PlanService {
         this.fines = fines;
         this.claims = claims;
         this.rules = rules;
+        this.checkout = checkout;
+        this.payments = payments;
         this.clock = clock;
     }
 
     /**
      * Subscribes the caller to a plan from today, with a free plan bike of the type held for them (BR-13); when none
-     * is free, the request joins the waiting list instead. A user with an unpaid fine is refused (BR-23). The user's
-     * row is locked, so concurrent requests of one user cannot give them two plans or requests (BR-12).
+     * is free, the request joins the waiting list instead. The plan waits for its payment before it is ACTIVE (BR-14).
+     * A user with an unpaid fine is refused (BR-23). The user's row is locked, so concurrent requests of one user
+     * cannot give them two plans or requests (BR-12).
      */
     @Transactional
     public SubscriptionResponse subscribe(String email, SubscribeRequest request) {
         String userId = users.lockedIdOf(email);
-        if (planRepository.existsByUserIdAndStatus(userId, PlanStatus.ACTIVE)
+        if (planRepository.existsByUserIdAndStatusIn(userId, HOLDING)
             || waitingList.existsByUserIdAndStatusIn(userId, OPEN_REQUESTS)) {
             throw new BusinessRuleViolationException(ACTIVE_PLAN);
         }
-        if (fines.hasUnpaidFines(userId)) {
-            throw new BusinessRuleViolationException(FineService.UNPAID_FINES);
-        }
+        // BR-23: the same check refuses a plan and a place in the waiting list.
+        fines.requireNoUnpaidFines(userId);
         Instant now = clock.instant();
         LocalDate today = LocalDate.ofInstant(now, rules.timeZone());
         // Checked before a bike is held: a date outside the calendar is refused for everyone.
@@ -106,9 +116,46 @@ public class PlanService {
             Long position = waiting.getStatus() == WaitingStatus.WAITING ? positionOf(waiting) : null;
             return SubscriptionResponse.waiting(WaitingRequestResponse.of(waiting, position));
         }
-        RentalPlan plan = activatePlan(userId, bike.get(), request.planType(), today, now);
-        LOG.info("{} plan {} for user {} with bike {}", plan.getPlanType(), plan.getId(), userId, plan.getBikeId());
-        return SubscriptionResponse.active(PlanResponse.of(plan, bike.get().frameNumber()));
+        RentalPlan plan = holdPlan(userId, bike.get(), request.planType(), today, now);
+        LOG.info("{} plan {} for user {} with bike {}, waiting for payment", plan.getPlanType(), plan.getId(), userId,
+            plan.getBikeId());
+        return SubscriptionResponse.pendingPayment(PlanResponse.of(plan, bike.get().frameNumber()));
+    }
+
+    /**
+     * Pays the caller's plan: one authorisation of the price and the deposit (SCRUM-52, BR-14). A decline leaves the
+     * plan waiting, and no answer is answered with "try again later" while the attempt keeps its key (BR-25).
+     */
+    public PlanResponse pay(String email, String planId) {
+        ChargeStep step = checkout.beginCharge(email, planId);
+        ChargeOutcome outcome = payments.send(step);
+        RentalPlan plan = checkout.settleCharge(step.paymentId(), outcome);
+        return switch (outcome) {
+            case AUTHORISED -> responseOf(plan);
+            case DECLINED -> throw new BusinessRuleViolationException(PaymentService.DECLINED);
+            case PENDING -> throw new PaymentGatewayUnavailableException(PaymentService.NO_ANSWER);
+            case FAILED -> throw new PaymentGatewayUnavailableException(PaymentService.UNAVAILABLE);
+        };
+    }
+
+    /**
+     * Closes the caller's plan that ended with its bike returned, and returns its deposit (SCRUM-52, BR-14); a plan
+     * with unpaid fines stays open, because they are taken from the deposit first (BR-20, BR-23).
+     */
+    public PlanResponse close(String email, String planId) {
+        PlanCheckout.Closing closing = checkout.beginRefund(email, planId);
+        if (closing.refund().isEmpty()) {
+            return responseOf(closing.plan());
+        }
+        ChargeStep refund = closing.refund().orElseThrow();
+        ChargeOutcome outcome = payments.refund(refund);
+        RentalPlan plan = checkout.settleRefund(refund.paymentId(), outcome);
+        return switch (outcome) {
+            case AUTHORISED -> responseOf(plan);
+            case DECLINED -> throw new BusinessRuleViolationException(REFUND_DECLINED);
+            case PENDING -> throw new PaymentGatewayUnavailableException(PaymentService.NO_ANSWER);
+            case FAILED -> throw new PaymentGatewayUnavailableException(PaymentService.UNAVAILABLE);
+        };
     }
 
     /** The user's active plan of this bike, if they hold one: they ride it without a reservation (BR-13). */
@@ -189,16 +236,13 @@ public class PlanService {
     }
 
     /**
-     * The caller accepts their offer: the plan of the held bike is activated (BR-14) and the request leaves the list.
-     * The row is locked, so a decline or the sweep racing this answer finds the offer taken. Paying the plan (SCRUM-52)
-     * attaches to {@link #activatePlan}.
+     * The caller accepts their offer: the plan is held for its payment (BR-14, SCRUM-52) and the request leaves the
+     * list. The row is locked, so a decline or the sweep racing this answer finds the offer taken.
      */
     @Transactional
     public PlanResponse acceptOffer(String email, String offerId) {
         WaitingListRequest offer = lockedOfferOf(email, offerId);
-        if (fines.hasUnpaidFines(offer.getUserId())) {
-            throw new BusinessRuleViolationException(FineService.UNPAID_FINES);
-        }
+        fines.requireNoUnpaidFines(offer.getUserId());
         Instant now = clock.instant();
         String bikeId = offer.getOfferedBikeId();
         offer.accept(now);
@@ -206,7 +250,7 @@ public class PlanService {
         // Checked before the bike is taken: a date outside the calendar is refused for everyone.
         rules.calendar().endOf(offer.getPlanType(), today);
         BikeResponse bike = bikes.get(bikeId);
-        RentalPlan plan = activatePlan(offer.getUserId(), bike, offer.getPlanType(), today, now);
+        RentalPlan plan = holdPlan(offer.getUserId(), bike, offer.getPlanType(), today, now);
         waitingList.save(offer);
         LOG.info("offer of bike {} accepted by user {}: {} plan {}", bikeId, offer.getUserId(), plan.getPlanType(),
             plan.getId());
@@ -240,20 +284,26 @@ public class PlanService {
     }
 
     /**
-     * The plan that holding a bike activates, from today and with its price (BR-11, BR-13). Both a free bike
-     * (SCRUM-51) and an accepted offer (SCRUM-56) come through here, so paying the plan and the deposit (SCRUM-52,
-     * BR-14) is added in one place.
+     * The plan that holding a bike creates, from today and with its price and deposit (BR-11, BR-13, BR-14). A free
+     * bike (SCRUM-51) and an accepted offer (SCRUM-56) both come through here, so the plan waits for its payment in
+     * one place.
      */
-    private RentalPlan activatePlan(String userId, BikeResponse bike, PlanType planType, LocalDate today, Instant now) {
+    private RentalPlan holdPlan(String userId, BikeResponse bike, PlanType planType, LocalDate today, Instant now) {
+        // Refused inside this transaction, so the bike is released again when the user has no card to pay with.
+        checkout.requireCard(userId);
         return planRepository.save(RentalPlan.subscribe(UUID.randomUUID().toString(), userId, bike.id(), planType,
-            today, rules.calendar(), rules.priceOf(planType), now));
+            today, rules.calendar(), rules.priceOf(planType), rules.deposit(), rules.paymentValidity(), now));
     }
 
     /** The caller's plans, the latest first. */
     @Transactional(readOnly = true)
     public List<PlanResponse> listOwn(String email) {
         return planRepository.findByUserIdOrderByCreatedAtDesc(users.idOf(email)).stream()
-            .map(plan -> PlanResponse.of(plan, bikes.get(plan.getBikeId()).frameNumber()))
+            .map(this::responseOf)
             .toList();
+    }
+
+    private PlanResponse responseOf(RentalPlan plan) {
+        return PlanResponse.of(plan, bikes.get(plan.getBikeId()).frameNumber());
     }
 }

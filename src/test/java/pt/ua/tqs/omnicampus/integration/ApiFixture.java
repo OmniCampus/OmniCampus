@@ -29,6 +29,9 @@ import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
  */
 public final class ApiFixture {
 
+    /** One metre north, in degrees of latitude (a degree is 111 195 m on the mean Earth radius of GeoDistance). */
+    public static final double METRE_IN_DEGREES = 1 / 111_195.0;
+
     private final MockMvc mvc;
     private final JwtTokenProvider tokens;
     private final JdbcTemplate jdbc;
@@ -76,6 +79,14 @@ public final class ApiFixture {
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"name\":\"%s\",\"docks\":%d,\"latitude\":40.63,\"longitude\":-8.65}"
                 .formatted(unique("T"), docks))));
+    }
+
+    /** A terminal at this location, so a test can place its terminals at known distances (SCRUM-44). */
+    public String terminalAt(String name, int docks, double latitude, double longitude) throws Exception {
+        return id(mvc.perform(post("/api/terminals").header("Authorization", operator())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"name\":\"%s\",\"docks\":%d,\"latitude\":%s,\"longitude\":%s}"
+                .formatted(unique(name), docks, latitude, longitude))));
     }
 
     /** A bike registered at the terminal: MAINTENANCE until activated (BR-26). */
@@ -132,7 +143,12 @@ public final class ApiFixture {
 
     /** A short-use bike AVAILABLE at the terminal, with fresh telemetry and a charged battery (BR-04). */
     public String availableBike(String terminalId) throws Exception {
-        String bike = bike(terminalId, "SHORT");
+        return availableBike(terminalId, "E_BIKE");
+    }
+
+    /** A short-use bike of this type AVAILABLE at the terminal, with fresh telemetry and a charged battery (BR-04). */
+    public String availableBike(String terminalId, String type) throws Exception {
+        String bike = bike(terminalId, "SHORT", type);
         mvc.perform(patch("/api/bikes/" + bike + "/activate").header("Authorization", operator()))
             .andExpect(status().isOk());
         // As if the simulator had just reported the bike (SCRUM-81).

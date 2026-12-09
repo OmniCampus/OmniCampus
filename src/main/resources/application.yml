@@ -76,6 +76,12 @@ app:
     overtime-per-block: ${FINES_OVERTIME_PER_BLOCK:0.50}
     overtime-block: ${FINES_OVERTIME_BLOCK:15m}
     overtime-cap: ${FINES_OVERTIME_CAP:10.00}
+  # SCRUM-61, BR-25: the deadline of a call to the payment gateway, the calls made for one charge, and how often the
+  # fines that were never sent to the gateway are swept.
+  payments:
+    timeout: ${PAYMENTS_TIMEOUT:10s}
+    attempts: ${PAYMENTS_ATTEMPTS:2}
+    sweep-interval: ${PAYMENTS_SWEEP_INTERVAL:60s}
   # BR-29: the time to repair a maintenance ticket, by severity.
   maintenance:
     sla:
@@ -93,6 +99,11 @@ app:
     month-price: ${PLANS_MONTH_PRICE:15.00}
     semester-price: ${PLANS_SEMESTER_PRICE:60.00}
     year-price: ${PLANS_YEAR_PRICE:100.00}
+    # BR-14: every plan holds this refundable deposit while it is active (EUR).
+    deposit: ${PLANS_DEPOSIT:50.00}
+    # BR-14: an unpaid plan holds its bike for this long before it expires, checked this often (US-12).
+    payment-validity: ${PLANS_PAYMENT_VALIDITY:PT48H}
+    payment-check: ${PLANS_PAYMENT_CHECK:1m}
     semester-ends: ${PLANS_SEMESTER_ENDS:2027-02-05,2027-07-31}
     academic-year-ends: ${PLANS_ACADEMIC_YEAR_ENDS:2027-07-31}
   # Demo accounts of every role (profile "demo", SCRUM-20); none are created without a password.

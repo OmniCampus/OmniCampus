@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -41,5 +42,19 @@ public class PlanController {
     @Operation(summary = "List the caller's plans")
     public List<PlanResponse> listOwn(Authentication authentication) {
         return plans.listOwn(authentication.getName());
+    }
+
+    /** The caller confirms (pays) their plan: its price and deposit in one authorisation (SCRUM-52, BR-14). */
+    @PostMapping("/{id}/payment")
+    @Operation(summary = "Pay the caller's plan price and deposit in one charge (end user)")
+    public PlanResponse pay(Authentication authentication, @PathVariable String id) {
+        return plans.pay(authentication.getName(), id);
+    }
+
+    /** The caller closes the plan that ended, and gets its deposit back (SCRUM-52, BR-14). */
+    @PostMapping("/{id}/close")
+    @Operation(summary = "Close the caller's ended plan and refund its deposit (end user)")
+    public PlanResponse close(Authentication authentication, @PathVariable String id) {
+        return plans.close(authentication.getName(), id);
     }
 }

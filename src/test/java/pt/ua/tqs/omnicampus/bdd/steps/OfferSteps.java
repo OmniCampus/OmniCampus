@@ -20,8 +20,8 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Steps of SCRUM-56: the offer of a plan bike is valid for 48 hours, and the applicant accepts or declines it
- * (BR-14, BR-18). Time comes from the controllable clock, never from sleeping. Paying the plan is US-12 (SCRUM-52);
- * here accepting only goes through the activation that the payment will charge.
+ * (BR-14, BR-18). Time comes from the controllable clock, never from sleeping. Paying the plan is US-12 (SCRUM-52):
+ * accepting holds the plan and paying it activates it.
  */
 public class OfferSteps {
 
@@ -98,8 +98,13 @@ public class OfferSteps {
     @When("I accept it and pay the plan")
     public void iAcceptItAndPayThePlan() {
         api.token(myToken);
+        api.send("PUT", "/api/me/payment-card", Map.of("cardToken", "tok_visa"));
+        assertThat(api.status()).as("card registered").isEqualTo(204);
         api.send("POST", "/api/offers/" + offerId + "/accept", null);
         assertThat(api.status()).as("offer accepted").isEqualTo(200);
+        assertThat(api.json().get("status").asString()).isEqualTo("PENDING_PAYMENT");
+        api.send("POST", "/api/plans/" + api.json().get("id").asString() + "/payment", null);
+        assertThat(api.status()).as("plan paid").isEqualTo(200);
         assertThat(api.json().get("status").asString()).isEqualTo("ACTIVE");
     }
 

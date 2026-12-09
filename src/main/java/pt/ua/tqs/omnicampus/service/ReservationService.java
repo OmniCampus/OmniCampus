@@ -82,7 +82,8 @@ public class ReservationService {
         if (hasActiveReservationOrRide(user.getId())) {
             throw new BusinessRuleViolationException(ACTIVE_RESERVATION);
         }
-        requireNoUnpaidFines(user.getId());
+        // BR-23: checked when the reservation starts, through the one check of the payments module.
+        fines.requireNoUnpaidFines(user.getId());
         Bike bike = bikeRepository.findById(request.bikeId())
             .orElseThrow(() -> new ResourceNotFoundException("bike not found"));
         bike.reserve(availability.at(now));
@@ -107,13 +108,11 @@ public class ReservationService {
     }
 
     /**
-     * BR-23: a user with an unpaid fine can neither reserve nor start a ride. It is checked only when one of them
-     * starts, so a ride in progress is never interrupted.
+     * BR-23: a user with an unpaid fine can neither reserve nor start a ride, and the rule itself lives in the
+     * payments module; both operations call it only when they start, so a ride in progress is never interrupted.
      */
     public void requireNoUnpaidFines(String userId) {
-        if (fines.hasUnpaidFines(userId)) {
-            throw new BusinessRuleViolationException(FineService.UNPAID_FINES);
-        }
+        fines.requireNoUnpaidFines(userId);
     }
 
     /**

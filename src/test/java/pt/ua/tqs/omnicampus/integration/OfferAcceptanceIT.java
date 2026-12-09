@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -25,6 +27,7 @@ import com.jayway.jsonpath.JsonPath;
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.UserGroup;
+import pt.ua.tqs.omnicampus.plans.application.PlanPaymentExpiryJob;
 import pt.ua.tqs.omnicampus.plans.application.PlanService;
 import pt.ua.tqs.omnicampus.plans.application.WaitingListSweeper;
 import pt.ua.tqs.omnicampus.plans.domain.PlanType;
@@ -53,6 +56,9 @@ class OfferAcceptanceIT extends AbstractOmniCampusIT {
 
     @Autowired
     private WaitingListSweeper sweeper;
+
+    @Autowired
+    private PlanPaymentExpiryJob planExpiry;
 
     @Autowired
     private MutableClock clock;
@@ -135,6 +141,13 @@ class OfferAcceptanceIT extends AbstractOmniCampusIT {
             .andExpect(status().is(expectedStatus));
     }
 
+    /** A card on file, so the accepted plan can be paid (SCRUM-52, BR-14). */
+    private void registerCard(AppUser user) throws Exception {
+        mvc.perform(put("/api/me/payment-card").header("Authorization", api.bearer(user))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"cardToken\":\"tok_visa\"}"))
+            .andExpect(status().isNoContent());
+    }
+
     @Test
     @DisplayName("AC1: a plan bike freed for the head of the list is offered for 48 hours and held RESERVED")
     void testOfferIsValidFor48Hours() throws Exception {
@@ -151,20 +164,24 @@ class OfferAcceptanceIT extends AbstractOmniCampusIT {
     }
 
     @Test
-    @DisplayName("AC2: accepting a valid offer activates the plan of the offered bike, held for its holder")
+    @DisplayName("AC2: accepting a valid offer holds the plan of the offered bike for its payment")
     void testAcceptActivatesThePlan() throws Exception {
         AppUser[] applicants = twoApplicants();
         String bike = offerPlanBike();
+        registerCard(applicants[0]);
 
         String plan = mvc.perform(post("/api/offers/" + offerIdOf(applicants[0]) + "/accept")
                 .header("Authorization", api.bearer(applicants[0])))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("ACTIVE"))
+            .andExpect(jsonPath("$.status").value("PENDING_PAYMENT"))
             .andExpect(jsonPath("$.bikeId").value(bike))
             .andExpect(jsonPath("$.planType").value(PlanType.MONTH.name()))
             .andReturn().getResponse().getContentAsString();
 
         assertThat(at(plan, "$.startDate")).isEqualTo("2026-12-07");
+        mvc.perform(post("/api/plans/" + JsonPath.<String>read(plan, "$.id") + "/payment")
+                .header("Authorization", api.bearer(applicants[0])))
+            .andExpect(status().isOk());
         assertThat(at(mvc.perform(get("/api/plans").header("Authorization", api.bearer(applicants[0])))
             .andReturn().getResponse().getContentAsString(), "$[0].status")).isEqualTo("ACTIVE");
         assertThat(at(myRequests(applicants[0]), "$[0].status")).isEqualTo("ACTIVE");
@@ -208,6 +225,7 @@ class OfferAcceptanceIT extends AbstractOmniCampusIT {
         sweeper.sweep();
         assertThat(at(myRequests(applicants[0]), "$[0].status")).isEqualTo("OFFERED");
 
+        registerCard(applicants[0]);
         answer(applicants[0], offerIdOf(applicants[0]), "accept", 200);
         assertThat(at(myRequests(applicants[0]), "$[0].status")).isEqualTo("ACTIVE");
     }
@@ -247,12 +265,33 @@ class OfferAcceptanceIT extends AbstractOmniCampusIT {
         AppUser[] applicants = twoApplicants();
         offerPlanBike();
         String offerId = offerIdOf(applicants[0]);
+        registerCard(applicants[0]);
         answer(applicants[0], offerId, "accept", 200);
+        String planId = JsonPath.read(mvc.perform(get("/api/plans").header("Authorization", api.bearer(applicants[0])))
+            .andReturn().getResponse().getContentAsString(), "$[0].id");
+        mvc.perform(post("/api/plans/" + planId + "/payment").header("Authorization", api.bearer(applicants[0])))
+            .andExpect(status().isOk());
 
         answer(applicants[0], offerId, "accept", 409);
 
         assertThat(mvc.perform(get("/api/plans").header("Authorization", api.bearer(applicants[0])))
             .andReturn().getResponse().getContentAsString()).containsOnlyOnce("\"status\":\"ACTIVE\"");
+    }
+
+    @Test
+    @DisplayName("An unpaid plan that expires hands its bike to the waiting list (BR-14, BR-17)")
+    void testExpiredPlanBikeGoesToTheWaitingList() throws Exception {
+        AppUser[] applicants = twoApplicants();
+        String bike = offerPlanBike();
+        registerCard(applicants[0]);
+        answer(applicants[0], offerIdOf(applicants[0]), "accept", 200);
+
+        clock.set(NOW.plus(Duration.ofHours(48)).plus(Duration.ofMinutes(1)));
+        planExpiry.expireUnpaidPlans();
+
+        String next = myRequests(applicants[1]);
+        assertThat(at(next, "$[0].status")).isEqualTo("OFFERED");
+        assertThat(at(next, "$[0].offeredBikeId")).isEqualTo(bike);
     }
 
     @Test
