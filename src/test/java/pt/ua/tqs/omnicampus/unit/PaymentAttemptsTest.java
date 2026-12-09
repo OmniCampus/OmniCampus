@@ -28,6 +28,7 @@ import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts.ChargeStep;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.FineAccessDeniedException;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
+import pt.ua.tqs.omnicampus.payments.domain.FineType;
 import pt.ua.tqs.omnicampus.payments.domain.Payment;
 import pt.ua.tqs.omnicampus.payments.domain.PaymentCard;
 import pt.ua.tqs.omnicampus.payments.domain.PaymentKind;
@@ -190,9 +191,21 @@ class PaymentAttemptsTest {
     @Test
     @DisplayName("The outstanding fines are the unpaid ones whose latest charge was not declined")
     void testOutstanding() {
-        when(fines.findOutstanding(FineStatus.UNPAID, PaymentStatus.DECLINED)).thenReturn(List.of(fine));
+        when(fines.findOutstanding(FineStatus.UNPAID, PaymentStatus.DECLINED, FineType.LATE_RETURN))
+            .thenReturn(List.of(fine));
 
         assertThat(attempts.outstandingFineIds()).containsExactly("f-1");
+    }
+
+    @Test
+    @DisplayName("A late-return fine is never charged to the card: it comes out of the deposit (BR-20)")
+    void testLateReturnIsNotCharged() {
+        Fine late = Fine.lateReturn("f-2", "u-1", "plan-1", 1, new BigDecimal("2.00"), NOW);
+        when(fines.findByIdForUpdate("f-2")).thenReturn(Optional.of(late));
+
+        assertThatThrownBy(() -> attempts.begin("f-2", EMAIL))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage(Fine.LATE_RETURN_FROM_DEPOSIT);
     }
 
     @Test

@@ -17,6 +17,7 @@ import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.FineAccessDeniedException;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
+import pt.ua.tqs.omnicampus.payments.domain.FineType;
 import pt.ua.tqs.omnicampus.payments.domain.Payment;
 import pt.ua.tqs.omnicampus.payments.domain.PaymentCard;
 import pt.ua.tqs.omnicampus.payments.domain.PaymentKind;
@@ -76,6 +77,9 @@ public class PaymentAttempts {
         if (fine.getStatus() == FineStatus.PAID) {
             throw new BusinessRuleViolationException(Fine.ALREADY_PAID);
         }
+        if (fine.getType() == FineType.LATE_RETURN) {
+            throw new BusinessRuleViolationException(Fine.LATE_RETURN_FROM_DEPOSIT);
+        }
         PaymentCard card = cards.findById(fine.getUserId())
             .orElseThrow(() -> new BusinessRuleViolationException(NO_CARD));
         return next(fine, card);
@@ -126,7 +130,8 @@ public class PaymentAttempts {
      */
     @Transactional(readOnly = true)
     public List<String> outstandingFineIds() {
-        return fines.findOutstanding(FineStatus.UNPAID, PaymentStatus.DECLINED).stream().map(Fine::getId).toList();
+        return fines.findOutstanding(FineStatus.UNPAID, PaymentStatus.DECLINED, FineType.LATE_RETURN).stream()
+            .map(Fine::getId).toList();
     }
 
     /**

@@ -21,6 +21,8 @@ public interface FineRepository extends JpaRepository<Fine, String> {
 
     List<Fine> findByUserIdOrderByCreatedAtDesc(String userId);
 
+    Optional<Fine> findByPlanIdAndType(String planId, FineType type);
+
     boolean existsByUserIdAndStatus(String userId, FineStatus status);
 
     /** A user's fines of one type still to be paid: the late-return ones are taken from the deposit (BR-20). */
@@ -35,17 +37,20 @@ public interface FineRepository extends JpaRepository<Fine, String> {
     Optional<Fine> findByIdForUpdate(@Param("id") String id);
 
     /**
-     * The fines in {@code status} of users with a card whose latest charge, if any, did not end in {@code stop}: the
-     * sweep charges or reconciles them (SCRUM-61).
+     * The fines in {@code status} of users with a card whose latest charge, if any, did not end in {@code stop}, and
+     * whose type is not {@code excluded}: the sweep charges or reconciles them (SCRUM-61). Late-return fines are
+     * excluded because BR-20 takes them from the plan deposit, never from the card (SCRUM-58).
      */
     @Query("""
         select f from Fine f
         where f.status = :status
+          and f.type <> :excluded
           and exists (select c from PaymentCard c where c.userId = f.userId)
           and not exists (
             select p from Payment p where p.fineId = f.id and p.status = :stop
               and not exists (select later from Payment later where later.fineId = f.id and later.createdAt > p.createdAt))
         order by f.createdAt
         """)
-    List<Fine> findOutstanding(@Param("status") FineStatus status, @Param("stop") PaymentStatus stop);
+    List<Fine> findOutstanding(@Param("status") FineStatus status, @Param("stop") PaymentStatus stop,
+                               @Param("excluded") FineType excluded);
 }

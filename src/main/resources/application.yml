@@ -72,10 +72,13 @@ app:
     no-show-after: ${RESERVATION_NO_SHOW_AFTER:15m}
     no-show-check: ${RESERVATION_NO_SHOW_CHECK:1m}
   # BR-19: overtime on a short ride is fined per started block, capped per ride (EUR).
+  # BR-20: a plan bike back late is fined per day, and after 30 days its deposit is forfeited (SCRUM-58).
   fines:
     overtime-per-block: ${FINES_OVERTIME_PER_BLOCK:0.50}
     overtime-block: ${FINES_OVERTIME_BLOCK:15m}
     overtime-cap: ${FINES_OVERTIME_CAP:10.00}
+    late-return-per-day: ${FINES_LATE_RETURN_PER_DAY:2.00}
+    late-return-forfeit-days: ${FINES_LATE_RETURN_FORFEIT_DAYS:30}
   # SCRUM-61, BR-25: the deadline of a call to the payment gateway, the calls made for one charge, and how often the
   # fines that were never sent to the gateway are swept.
   payments:
@@ -87,8 +90,8 @@ app:
     sla:
       high: ${MAINTENANCE_SLA_HIGH:8h}
       normal: ${MAINTENANCE_SLA_NORMAL:48h}
-  # BR-11: rental plans, their prices (EUR) and the academic calendar 2026/27 (the client adds the next one with
-  # SCRUM-84); plans start and end on whole campus days.
+  # BR-11: rental plans, their prices (EUR), the refundable deposit (BR-14) and the academic calendar 2026/27 (the
+  # client adds the next one with SCRUM-84); plans start and end on whole campus days.
   plans:
     # How often free plan bikes are offered to the waiting list again, in case an offer was lost (SCRUM-55).
     offer-sweep-interval: ${PLANS_OFFER_SWEEP_INTERVAL:PT1M}

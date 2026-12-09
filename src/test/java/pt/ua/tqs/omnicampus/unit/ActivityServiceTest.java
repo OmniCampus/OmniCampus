@@ -69,7 +69,7 @@ class ActivityServiceTest {
     }
 
     private static FineResponse fine(String id, String rideId, String amount) {
-        return new FineResponse(id, FineType.OVERTIME, new BigDecimal(amount), "overtime of 10 minutes", rideId,
+        return new FineResponse(id, FineType.OVERTIME, new BigDecimal(amount), "overtime of 10 minutes", rideId, null,
             FineStatus.UNPAID, NOW.minusSeconds(60));
     }
 

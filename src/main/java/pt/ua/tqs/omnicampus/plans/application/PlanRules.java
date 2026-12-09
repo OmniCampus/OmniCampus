@@ -20,7 +20,8 @@ import pt.ua.tqs.omnicampus.plans.domain.PlanType;
  * @param monthPrice the price of a MONTH plan (default 15.00 EUR)
  * @param semesterPrice the price of a SEMESTER plan (default 60.00 EUR)
  * @param yearPrice the price of a YEAR plan (default 100.00 EUR)
- * @param deposit the refundable deposit every plan holds while it is active (BR-14, default 50.00 EUR)
+ * @param deposit the refundable deposit every plan holds while it is active, and the cap of its late-return fine
+ *     (BR-14, BR-20, default 50.00 EUR)
  * @param paymentValidity how long an unpaid plan holds its bike before it expires (BR-14, default 48 h)
  * @param semesterEnds the last day of each semester of the academic calendar
  * @param academicYearEnds the last day of each academic year

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -16,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,7 +51,8 @@ class FineServiceTest {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final UserService users = mock(UserService.class);
     private final FineService service = new FineService(fines,
-        new FineRules(new BigDecimal("0.50"), Duration.ofMinutes(15), new BigDecimal("10.00")), users, events,
+        new FineRules(new BigDecimal("0.50"), Duration.ofMinutes(15), new BigDecimal("10.00"),
+            new BigDecimal("2.00"), 30), users, events,
         Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
@@ -99,6 +102,19 @@ class FineServiceTest {
     void testPositiveAmount() {
         assertThatThrownBy(() -> Fine.overtime("f", "u", "r", 0, BigDecimal.ZERO, NOW))
             .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("A late-return fine already paid is never repriced by the daily job (BR-20)")
+    void testPaidLateReturnNotRepriced() {
+        Fine paid = mock(Fine.class);
+        when(paid.getStatus()).thenReturn(FineStatus.PAID);
+        when(fines.findByPlanIdAndType("p-1", FineType.LATE_RETURN)).thenReturn(Optional.of(paid));
+
+        service.recordLateReturn("p-1", "u-1", 5, new BigDecimal("10.00"));
+
+        verify(paid, never()).repriceLateReturn(anyLong(), any());
+        verify(fines, never()).save(any());
     }
 
     @Test

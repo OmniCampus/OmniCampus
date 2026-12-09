@@ -309,9 +309,9 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
         pay(holder, plan).andExpect(status().isOk());
         jdbc.update("UPDATE rental_plans SET start_date = current_date - 40, end_date = current_date - 1 "
             + "WHERE id = ?", plan);
-        jdbc.update("INSERT INTO fines (id, user_id, type, amount, reason, status, created_at) "
-            + "VALUES (?, ?, 'LATE_RETURN', 10.00, 'late return of 5 days', 'UNPAID', now())",
-            ApiFixture.unique("fine"), holder.getId());
+        jdbc.update("INSERT INTO fines (id, user_id, plan_id, type, amount, reason, status, created_at) "
+            + "VALUES (?, ?, ?, 'LATE_RETURN', 10.00, 'late return of 5 days', 'UNPAID', now())",
+            ApiFixture.unique("fine"), holder.getId(), plan);
 
         close(holder, plan).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"));
 

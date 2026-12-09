@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -179,6 +180,16 @@ public class RentalPlan {
 
     public LocalDate getEndDate() {
         return endDate;
+    }
+
+    /** The instant the plan's bike is due back: the start of the day after its last day, in the campus time zone. */
+    public Instant dueAt(ZoneId zone) {
+        return endDate.plusDays(1).atStartOfDay(zone).toInstant();
+    }
+
+    /** BR-20: the bike was not back 30 days after the end of the plan. */
+    public void flagNotReturned() {
+        this.status = PlanStatus.NOT_RETURNED;
     }
 
     public BigDecimal getPrice() {
