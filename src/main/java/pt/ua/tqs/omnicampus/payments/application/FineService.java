@@ -8,14 +8,17 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.RideEnded;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
+import pt.ua.tqs.omnicampus.payments.domain.FineCreated;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
 import pt.ua.tqs.omnicampus.payments.domain.FineType;
 import pt.ua.tqs.omnicampus.payments.infrastructure.FineRepository;
@@ -34,18 +37,21 @@ public class FineService {
     private final FineRepository fineRepository;
     private final FineRules rules;
     private final UserService users;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    public FineService(FineRepository fineRepository, FineRules rules, UserService users, Clock clock) {
+    public FineService(FineRepository fineRepository, FineRules rules, UserService users,
+                       ApplicationEventPublisher events, Clock clock) {
         this.fineRepository = fineRepository;
         this.rules = rules;
         this.users = users;
+        this.events = events;
         this.clock = clock;
     }
 
     /**
      * Fines a ride that ended with overtime (BR-19). It runs in the transaction that ended the ride, just before it
-     * commits, so a ride never ends without its fine.
+     * commits, so a ride never ends without its fine; the fine is published so that it is charged once it exists.
      */
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onRideEnded(RideEnded event) {
@@ -53,15 +59,33 @@ public class FineService {
         if (amount.signum() == 0) {
             return;
         }
-        fineRepository.save(Fine.overtime(UUID.randomUUID().toString(), event.userId(), event.rideId(),
+        Fine fine = fineRepository.save(Fine.overtime(UUID.randomUUID().toString(), event.userId(), event.rideId(),
             event.overtimeMinutes(), amount, clock.instant()));
+        events.publishEvent(new FineCreated(fine.getId()));
         LOG.info("overtime fine of {} EUR for ride {} of user {}", amount, event.rideId(), event.userId());
     }
 
-    /** Whether the user has a fine still to pay: it blocks new plans and waiting-list requests (BR-23). */
+    /** BR-20: the user's late-return fines still unpaid, which a plan close takes from the deposit. */
     @Transactional(readOnly = true)
-    public boolean hasUnpaidFines(String userId) {
-        return fineRepository.existsByUserIdAndStatus(userId, FineStatus.UNPAID);
+    public List<Fine> unpaidLateReturns(String userId) {
+        return fineRepository.findByUserIdAndTypeAndStatus(userId, FineType.LATE_RETURN, FineStatus.UNPAID);
+    }
+
+    /** Whether the user owes a fine that is not a late-return one, so the plan cannot be closed on its deposit. */
+    @Transactional(readOnly = true)
+    public boolean hasOtherUnpaidFines(String userId) {
+        return fineRepository.existsByUserIdAndStatusAndTypeNot(userId, FineStatus.UNPAID, FineType.LATE_RETURN);
+    }
+
+    /**
+     * BR-23: a user with an unpaid fine cannot reserve, start a ride, subscribe to a plan or join the waiting list.
+     * The one place of the rule, called by each operation when it starts, so a ride in progress is never interrupted.
+     */
+    @Transactional(readOnly = true)
+    public void requireNoUnpaidFines(String userId) {
+        if (fineRepository.existsByUserIdAndStatus(userId, FineStatus.UNPAID)) {
+            throw new BusinessRuleViolationException(UNPAID_FINES);
+        }
     }
 
     /**

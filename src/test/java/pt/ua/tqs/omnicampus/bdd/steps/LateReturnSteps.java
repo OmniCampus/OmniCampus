@@ -66,13 +66,17 @@ public class LateReturnSteps {
         fleet.registerBike(DOCK, "E_BIKE", "PLAN");
         fleet.activate(fleet.bike());
         api.token(fleet.myToken());
+        api.send("PUT", "/api/me/payment-card", Map.of("cardToken", "tok_visa"));
+        assertThat(api.status()).as("card registered").isEqualTo(204);
         api.send("POST", "/api/plans", Map.of("planType", "MONTH", "bikeType", "E_BIKE"));
         assertThat(api.status()).as("plan subscribed").isEqualTo(201);
-        assertThat(api.json().get("outcome").asString()).isEqualTo("ACTIVE");
+        assertThat(api.json().get("outcome").asString()).isEqualTo("PENDING_PAYMENT");
         JsonNode plan = api.json().get("plan");
         assertThat(plan.get("bikeId").asString()).isEqualTo(fleet.bike());
         planId = plan.get("id").asString();
         endDate = LocalDate.parse(plan.get("endDate").asString());
+        api.send("POST", "/api/plans/" + planId + "/payment", null);
+        assertThat(api.status()).as("plan paid").isEqualTo(200);
     }
 
     @When("the plan bike is {int} days late")

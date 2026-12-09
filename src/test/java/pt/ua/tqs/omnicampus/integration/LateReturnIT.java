@@ -2,6 +2,7 @@ package pt.ua.tqs.omnicampus.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
@@ -25,6 +26,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -36,6 +38,7 @@ import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.Terminal;
+import pt.ua.tqs.omnicampus.payments.application.PaymentService;
 import pt.ua.tqs.omnicampus.plans.application.LateReturnJob;
 import pt.ua.tqs.omnicampus.plans.application.PlanRules;
 import pt.ua.tqs.omnicampus.plans.domain.PlanType;
@@ -83,6 +86,9 @@ class LateReturnIT extends AbstractOmniCampusIT {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private PaymentService payments;
+
     private ApiFixture api;
 
     @BeforeEach
@@ -103,9 +109,11 @@ class LateReturnIT extends AbstractOmniCampusIT {
         Bike bike = bikes.saveAndFlush(Bike.register(UUID.randomUUID().toString(), ApiFixture.unique("LR"), BikeType.E_BIKE,
             BikeUsage.PLAN, terminal));
         AppUser holder = api.endUser();
-        RentalPlan plan = plans.saveAndFlush(RentalPlan.subscribe(UUID.randomUUID().toString(), holder.getId(),
+        RentalPlan plan = RentalPlan.subscribe(UUID.randomUUID().toString(), holder.getId(),
             bike.getId(), PlanType.MONTH, LocalDate.ofInstant(clock.instant(), CAMPUS), planRules.calendar(),
-            planRules.priceOf(PlanType.MONTH), clock.instant()));
+            planRules.priceOf(PlanType.MONTH), planRules.deposit(), planRules.paymentValidity(), clock.instant());
+        plan.activate();
+        plans.saveAndFlush(plan);
         assertThat(plan.getEndDate()).isEqualTo(endDate);
         return new PlanOf(plan, holder);
     }
@@ -263,6 +271,25 @@ class LateReturnIT extends AbstractOmniCampusIT {
 
         assertThat(jdbc.queryForObject("select count(*) from fines where plan_id = ?", Integer.class,
             plan.plan().getId())).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("The sweep never charges a late-return fine: it comes out of the deposit (BR-20, BR-25)")
+    void testSweepLeavesTheLateReturnFineToTheDeposit() throws Exception {
+        PlanOf plan = planEndingOn(LocalDate.parse("2026-03-30"));
+        clock.set(dueAt(plan.plan()).plus(Duration.ofDays(1)));
+        lateReturnJob.applyLateReturnFines();
+        String fine = jdbc.queryForObject("SELECT id FROM fines WHERE plan_id = ?", String.class,
+            plan.plan().getId());
+        mvc.perform(put("/api/me/payment-card").header("Authorization", api.bearer(plan.holder()))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"cardToken\":\"tok_visa\"}"))
+            .andExpect(status().isNoContent());
+
+        payments.chargeOutstandingFines();
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM payments WHERE fine_id = ?", Integer.class, fine))
+            .isZero();
+        assertThat(finesOf(plan.holder()).getFirst()).containsEntry("status", "UNPAID");
     }
 
     private record PlanOf(RentalPlan plan, AppUser holder) {

@@ -198,6 +198,21 @@ public class Bike {
         state = BikeState.RESERVED;
     }
 
+    /** Releases a plan bike held for an offer that was declined or expired, so the next applicant can get it (BR-18). */
+    public void releasePlanHold() {
+        requireState(BikeState.AVAILABLE, BikeState.RESERVED);
+        state = BikeState.AVAILABLE;
+    }
+
+    /**
+     * BR-14: the plan holding this bike expired unpaid, so the bike is free again for the next plan or the waiting
+     * list. A bike docked by its holder stays docked; only the hold is released.
+     */
+    public void releaseFromPlan() {
+        requireState(BikeState.AVAILABLE, BikeState.RESERVED);
+        state = BikeState.AVAILABLE;
+    }
+
     /**
      * The operator puts a bike in MAINTENANCE back into service (SCRUM-72): only with no open ticket (BR-26).
      */

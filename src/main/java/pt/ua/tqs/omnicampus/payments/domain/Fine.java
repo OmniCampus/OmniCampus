@@ -9,11 +9,16 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 
 /** An amount a user owes (Product Specification, Fine); it is UNPAID until paid (SCRUM-61). */
 @Entity
 @Table(name = "fines")
 public class Fine {
+
+    public static final String ALREADY_PAID = "fine is already paid";
+    /** BR-20: a late-return fine is taken from the plan deposit, so it is never charged to the card. */
+    public static final String LATE_RETURN_FROM_DEPOSIT = "late-return fines are taken from the plan deposit";
 
     @Id
     private String id;
@@ -88,6 +93,14 @@ public class Fine {
             throw new IllegalArgumentException("a fine must have a positive amount");
         }
         return amount;
+    }
+
+    /** The fine was paid through the payment gateway (SCRUM-61). */
+    public void markPaid() {
+        if (status == FineStatus.PAID) {
+            throw new BusinessRuleViolationException(ALREADY_PAID);
+        }
+        status = FineStatus.PAID;
     }
 
     public String getId() {
