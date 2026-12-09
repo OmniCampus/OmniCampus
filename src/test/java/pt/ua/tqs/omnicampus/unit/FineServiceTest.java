@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -15,15 +16,19 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+
+import org.springframework.context.ApplicationEventPublisher;
 
 import pt.ua.tqs.omnicampus.domain.RideEnded;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
 import pt.ua.tqs.omnicampus.payments.application.FineRules;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
+import pt.ua.tqs.omnicampus.payments.domain.FineCreated;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
 import pt.ua.tqs.omnicampus.payments.domain.FineType;
 import pt.ua.tqs.omnicampus.payments.infrastructure.FineRepository;
@@ -34,10 +39,16 @@ class FineServiceTest {
     private static final Instant NOW = Instant.parse("2026-11-30T16:00:00Z");
 
     private final FineRepository fines = mock(FineRepository.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final UserService users = mock(UserService.class);
     private final FineService service = new FineService(fines,
-        new FineRules(new BigDecimal("0.50"), Duration.ofMinutes(15), new BigDecimal("10.00")), users,
+        new FineRules(new BigDecimal("0.50"), Duration.ofMinutes(15), new BigDecimal("10.00")), users, events,
         Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @BeforeEach
+    void setUp() {
+        when(fines.save(any(Fine.class))).thenAnswer(invocation -> invocation.getArgument(0));
+    }
 
     @Test
     @DisplayName("A ride ended with 30 minutes of overtime gets an unpaid overtime fine of 1.00 EUR (BR-19)")
@@ -58,11 +69,22 @@ class FineServiceTest {
     }
 
     @Test
+    @DisplayName("The fine is published as created, so the payments service charges it (SCRUM-61)")
+    void testFineCreatedPublished() {
+        service.onRideEnded(new RideEnded("ride-1", "u-1", 30, NOW));
+
+        ArgumentCaptor<Fine> saved = ArgumentCaptor.forClass(Fine.class);
+        verify(fines).save(saved.capture());
+        verify(events).publishEvent(new FineCreated(saved.getValue().getId()));
+    }
+
+    @Test
     @DisplayName("A ride ended in time is not fined")
     void testNoOvertimeNoFine() {
         service.onRideEnded(new RideEnded("ride-1", "u-1", 0, NOW));
 
         verify(fines, never()).save(any());
+        verifyNoInteractions(events);
     }
 
     @Test

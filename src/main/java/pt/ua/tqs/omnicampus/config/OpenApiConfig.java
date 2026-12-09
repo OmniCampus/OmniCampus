@@ -30,6 +30,7 @@ public class OpenApiConfig {
     public static final String PLANS = "Rental plans";
     public static final String WAITING_LIST = "Waiting list";
     public static final String FINES = "Fines";
+    public static final String PAYMENTS = "Payments";
     public static final String TICKETS = "Maintenance tickets";
     public static final String OPERATOR = "Fleet monitoring";
     public static final String PRIORITY_CLAIMS = "Priority claims";
@@ -61,6 +62,8 @@ public class OpenApiConfig {
                 tag(PLANS, "End users subscribe to a rental plan and see their plans"),
                 tag(WAITING_LIST, "The requests waiting for a plan bike, with their position"),
                 tag(FINES, "End users see their fines"),
+                tag(PAYMENTS, "End users register their card and pay a fine with it; each charge carries an "
+                    + "idempotency key, so a retry is never charged twice (BR-25)"),
                 tag(TICKETS, "Operators open and assign maintenance tickets; technicians see their work list"),
                 tag(OPERATOR, "Docks that are not charging and telemetry counters, for operators and technicians"),
                 tag(PRIORITY_CLAIMS, "End users declare the criteria that give priority in the waiting list, and "

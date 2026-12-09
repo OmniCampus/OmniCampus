@@ -27,6 +27,9 @@ import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
 import pt.ua.tqs.omnicampus.domain.TicketAccessDeniedException;
+import pt.ua.tqs.omnicampus.payments.domain.FineAccessDeniedException;
+import pt.ua.tqs.omnicampus.payments.domain.PaymentGatewayUnavailableException;
+
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
@@ -66,6 +69,17 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(RideAccessDeniedException.class)
     public ResponseEntity<ProblemDetail> handleRideAccessDenied(RideAccessDeniedException exception) {
         return problem(HttpStatus.FORBIDDEN, exception.getMessage());
+    }
+
+    @ExceptionHandler(FineAccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleFineAccessDenied(FineAccessDeniedException exception) {
+        return problem(HttpStatus.FORBIDDEN, exception.getMessage());
+    }
+
+    /** The fine is still unpaid and can be paid again once the gateway answers (SCRUM-61). */
+    @ExceptionHandler(PaymentGatewayUnavailableException.class)
+    public ResponseEntity<ProblemDetail> handlePaymentGatewayUnavailable(PaymentGatewayUnavailableException exception) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
     }
 
     @ExceptionHandler(TicketAccessDeniedException.class)
