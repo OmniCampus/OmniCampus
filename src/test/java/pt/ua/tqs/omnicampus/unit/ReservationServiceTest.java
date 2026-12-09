@@ -3,6 +3,7 @@ package pt.ua.tqs.omnicampus.unit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -112,14 +113,15 @@ class ReservationServiceTest {
     }
 
     @Test
-    @DisplayName("A user with an unpaid fine cannot reserve, and the bike stays available (BR-23)")
+    @DisplayName("Reserving asks the payments module's one unpaid-fine check, and the bike stays available (BR-23)")
     void testUnpaidFineBlocksReservation() {
         Bike bike = givenUserAndBike();
-        when(fines.hasUnpaidFines("u-1")).thenReturn(true);
+        doThrow(new BusinessRuleViolationException("unpaid fines")).when(fines).requireNoUnpaidFines("u-1");
 
         assertThatThrownBy(() -> service.reserve(EMAIL, request("b-1")))
             .isInstanceOf(BusinessRuleViolationException.class)
             .hasMessage("unpaid fines");
+        verify(fines).requireNoUnpaidFines("u-1");
         assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
         verify(reservations, never()).saveAndFlush(any());
     }

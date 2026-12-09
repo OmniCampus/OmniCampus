@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
@@ -188,5 +188,15 @@ describe('MapPage', () => {
     act(() => mocks.markers[1].click?.())
 
     expect(await screen.findByText('Details page of eng')).toBeInTheDocument()
+  })
+
+  it('offers the nearest-terminal search with the active terminals as starting points (US-04)', async () => {
+    mocks.api.mockResolvedValue(TERMINALS)
+
+    renderMap()
+
+    const from = screen.getByLabelText('Starting from')
+    await waitFor(() => expect(within(from).getAllByRole('option').map((o) => o.textContent))
+      .toEqual(['my location', ...TERMINALS.filter((t) => t.active).map((t) => t.name)]))
   })
 })

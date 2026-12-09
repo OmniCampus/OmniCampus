@@ -150,6 +150,12 @@ public class BikeService {
         }
     }
 
+    /** BR-14: an unpaid plan expired, so its bike is free again for the next plan or the waiting list. */
+    @Transactional
+    public void releaseFromPlan(String bikeId) {
+        change(bikeId, Bike::releaseFromPlan);
+    }
+
     @Transactional(readOnly = true)
     public BikeResponse get(String id) {
         return bikeRepository.findById(id)

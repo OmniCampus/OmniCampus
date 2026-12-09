@@ -101,6 +101,15 @@ class OpenApiDocsIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("The activity dashboard has its own tag, not the priority claims")
+    void testActivityTag() {
+        JsonNode tags = docs.get("paths").get("/api/me/activity").get("get").get("tags");
+
+        assertThat(tags).hasSize(1);
+        assertThat(tags.get(0).asString()).isEqualTo("Activity dashboard");
+    }
+
+    @Test
     @DisplayName("Every tag used by an operation is described")
     void testTagsDescribed() {
         List<String> described = new ArrayList<>();
