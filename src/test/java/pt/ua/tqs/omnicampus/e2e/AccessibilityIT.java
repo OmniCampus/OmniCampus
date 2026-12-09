@@ -140,7 +140,8 @@ class AccessibilityIT {
         page.getByLabel("Email").fill(email);
         page.getByLabel("Password").fill(PASSWORD);
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Log in")).click();
-        assertThat(page).hasURL(url("/home/end-user"));
+        // The end user's home is the activity dashboard (SCRUM-68)
+        assertThat(page).hasURL(url("/activity"));
     }
 
     /** The serious and critical WCAG 2.1 AA violations of the page as it is now, one line each. */
@@ -169,9 +170,10 @@ class AccessibilityIT {
     }
 
     @Test
-    @DisplayName("The end user's home has no serious or critical WCAG 2.1 AA violation")
+    @DisplayName("The end user's home, the activity dashboard, has no serious or critical WCAG 2.1 AA violation")
     void testHome() {
         logInAsEndUser();
+        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Now"))).isVisible();
 
         assertThat(blockingViolations()).isEmpty();
     }
