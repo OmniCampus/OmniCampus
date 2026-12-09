@@ -11,6 +11,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.plans.domain.AcademicCalendar;
@@ -97,5 +99,45 @@ class RentalPlanTest {
         assertThat(plan.getDepositStatus()).isEqualTo(DepositStatus.REFUNDED);
         assertThatThrownBy(plan::refundDeposit).isInstanceOf(BusinessRuleViolationException.class)
             .hasMessage("deposit is not held");
+    }
+
+    @ParameterizedTest(name = "{0}: {1}")
+    @DisplayName("A plan ending on 2027-02-05 is renewed only in its last 7 days, from 2027-01-30 to its last day (BR-15)")
+    @CsvSource({"2027-01-29, false", "2027-01-30, true", "2027-02-05, true", "2027-02-06, false"})
+    void testRenewalWindow(LocalDate today, boolean renewable) {
+        RentalPlan plan = plan(new BigDecimal("60.00"), new BigDecimal("50.00"));
+        plan.activate();
+
+        assertThat(plan.inRenewalWindow(today)).isEqualTo(renewable);
+        if (renewable) {
+            plan.requireRenewable(today);
+        } else {
+            assertThatThrownBy(() -> plan.requireRenewable(today)).isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessage("plan can be renewed only in its last 7 days");
+        }
+    }
+
+    @Test
+    @DisplayName("Only an active plan is renewed: one waiting for its payment is not (BR-15)")
+    void testRenewNotActive() {
+        RentalPlan plan = plan(new BigDecimal("60.00"), new BigDecimal("50.00"));
+
+        assertThatThrownBy(() -> plan.requireRenewable(LocalDate.parse("2027-02-01")))
+            .isInstanceOf(BusinessRuleViolationException.class).hasMessage("plan is not active");
+    }
+
+    @Test
+    @DisplayName("A renewed plan ends on its new last day, at the new price, with the same deposit held (BR-15)")
+    void testRenew() {
+        RentalPlan plan = plan(new BigDecimal("60.00"), new BigDecimal("50.00"));
+        plan.activate();
+
+        plan.renew(LocalDate.parse("2027-07-31"), new BigDecimal("65.00"));
+
+        assertThat(plan.getEndDate()).isEqualTo(LocalDate.parse("2027-07-31"));
+        assertThat(plan.getPrice()).isEqualByComparingTo("65.00");
+        assertThat(plan.getStatus()).isEqualTo(PlanStatus.ACTIVE);
+        assertThat(plan.getDepositStatus()).isEqualTo(DepositStatus.HELD);
+        assertThat(plan.hasEnded(LocalDate.parse("2027-02-06"))).isFalse();
     }
 }

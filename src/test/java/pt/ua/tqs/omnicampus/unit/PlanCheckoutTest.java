@@ -3,6 +3,7 @@ package pt.ua.tqs.omnicampus.unit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -145,15 +146,88 @@ class PlanCheckoutTest {
     }
 
     @Test
-    @DisplayName("A plan that has not ended is not closed")
+    @DisplayName("A plan ended early refunds its whole deposit and none of its price (SCRUM-53, BR-15)")
     void testCloseBeforeTheEnd() {
+        RentalPlan plan = activeSemesterPlan();
+        when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
+        ChargeStep refund = new ChargeStep("pay-1", "tok_visa", new BigDecimal("50.00"), "refund-plan-p-1-0", true);
+        when(attempts.beginPlanRefund("p-1", "u-1", new BigDecimal("50.00"))).thenReturn(refund);
+
+        assertThat(checkout.beginRefund(EMAIL, "p-1").refund()).contains(refund);
+        verify(attempts).beginPlanRefund("p-1", "u-1", new BigDecimal("50.00"));
+    }
+
+    /** A SEMESTER plan from 2026-11-20 to 2027-02-05, paid: the test clock (2026-12-07) is well before its end. */
+    private RentalPlan activeSemesterPlan() {
         RentalPlan plan = RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.SEMESTER, LocalDate.parse("2026-11-20"),
             CALENDAR, new BigDecimal("60.00"), new BigDecimal("50.00"), Duration.ofHours(48), NOW);
         plan.activate();
-        when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
+        return plan;
+    }
 
-        assertThatThrownBy(() -> checkout.beginRefund(EMAIL, "p-1"))
-            .isInstanceOf(BusinessRuleViolationException.class).hasMessage("plan has not ended");
+    /** A MONTH plan of 30 days from 2026-11-10, paid: it ends on 2026-12-09, so the test clock is in its last 7 days. */
+    private RentalPlan planInItsLastDays() {
+        RentalPlan plan = RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.MONTH, LocalDate.parse("2026-11-10"),
+            CALENDAR, new BigDecimal("15.00"), new BigDecimal("50.00"), Duration.ofHours(48), NOW);
+        plan.activate();
+        return plan;
+    }
+
+    @Test
+    @DisplayName("A renewal in the last 7 days is one attempt of the new price, under the plan's next key (BR-15)")
+    void testBeginRenewal() {
+        RentalPlan plan = planInItsLastDays();
+        when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
+        ChargeStep step = new ChargeStep("pay-3", "tok_visa", new BigDecimal("15.00"), "plan-p-1-1", true);
+        when(attempts.beginPlanCharge("p-1", "u-1", new BigDecimal("15.00"))).thenReturn(step);
+
+        assertThat(checkout.beginRenewal(EMAIL, "p-1", new BigDecimal("15.00"))).isEqualTo(step);
+    }
+
+    @Test
+    @DisplayName("A plan with more than 7 days left is not renewed, and nothing is charged (BR-15)")
+    void testRenewalTooEarly() {
+        when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(activeSemesterPlan()));
+
+        assertThatThrownBy(() -> checkout.beginRenewal(EMAIL, "p-1", new BigDecimal("60.00")))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("plan can be renewed only in its last 7 days");
+        verify(attempts, never()).beginPlanCharge(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("A user with an unpaid fine does not renew a plan (BR-23)")
+    void testRenewalWithUnpaidFine() {
+        when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(planInItsLastDays()));
+        doThrow(new BusinessRuleViolationException("unpaid fines")).when(fines).requireNoUnpaidFines("u-1");
+
+        assertThatThrownBy(() -> checkout.beginRenewal(EMAIL, "p-1", new BigDecimal("15.00")))
+            .isInstanceOf(BusinessRuleViolationException.class).hasMessage("unpaid fines");
+        verify(attempts, never()).beginPlanCharge(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("An authorised renewal moves the end and the price; a decline or a repeated answer changes nothing")
+    void testSettleRenewal() {
+        RentalPlan plan = planInItsLastDays();
+        LocalDate end = plan.getEndDate();
+        LocalDate renewedEnd = end.plusDays(30);
+        when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
+        Payment renewal = Payment.forPlan("pay-3", "u-1", "p-1", new BigDecimal("15.00"), PaymentKind.CHARGE,
+            "plan-p-1-1", NOW);
+        when(attempts.settlePlan("pay-3", ChargeOutcome.DECLINED)).thenReturn(renewal);
+        when(attempts.settlePlan("pay-3", ChargeOutcome.AUTHORISED)).thenReturn(renewal);
+
+        assertThat(checkout.settleRenewal("pay-3", ChargeOutcome.DECLINED, renewedEnd).getEndDate()).isEqualTo(end);
+
+        RentalPlan renewed = checkout.settleRenewal("pay-3", ChargeOutcome.AUTHORISED, renewedEnd);
+        assertThat(renewed.getEndDate()).isEqualTo(renewedEnd);
+        assertThat(renewed.getPrice()).isEqualByComparingTo("15.00");
+        assertThat(renewed.getStatus()).isEqualTo(PlanStatus.ACTIVE);
+
+        // The same answer settled again (a concurrent confirmation) does not add a second period.
+        assertThat(checkout.settleRenewal("pay-3", ChargeOutcome.AUTHORISED, renewedEnd).getEndDate())
+            .isEqualTo(renewedEnd);
     }
 
     @Test
@@ -216,6 +290,8 @@ class PlanCheckoutTest {
         verify(fine).markPaid();
         assertThat(closing.plan().getStatus()).isEqualTo(PlanStatus.CLOSED);
         assertThat(closing.plan().getDepositStatus()).isEqualTo(DepositStatus.FORFEITED);
+        // The returned bike waits for the operator's inspection (SCRUM-53).
+        verify(bikes).returnFromPlan("b-1");
     }
 
     @Test
@@ -280,6 +356,8 @@ class PlanCheckoutTest {
 
         assertThat(closed.getStatus()).isEqualTo(PlanStatus.CLOSED);
         assertThat(closed.getDepositStatus()).isEqualTo(DepositStatus.REFUNDED);
+        // The returned bike waits for the operator's inspection (SCRUM-53).
+        verify(bikes).returnFromPlan("b-1");
 
         RentalPlan declined = endedPlan();
         declined.activate();
@@ -288,6 +366,8 @@ class PlanCheckoutTest {
 
         assertThat(checkout.settleRefund("pay-2", ChargeOutcome.DECLINED).getStatus()).isEqualTo(PlanStatus.ACTIVE);
         assertThat(declined.getDepositStatus()).isEqualTo(DepositStatus.HELD);
+        // Still the one return of the authorised refund: a declined refund keeps the bike with its holder.
+        verify(bikes).returnFromPlan("b-1");
     }
 
     @Test

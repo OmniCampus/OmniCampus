@@ -183,21 +183,46 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
         assertThat(gateway.refunds("refund-" + chargeKey(plan))).singleElement()
             .satisfies(refund -> assertThat(refund.amount()).isEqualByComparingTo("50.00"));
         assertThat(payment(plan, "REFUND")).containsEntry("status", "AUTHORISED");
+        // The returned bike waits for the operator's inspection before it is offered again (SCRUM-53).
+        assertThat(api.bikeState(bikeOf(plan))).isEqualTo("MAINTENANCE");
     }
 
     @Test
-    @DisplayName("A plan that has not ended is not closed, so its deposit stays held (BR-14)")
+    @DisplayName("A plan ended early refunds the deposit, not the price, and its bike waits for inspection (BR-15)")
     void testCloseBeforeTheEnd() throws Exception {
         AppUser holder = api.endUser();
         String plan = subscribe(holder, "tok_visa");
         pay(holder, plan).andExpect(status().isOk());
 
+        close(holder, plan).andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("CLOSED"))
+            .andExpect(jsonPath("$.depositStatus").value("REFUNDED"))
+            .andExpect(jsonPath("$.price").value(60.00));
+
+        assertThat(gateway.refunds("refund-" + chargeKey(plan))).singleElement()
+            .satisfies(refund -> assertThat(refund.amount()).isEqualByComparingTo("50.00"));
+        assertThat(paymentsOf(plan)).filteredOn(payment -> "REFUND".equals(payment.get("kind"))).hasSize(1);
+        assertThat(api.bikeState(bikeOf(plan))).isEqualTo("MAINTENANCE");
+    }
+
+    @Test
+    @DisplayName("A plan whose bike is in a ride is not closed: the bike must be docked first (SCRUM-53)")
+    void testCloseDuringARide() throws Exception {
+        AppUser holder = api.endUser();
+        String plan = subscribe(holder, "tok_visa");
+        pay(holder, plan).andExpect(status().isOk());
+        api.startRide(holder, bikeOf(plan)).andExpect(status().isCreated());
+
         close(holder, plan).andExpect(status().isConflict())
-            .andExpect(jsonPath("$.detail").value("plan has not ended"));
+            .andExpect(jsonPath("$.detail").value("bike was not returned"));
 
         plans(holder).andExpect(jsonPath("$[0].status").value("ACTIVE"))
             .andExpect(jsonPath("$[0].depositStatus").value("HELD"));
-        assertThat(gateway.refunds("refund-" + chargeKey(plan))).isEmpty();
+        assertThat(api.bikeState(bikeOf(plan))).isEqualTo("IN_USE");
+    }
+
+    private String bikeOf(String plan) {
+        return jdbc.queryForObject("SELECT bike_id FROM rental_plans WHERE id = ?", String.class, plan);
     }
 
     @Test
