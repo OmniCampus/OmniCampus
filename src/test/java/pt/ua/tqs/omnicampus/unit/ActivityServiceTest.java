@@ -33,6 +33,7 @@ import pt.ua.tqs.omnicampus.payments.domain.FineType;
 import pt.ua.tqs.omnicampus.plans.api.PlanResponse;
 import pt.ua.tqs.omnicampus.plans.api.WaitingRequestResponse;
 import pt.ua.tqs.omnicampus.plans.application.PlanService;
+import pt.ua.tqs.omnicampus.plans.domain.DepositStatus;
 import pt.ua.tqs.omnicampus.plans.domain.PlanStatus;
 import pt.ua.tqs.omnicampus.plans.domain.PlanType;
 import pt.ua.tqs.omnicampus.plans.domain.WaitingStatus;
@@ -143,7 +144,8 @@ class ActivityServiceTest {
     @DisplayName("The active plan shows its end date, and the waiting request its position")
     void testPlanAndWaitingRequest() {
         PlanResponse active = new PlanResponse("p-1", PlanType.SEMESTER, "b-9", "UVS-0009", LocalDate.of(2026, 12, 1),
-            LocalDate.of(2027, 2, 5), new BigDecimal("60.00"), PlanStatus.ACTIVE);
+            LocalDate.of(2027, 2, 5), new BigDecimal("60.00"), new BigDecimal("50.00"), DepositStatus.HELD,
+            PlanStatus.ACTIVE);
         WaitingRequestResponse waiting = new WaitingRequestResponse("w-1", PlanType.MONTH, BikeType.CARGO_BIKE,
             WaitingStatus.WAITING, NOW, 3L);
         when(plans.listOwn(EMAIL)).thenReturn(List.of(active));

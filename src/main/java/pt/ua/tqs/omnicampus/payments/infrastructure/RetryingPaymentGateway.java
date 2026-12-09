@@ -38,6 +38,11 @@ public class RetryingPaymentGateway implements PaymentGateway {
     }
 
     @Override
+    public ChargeOutcome refund(String cardToken, BigDecimal amount, String idempotencyKey) {
+        return call(() -> gateway.refund(cardToken, amount, idempotencyKey));
+    }
+
+    @Override
     public ChargeOutcome status(String idempotencyKey) {
         return call(() -> gateway.status(idempotencyKey));
     }

@@ -10,7 +10,10 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** One attempt to charge a fine through the payment gateway (SCRUM-61), kept whatever its result. */
+/**
+ * One attempt to charge a fine or a plan through the payment gateway, or to return a plan's deposit (SCRUM-61,
+ * SCRUM-52), kept whatever its result.
+ */
 @Entity
 @Table(name = "payments")
 public class Payment {
@@ -21,8 +24,15 @@ public class Payment {
     @Column(name = "user_id", nullable = false)
     private String userId;
 
-    @Column(name = "fine_id", nullable = false)
+    @Column(name = "fine_id")
     private String fineId;
+
+    @Column(name = "plan_id")
+    private String planId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private PaymentKind kind;
 
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal amount;
@@ -44,10 +54,26 @@ public class Payment {
         this.id = id;
         this.userId = fine.getUserId();
         this.fineId = fine.getId();
+        this.kind = PaymentKind.CHARGE;
         this.amount = fine.getAmount();
         this.idempotencyKey = idempotencyKey;
         this.status = PaymentStatus.PENDING;
         this.createdAt = createdAt;
+    }
+
+    /** An attempt to charge a plan's price and deposit, or to refund its deposit (SCRUM-52, BR-14). */
+    public static Payment forPlan(String id, String userId, String planId, BigDecimal amount, PaymentKind kind,
+                                  String idempotencyKey, Instant createdAt) {
+        Payment payment = new Payment();
+        payment.id = id;
+        payment.userId = userId;
+        payment.planId = planId;
+        payment.kind = kind;
+        payment.amount = amount;
+        payment.idempotencyKey = idempotencyKey;
+        payment.status = PaymentStatus.PENDING;
+        payment.createdAt = createdAt;
+        return payment;
     }
 
     /** The answer of the gateway to this attempt. */
@@ -70,6 +96,14 @@ public class Payment {
 
     public String getFineId() {
         return fineId;
+    }
+
+    public String getPlanId() {
+        return planId;
+    }
+
+    public PaymentKind getKind() {
+        return kind;
     }
 
     public BigDecimal getAmount() {

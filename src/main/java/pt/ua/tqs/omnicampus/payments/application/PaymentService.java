@@ -1,5 +1,7 @@
 package pt.ua.tqs.omnicampus.payments.application;
 
+import java.util.function.Supplier;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -79,9 +81,22 @@ public class PaymentService {
         }
     }
 
-    private ChargeOutcome send(ChargeStep step) {
+    /**
+     * Sends an attempt to the gateway with the policy of the port (SCRUM-61, BR-25): a failure before the charge is a
+     * FAILED attempt, and no answer is a PENDING one. The plan checkout reuses this path for its own charge (SCRUM-52).
+     */
+    public ChargeOutcome send(ChargeStep step) {
+        return attempt(step, () -> gateway.charge(step.cardToken(), step.amount(), step.idempotencyKey()));
+    }
+
+    /** Sends a refund of a plan's deposit with the same policy as a charge (SCRUM-52, BR-25). */
+    public ChargeOutcome refund(ChargeStep step) {
+        return attempt(step, () -> gateway.refund(step.cardToken(), step.amount(), step.idempotencyKey()));
+    }
+
+    private ChargeOutcome attempt(ChargeStep step, Supplier<ChargeOutcome> take) {
         try {
-            ChargeOutcome outcome = step.send() ? charge(step) : reconcile(step);
+            ChargeOutcome outcome = step.send() ? take.get() : reconcile(step, take);
             LOG.info("payment attempt {} of {} EUR: {}", step.idempotencyKey(), step.amount(), outcome);
             return outcome;
         } catch (PaymentGatewayTimeoutException e) {
@@ -97,12 +112,8 @@ public class PaymentService {
      * The status of an attempt already sent. A key the gateway does not know was never charged (a crash before the
      * call), so the same key is sent now; the gateway answers the first charge if it did take it, so never twice.
      */
-    private ChargeOutcome reconcile(ChargeStep step) {
+    private ChargeOutcome reconcile(ChargeStep step, Supplier<ChargeOutcome> take) {
         ChargeOutcome status = gateway.status(step.idempotencyKey());
-        return status == ChargeOutcome.PENDING ? charge(step) : status;
-    }
-
-    private ChargeOutcome charge(ChargeStep step) {
-        return gateway.charge(step.cardToken(), step.amount(), step.idempotencyKey());
+        return status == ChargeOutcome.PENDING ? take.get() : status;
     }
 }

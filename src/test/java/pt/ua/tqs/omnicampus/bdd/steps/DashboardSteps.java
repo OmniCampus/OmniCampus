@@ -83,9 +83,14 @@ public class DashboardSteps {
         String token = fleet.tokenFor(fleet.newEndUser(), Role.END_USER);
         fleet.activate(fleet.registerBike("Plans", "E_BIKE", "PLAN"));
         api.token(token);
+        // A plan is paid before it is ACTIVE (SCRUM-52, BR-14).
+        api.send("PUT", "/api/me/payment-card", Map.of("cardToken", "tok_visa"));
+        assertThat(api.status()).as("another user's card").isEqualTo(204);
         api.send("POST", "/api/plans", Map.of("planType", "MONTH", "bikeType", "E_BIKE"));
         assertThat(api.status()).as("another user's plan").isEqualTo(201);
-        assertThat(api.json().get("outcome").asString()).isEqualTo("ACTIVE");
+        String plan = api.json().get("plan").get("id").asString();
+        api.send("POST", "/api/plans/" + plan + "/payment", null);
+        assertThat(api.status()).as("another user's plan paid").isEqualTo(200);
     }
 
     @Given("another user has a confirmed reservation that starts at {hourMinute}")

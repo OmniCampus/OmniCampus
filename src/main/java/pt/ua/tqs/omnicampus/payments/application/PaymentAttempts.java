@@ -19,6 +19,7 @@ import pt.ua.tqs.omnicampus.payments.domain.FineAccessDeniedException;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
 import pt.ua.tqs.omnicampus.payments.domain.Payment;
 import pt.ua.tqs.omnicampus.payments.domain.PaymentCard;
+import pt.ua.tqs.omnicampus.payments.domain.PaymentKind;
 import pt.ua.tqs.omnicampus.payments.domain.PaymentStatus;
 import pt.ua.tqs.omnicampus.payments.infrastructure.FineRepository;
 import pt.ua.tqs.omnicampus.payments.infrastructure.PaymentCardRepository;
@@ -107,12 +108,7 @@ public class PaymentAttempts {
     public Fine settle(String paymentId, ChargeOutcome outcome) {
         Payment payment = payments.findById(paymentId)
             .orElseThrow(() -> new ResourceNotFoundException("payment not found"));
-        payment.settle(switch (outcome) {
-            case AUTHORISED -> PaymentStatus.AUTHORISED;
-            case DECLINED -> PaymentStatus.DECLINED;
-            case PENDING -> PaymentStatus.NO_ANSWER;
-            case FAILED -> PaymentStatus.FAILED;
-        });
+        payment.settle(statusOf(outcome));
         payments.save(payment);
         Fine fine = fines.findByIdForUpdate(payment.getFineId())
             .orElseThrow(() -> new ResourceNotFoundException("fine not found"));
@@ -131,6 +127,60 @@ public class PaymentAttempts {
     @Transactional(readOnly = true)
     public List<String> outstandingFineIds() {
         return fines.findOutstanding(FineStatus.UNPAID, PaymentStatus.DECLINED).stream().map(Fine::getId).toList();
+    }
+
+    /**
+     * The next step to charge a plan's price and deposit (SCRUM-52, BR-14): one key for the charge, reused while the
+     * gateway has not settled it, so the total is authorised once (BR-25).
+     */
+    @Transactional
+    public ChargeStep beginPlanCharge(String planId, String userId, BigDecimal amount) {
+        return nextPlan(planId, userId, amount, PaymentKind.CHARGE);
+    }
+
+    /** The next step to return a plan's deposit (SCRUM-52, BR-14), under a key of its own (BR-25). */
+    @Transactional
+    public ChargeStep beginPlanRefund(String planId, String userId, BigDecimal amount) {
+        return nextPlan(planId, userId, amount, PaymentKind.REFUND);
+    }
+
+    /** Records the answer of the gateway to a plan's charge or refund; the caller applies it to the plan. */
+    @Transactional
+    public Payment settlePlan(String paymentId, ChargeOutcome outcome) {
+        Payment payment = payments.findById(paymentId)
+            .orElseThrow(() -> new ResourceNotFoundException("payment not found"));
+        payment.settle(statusOf(outcome));
+        return payments.save(payment);
+    }
+
+    /** Whether the user registered a card, without which a plan cannot be charged (BR-14). */
+    @Transactional(readOnly = true)
+    public boolean hasCard(String userId) {
+        return cards.existsById(userId);
+    }
+
+    private ChargeStep nextPlan(String planId, String userId, BigDecimal amount, PaymentKind kind) {
+        PaymentCard card = cards.findById(userId)
+            .orElseThrow(() -> new BusinessRuleViolationException(NO_CARD));
+        Optional<Payment> last = payments.findFirstByPlanIdAndKindOrderByCreatedAtDesc(planId, kind);
+        if (last.isPresent() && last.get().isOpen()) {
+            return new ChargeStep(last.get().getId(), card.getCardToken(), last.get().getAmount(),
+                last.get().getIdempotencyKey(), false);
+        }
+        String prefix = kind == PaymentKind.REFUND ? "refund-plan" : "plan";
+        String key = "%s-%s-%d".formatted(prefix, planId, payments.countByPlanIdAndKind(planId, kind));
+        Payment payment = payments.save(Payment.forPlan(UUID.randomUUID().toString(), userId, planId, amount, kind,
+            key, clock.instant()));
+        return new ChargeStep(payment.getId(), card.getCardToken(), amount, key, true);
+    }
+
+    private static PaymentStatus statusOf(ChargeOutcome outcome) {
+        return switch (outcome) {
+            case AUTHORISED -> PaymentStatus.AUTHORISED;
+            case DECLINED -> PaymentStatus.DECLINED;
+            case PENDING -> PaymentStatus.NO_ANSWER;
+            case FAILED -> PaymentStatus.FAILED;
+        };
     }
 
     @Transactional

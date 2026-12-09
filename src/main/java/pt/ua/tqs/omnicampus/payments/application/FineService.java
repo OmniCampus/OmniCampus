@@ -19,6 +19,7 @@ import pt.ua.tqs.omnicampus.payments.api.FineResponse;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.FineCreated;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
+import pt.ua.tqs.omnicampus.payments.domain.FineType;
 import pt.ua.tqs.omnicampus.payments.infrastructure.FineRepository;
 import pt.ua.tqs.omnicampus.service.UserService;
 
@@ -60,6 +61,18 @@ public class FineService {
             event.overtimeMinutes(), amount, clock.instant()));
         events.publishEvent(new FineCreated(fine.getId()));
         LOG.info("overtime fine of {} EUR for ride {} of user {}", amount, event.rideId(), event.userId());
+    }
+
+    /** BR-20: the user's late-return fines still unpaid, which a plan close takes from the deposit. */
+    @Transactional(readOnly = true)
+    public List<Fine> unpaidLateReturns(String userId) {
+        return fineRepository.findByUserIdAndTypeAndStatus(userId, FineType.LATE_RETURN, FineStatus.UNPAID);
+    }
+
+    /** Whether the user owes a fine that is not a late-return one, so the plan cannot be closed on its deposit. */
+    @Transactional(readOnly = true)
+    public boolean hasOtherUnpaidFines(String userId) {
+        return fineRepository.existsByUserIdAndStatusAndTypeNot(userId, FineStatus.UNPAID, FineType.LATE_RETURN);
     }
 
     /**

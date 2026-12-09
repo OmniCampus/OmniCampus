@@ -48,6 +48,11 @@ public class SimulatedPaymentGateway {
         return answered.getOrDefault(idempotencyKey, ChargeOutcome.PENDING);
     }
 
+    /** A refund is answered like a charge: "tok_declined" is refused and any other card is refunded, once per key. */
+    public ChargeOutcome refund(String cardToken, BigDecimal amount, String idempotencyKey) {
+        return charge(cardToken, amount, idempotencyKey);
+    }
+
     private ChargeOutcome answer(String idempotencyKey, ChargeOutcome outcome) {
         answered.put(idempotencyKey, outcome);
         return outcome;

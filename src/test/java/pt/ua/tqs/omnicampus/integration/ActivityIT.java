@@ -2,6 +2,8 @@ package pt.ua.tqs.omnicampus.integration;
 
 import static org.hamcrest.Matchers.lessThan;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -11,8 +13,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+
+import com.jayway.jsonpath.JsonPath;
 
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Role;
@@ -39,6 +44,18 @@ class ActivityIT extends AbstractOmniCampusIT {
     @BeforeEach
     void setUp() {
         api = new ApiFixture(mvc, tokenProvider, jdbc, users);
+    }
+
+    /** A plan held and paid, so it is ACTIVE on the dashboard (SCRUM-52, BR-14). */
+    private void activePlan(AppUser user) throws Exception {
+        mvc.perform(put("/api/me/payment-card").header("Authorization", api.bearer(user))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"cardToken\":\"tok_visa\"}"))
+            .andExpect(status().isNoContent());
+        String body = api.subscribe(user, "MONTH", "E_BIKE").andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        String plan = JsonPath.read(body, "$.plan.id");
+        mvc.perform(post("/api/plans/" + plan + "/payment").header("Authorization", api.bearer(user)))
+            .andExpect(status().isOk());
     }
 
     @Test
@@ -98,7 +115,7 @@ class ActivityIT extends AbstractOmniCampusIT {
     void testPlanEndDate() throws Exception {
         AppUser rider = api.endUser();
         api.freePlanBike("E_BIKE");
-        api.subscribe(rider, "MONTH", "E_BIKE").andExpect(status().isCreated());
+        activePlan(rider);
 
         mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(rider)))
             .andExpect(status().isOk())
@@ -123,7 +140,7 @@ class ActivityIT extends AbstractOmniCampusIT {
     void testOtherUsersPlanAndReservationExcluded() throws Exception {
         AppUser planner = api.endUser();
         api.freePlanBike("E_BIKE");
-        api.subscribe(planner, "MONTH", "E_BIKE").andExpect(status().isCreated());
+        activePlan(planner);
         AppUser reserver = api.endUser();
         api.reserve(reserver, api.availableBike(), ApiFixture.inMinutes(10), ApiFixture.inMinutes(70))
             .andExpect(status().isCreated());
