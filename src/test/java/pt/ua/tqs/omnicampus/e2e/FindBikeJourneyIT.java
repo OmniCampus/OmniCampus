@@ -143,7 +143,8 @@ class FindBikeJourneyIT {
         page.getByLabel("Email").fill(email);
         page.getByLabel("Password").fill(PASSWORD);
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Log in")).click();
-        assertThat(page).hasURL(url("/home/end-user"));
+        // The end user's home is the activity dashboard (SCRUM-68)
+        assertThat(page).hasURL(url("/activity"));
     }
 
     private Locator bikesLink() {
