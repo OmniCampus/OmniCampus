@@ -79,6 +79,10 @@ app:
     overtime-cap: ${FINES_OVERTIME_CAP:10.00}
     late-return-per-day: ${FINES_LATE_RETURN_PER_DAY:2.00}
     late-return-forfeit-days: ${FINES_LATE_RETURN_FORFEIT_DAYS:30}
+  # BR-33: defaults of the rules the policy module owns; the client manager changes them at runtime.
+  policy:
+    deposit: ${POLICY_DEPOSIT:50.00}
+    terminal-allowed-capacity: ${POLICY_TERMINAL_ALLOWED_CAPACITY:12}
   # SCRUM-61, BR-25: the deadline of a call to the payment gateway, the calls made for one charge, and how often the
   # fines that were never sent to the gateway are swept.
   payments:
@@ -102,8 +106,6 @@ app:
     month-price: ${PLANS_MONTH_PRICE:15.00}
     semester-price: ${PLANS_SEMESTER_PRICE:60.00}
     year-price: ${PLANS_YEAR_PRICE:100.00}
-    # BR-14: every plan holds this refundable deposit while it is active (EUR).
-    deposit: ${PLANS_DEPOSIT:50.00}
     # BR-14: an unpaid plan holds its bike for this long before it expires, checked this often (US-12).
     payment-validity: ${PLANS_PAYMENT_VALIDITY:PT48H}
     payment-check: ${PLANS_PAYMENT_CHECK:1m}

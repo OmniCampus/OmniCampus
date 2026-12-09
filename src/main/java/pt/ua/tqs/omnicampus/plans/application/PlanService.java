@@ -39,6 +39,7 @@ import pt.ua.tqs.omnicampus.plans.domain.WaitingListRequest;
 import pt.ua.tqs.omnicampus.plans.domain.WaitingStatus;
 import pt.ua.tqs.omnicampus.plans.infrastructure.RentalPlanRepository;
 import pt.ua.tqs.omnicampus.plans.infrastructure.WaitingListRepository;
+import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.service.BikeService;
 import pt.ua.tqs.omnicampus.service.PriorityClaimService;
 import pt.ua.tqs.omnicampus.service.UserService;
@@ -62,13 +63,13 @@ public class PlanService {
     private final UserService users;
     private final FineService fines;
     private final PriorityClaimService claims;
-    private final PlanRules rules;
+    private final PolicyService policy;
     private final PlanCheckout checkout;
     private final PaymentService payments;
     private final Clock clock;
 
     public PlanService(RentalPlanRepository planRepository, WaitingListRepository waitingList, BikeService bikes,
-                       UserService users, FineService fines, PriorityClaimService claims, PlanRules rules,
+                       UserService users, FineService fines, PriorityClaimService claims, PolicyService policy,
                        PlanCheckout checkout, PaymentService payments, Clock clock) {
         this.planRepository = planRepository;
         this.waitingList = waitingList;
@@ -76,7 +77,7 @@ public class PlanService {
         this.users = users;
         this.fines = fines;
         this.claims = claims;
-        this.rules = rules;
+        this.policy = policy;
         this.checkout = checkout;
         this.payments = payments;
         this.clock = clock;
@@ -98,9 +99,9 @@ public class PlanService {
         // BR-23: the same check refuses a plan and a place in the waiting list.
         fines.requireNoUnpaidFines(userId);
         Instant now = clock.instant();
-        LocalDate today = LocalDate.ofInstant(now, rules.timeZone());
+        LocalDate today = LocalDate.ofInstant(now, policy.timeZone());
         // Checked before a bike is held: a date outside the calendar is refused for everyone.
-        rules.calendar().endOf(request.planType(), today);
+        policy.calendar().endOf(request.planType(), today);
         // While anyone waits for the type, a free plan bike is theirs first: the newcomer joins the list (BR-17).
         boolean othersWait = waitingList.existsByBikeTypeAndStatus(request.bikeType(), WaitingStatus.WAITING);
         Optional<BikeResponse> bike = othersWait ? Optional.empty() : bikes.holdFreePlanBike(request.bikeType());
@@ -162,7 +163,7 @@ public class PlanService {
     @Transactional(readOnly = true)
     public Optional<ActivePlan> activePlanOf(String userId, String bikeId) {
         return planRepository.findByUserIdAndBikeIdAndStatus(userId, bikeId, PlanStatus.ACTIVE)
-            .map(plan -> new ActivePlan(plan.getId(), plan.dueAt(rules.timeZone())));
+            .map(plan -> new ActivePlan(plan.getId(), plan.dueAt(policy.timeZone())));
     }
 
     /** The caller's waiting-list requests, the latest first, with the position of the one still waiting. */
@@ -201,7 +202,7 @@ public class PlanService {
     public int offerFreePlanBikes(BikeType type) {
         expireOffers(type);
         int offers = 0;
-        Instant expiresAt = clock.instant().plus(rules.offerValidity());
+        Instant expiresAt = clock.instant().plus(policy.offerValidity());
         Optional<WaitingListRequest> next = waitingList.findNextForUpdate(type.name());
         while (next.isPresent()) {
             Optional<BikeResponse> bike = bikes.holdFreePlanBike(type);
@@ -245,9 +246,9 @@ public class PlanService {
         Instant now = clock.instant();
         String bikeId = offer.getOfferedBikeId();
         offer.accept(now);
-        LocalDate today = LocalDate.ofInstant(now, rules.timeZone());
+        LocalDate today = LocalDate.ofInstant(now, policy.timeZone());
         // Checked before the bike is taken: a date outside the calendar is refused for everyone.
-        rules.calendar().endOf(offer.getPlanType(), today);
+        policy.calendar().endOf(offer.getPlanType(), today);
         BikeResponse bike = bikes.get(bikeId);
         RentalPlan plan = holdPlan(offer.getUserId(), bike, offer.getPlanType(), today, now);
         waitingList.save(offer);
@@ -291,7 +292,7 @@ public class PlanService {
         // Refused inside this transaction, so the bike is released again when the user has no card to pay with.
         checkout.requireCard(userId);
         return planRepository.save(RentalPlan.subscribe(UUID.randomUUID().toString(), userId, bike.id(), planType,
-            today, rules.calendar(), rules.priceOf(planType), rules.deposit(), rules.paymentValidity(), now));
+            today, policy.calendar(), policy.planPrice(planType), policy.deposit(), policy.paymentValidity(), now));
     }
 
     /** The caller's plans, the latest first. */

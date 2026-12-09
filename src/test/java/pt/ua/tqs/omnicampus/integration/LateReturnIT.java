@@ -41,6 +41,7 @@ import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.payments.application.PaymentService;
 import pt.ua.tqs.omnicampus.plans.application.LateReturnJob;
 import pt.ua.tqs.omnicampus.plans.application.PlanRules;
+import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.plans.domain.PlanType;
 import pt.ua.tqs.omnicampus.plans.domain.RentalPlan;
 import pt.ua.tqs.omnicampus.plans.infrastructure.RentalPlanRepository;
@@ -67,6 +68,9 @@ class LateReturnIT extends AbstractOmniCampusIT {
 
     @Autowired
     private PlanRules planRules;
+
+    @Autowired
+    private PolicyService policy;
 
     @Autowired
     private LateReturnJob lateReturnJob;
@@ -111,7 +115,7 @@ class LateReturnIT extends AbstractOmniCampusIT {
         AppUser holder = api.endUser();
         RentalPlan plan = RentalPlan.subscribe(UUID.randomUUID().toString(), holder.getId(),
             bike.getId(), PlanType.MONTH, LocalDate.ofInstant(clock.instant(), CAMPUS), planRules.calendar(),
-            planRules.priceOf(PlanType.MONTH), planRules.deposit(), planRules.paymentValidity(), clock.instant());
+            planRules.priceOf(PlanType.MONTH), policy.deposit(), planRules.paymentValidity(), clock.instant());
         plan.activate();
         plans.saveAndFlush(plan);
         assertThat(plan.getEndDate()).isEqualTo(endDate);

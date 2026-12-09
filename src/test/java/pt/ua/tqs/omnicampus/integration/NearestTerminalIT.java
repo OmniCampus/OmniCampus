@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
 
+import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
@@ -54,7 +55,8 @@ class NearestTerminalIT extends AbstractOmniCampusIT {
     private String rectory;
 
     private String bearer(Role role) {
-        return api.bearer(role.name().toLowerCase() + "@uvs.example", role);
+        // The endpoint resolves the caller's group to filter the bike types (BR-04), so the account must exist.
+        return api.bearer(api.user(role));
     }
 
     private String terminal(String name, double metersNorth, int docks) throws Exception {
@@ -141,6 +143,29 @@ class NearestTerminalIT extends AbstractOmniCampusIT {
     @DisplayName("Without a token the nearest terminals are 401")
     void testAnonymous() throws Exception {
         mvc.perform(get("/api/terminals/nearest?from=" + library)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("The nearest search respects the bike types the caller's group may use (BR-04)")
+    void testNearestFiltersTheGroupsBikeTypes() throws Exception {
+        AppUser rider = api.user(Role.END_USER);
+        String manager = api.bearer(api.user(Role.CLIENT_MANAGER));
+        try {
+            setCargoGroups(manager, "STAFF");
+
+            mvc.perform(get("/api/terminals/nearest?latitude=%s&longitude=%s&need=BIKE&type=CARGO_BIKE"
+                    .formatted(latitude, longitude)).header("Authorization", api.bearer(rider)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        } finally {
+            setCargoGroups(manager, "STAFF,STUDENT");
+        }
+    }
+
+    private void setCargoGroups(String manager, String groups) throws Exception {
+        mvc.perform(patch("/api/rules/cargo-bike-groups").header("Authorization", manager)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"value\":\"%s\"}".formatted(groups)))
+            .andExpect(status().isOk());
     }
 
     @ParameterizedTest(name = "[{0}]")

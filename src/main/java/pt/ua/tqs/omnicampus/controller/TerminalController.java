@@ -49,7 +49,7 @@ public class TerminalController {
     @Operation(summary = "List terminals with their availability and free docks")
     public List<TerminalResponse> list(Authentication authentication,
             @RequestParam(required = false) BikeType type) {
-        return terminalService.list(CurrentUser.roleOf(authentication), type);
+        return terminalService.list(CurrentUser.roleOf(authentication), authentication.getName(), type);
     }
 
     /**
@@ -58,8 +58,9 @@ public class TerminalController {
      */
     @GetMapping("/nearest")
     @Operation(summary = "List the active terminals nearest to a location or a terminal, with a bike or a free dock")
-    public List<NearestTerminalResponse> nearest(@Valid @ParameterObject NearestTerminalQuery query) {
-        return terminalService.nearest(query);
+    public List<NearestTerminalResponse> nearest(@Valid @ParameterObject NearestTerminalQuery query,
+                                                 Authentication authentication) {
+        return terminalService.nearest(authentication.getName(), query);
     }
 
     @PatchMapping("/{id}/deactivate")
@@ -72,6 +73,6 @@ public class TerminalController {
     @GetMapping("/{id}")
     @Operation(summary = "Get a terminal with its free docks and the bikes in its docks")
     public TerminalDetailsResponse details(Authentication authentication, @PathVariable String id) {
-        return terminalService.details(CurrentUser.roleOf(authentication), id);
+        return terminalService.details(CurrentUser.roleOf(authentication), authentication.getName(), id);
     }
 }

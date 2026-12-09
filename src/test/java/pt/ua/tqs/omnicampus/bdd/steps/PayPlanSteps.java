@@ -14,6 +14,7 @@ import io.cucumber.java.en.When;
 import pt.ua.tqs.omnicampus.integration.MutableClock;
 import pt.ua.tqs.omnicampus.integration.RecordingPaymentGateway;
 import pt.ua.tqs.omnicampus.plans.application.PlanRules;
+import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.plans.domain.PlanType;
 import tools.jackson.databind.JsonNode;
 
@@ -27,6 +28,7 @@ public class PayPlanSteps {
     private final FleetFixture fleet;
     private final MutableClock clock;
     private final PlanRules rules;
+    private final PolicyService policy;
     private final RecordingPaymentGateway gateway;
 
     private String card = "tok_visa";
@@ -34,12 +36,13 @@ public class PayPlanSteps {
     private JsonNode plan;
     private String error;
 
-    public PayPlanSteps(ApiSession api, FleetFixture fleet, MutableClock clock, PlanRules rules,
+    public PayPlanSteps(ApiSession api, FleetFixture fleet, MutableClock clock, PlanRules rules, PolicyService policy,
                         RecordingPaymentGateway gateway) {
         this.api = api;
         this.fleet = fleet;
         this.clock = clock;
         this.rules = rules;
+        this.policy = policy;
         this.gateway = gateway;
     }
 
@@ -50,8 +53,8 @@ public class PayPlanSteps {
 
     @Given("the {string} plan costs {bigdecimal} EUR and the deposit is {bigdecimal} EUR")
     public void thePlanCostsAndTheDepositIs(String type, BigDecimal price, BigDecimal deposit) {
-        assertThat(rules.priceOf(PlanType.valueOf(type))).isEqualByComparingTo(price);
-        assertThat(rules.deposit()).isEqualByComparingTo(deposit);
+        assertThat(policy.planPrice(PlanType.valueOf(type))).isEqualByComparingTo(price);
+        assertThat(policy.deposit()).isEqualByComparingTo(deposit);
     }
 
     @Given("the payment gateway does not answer")

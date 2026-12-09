@@ -19,6 +19,7 @@ import pt.ua.tqs.omnicampus.integration.MutableClock;
 import pt.ua.tqs.omnicampus.payments.application.FineRules;
 import pt.ua.tqs.omnicampus.plans.application.LateReturnJob;
 import pt.ua.tqs.omnicampus.plans.application.PlanRules;
+import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import tools.jackson.databind.JsonNode;
 
 /** Steps of SCRUM-58. The plan dates are campus days, as in SCRUM-51. */
@@ -31,6 +32,7 @@ public class LateReturnSteps {
     private final MutableClock clock;
     private final PlanRules planRules;
     private final FineRules fineRules;
+    private final PolicyService policy;
     private final LateReturnJob lateReturns;
 
     private String planId;
@@ -39,12 +41,13 @@ public class LateReturnSteps {
     private JsonNode lateReturnsView;
 
     public LateReturnSteps(ApiSession api, FleetFixture fleet, MutableClock clock, PlanRules planRules,
-                           FineRules fineRules, LateReturnJob lateReturns) {
+                           FineRules fineRules, PolicyService policy, LateReturnJob lateReturns) {
         this.api = api;
         this.fleet = fleet;
         this.clock = clock;
         this.planRules = planRules;
         this.fineRules = fineRules;
+        this.policy = policy;
         this.lateReturns = lateReturns;
     }
 
@@ -55,7 +58,7 @@ public class LateReturnSteps {
 
     @Given("the deposit is {bigdecimal} EUR and the late-return fine is {bigdecimal} EUR per day")
     public void theRulesAre(BigDecimal deposit, BigDecimal perDay) {
-        assertThat(planRules.deposit()).isEqualByComparingTo(deposit);
+        assertThat(policy.deposit()).isEqualByComparingTo(deposit);
         assertThat(fineRules.lateReturnPerDay()).isEqualByComparingTo(perDay);
     }
 
@@ -103,7 +106,7 @@ public class LateReturnSteps {
     @Then("the deposit is forfeited")
     public void theDepositIsForfeited() {
         JsonNode entry = entry();
-        assertThat(entry.get("fine").decimalValue()).isEqualByComparingTo(planRules.deposit());
+        assertThat(entry.get("fine").decimalValue()).isEqualByComparingTo(policy.deposit());
         assertThat(entry.get("refund").decimalValue()).isEqualByComparingTo("0.00");
     }
 

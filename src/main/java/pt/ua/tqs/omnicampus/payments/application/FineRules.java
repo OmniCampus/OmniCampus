@@ -9,7 +9,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 import pt.ua.tqs.omnicampus.payments.domain.OvertimeFine;
 
 /**
- * The configurable fine amounts ({@code app.fines.*}); the client sets them with SCRUM-84.
+ * The configurable fine amounts ({@code app.fines.*}); the policy module reads them as defaults and the client manager
+ * changes them at runtime with SCRUM-84.
  *
  * @param overtimePerBlock the overtime fine per started block (BR-19, default 0.50 EUR)
  * @param overtimeBlock the length of a block of overtime (default 15 minutes)

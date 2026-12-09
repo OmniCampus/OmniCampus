@@ -35,6 +35,7 @@ public class OpenApiConfig {
     public static final String TICKETS = "Maintenance tickets";
     public static final String OPERATOR = "Fleet monitoring";
     public static final String PRIORITY_CLAIMS = "Priority claims";
+    public static final String RULES = "Rules of use";
     public static final String ACTIVITY = "Activity dashboard";
 
     @Bean
@@ -70,6 +71,8 @@ public class OpenApiConfig {
                 tag(OPERATOR, "Docks that are not charging and telemetry counters, for operators and technicians"),
                 tag(PRIORITY_CLAIMS, "End users declare the criteria that give priority in the waiting list, and "
                     + "the client manager verifies or rejects them (BR-03)"),
+                tag(RULES, "The client manager reads and changes the rules of use, and reads their audit trail "
+                    + "(BR-33)"),
                 tag(ACTIVITY, "The end user's own activity: current reservation or ride, plan or waiting request, "
                     + "past rides and money movements (BR-02)")));
     }

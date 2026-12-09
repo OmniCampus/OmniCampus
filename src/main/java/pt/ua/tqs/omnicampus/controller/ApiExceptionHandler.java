@@ -27,6 +27,7 @@ import pt.ua.tqs.omnicampus.domain.TerminalFullException;
 import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
+import pt.ua.tqs.omnicampus.policy.domain.InvalidRuleValueException;
 import pt.ua.tqs.omnicampus.domain.TicketAccessDeniedException;
 import pt.ua.tqs.omnicampus.payments.domain.FineAccessDeniedException;
 import pt.ua.tqs.omnicampus.payments.domain.PaymentGatewayUnavailableException;
@@ -57,6 +58,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(BusinessRuleViolationException.class)
     public ResponseEntity<ProblemDetail> handleBusinessRule(BusinessRuleViolationException exception) {
         return problem(HttpStatus.CONFLICT, exception.getMessage());
+    }
+
+    /** BR-33: a rule change with an invalid value is a 400, not a broken rule. */
+    @ExceptionHandler(InvalidRuleValueException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidRuleValue(InvalidRuleValueException exception) {
+        return problem(HttpStatus.BAD_REQUEST, exception.getMessage());
     }
 
     /** A full terminal also names the nearest terminals with a free dock (SCRUM-47). */

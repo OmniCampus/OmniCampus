@@ -23,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -34,13 +35,14 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.RideEnded;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
-import pt.ua.tqs.omnicampus.payments.application.FineRules;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.FineCreated;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
 import pt.ua.tqs.omnicampus.payments.domain.FineType;
+import pt.ua.tqs.omnicampus.payments.domain.OvertimeFine;
 import pt.ua.tqs.omnicampus.payments.infrastructure.FineRepository;
+import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.service.UserService;
 
 class FineServiceTest {
@@ -50,14 +52,16 @@ class FineServiceTest {
     private final FineRepository fines = mock(FineRepository.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final UserService users = mock(UserService.class);
-    private final FineService service = new FineService(fines,
-        new FineRules(new BigDecimal("0.50"), Duration.ofMinutes(15), new BigDecimal("10.00"),
-            new BigDecimal("2.00"), 30), users, events,
+    private final PolicyService policy = mock(PolicyService.class);
+    private final FineService service = new FineService(fines, policy, users, events,
         Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void setUp() {
         when(fines.save(any(Fine.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(policy.overtimeFineAmount(ArgumentMatchers.anyLong())).thenAnswer(invocation ->
+            OvertimeFine.amount(invocation.getArgument(0), new BigDecimal("0.50"), Duration.ofMinutes(15),
+                new BigDecimal("10.00")));
     }
 
     @Test
