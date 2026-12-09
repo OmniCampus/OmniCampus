@@ -19,7 +19,9 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.OfferAccessDeniedException;
 import pt.ua.tqs.omnicampus.domain.PlanBikeFreed;
+import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.dto.BikeResponse;
 import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
@@ -31,6 +33,7 @@ import pt.ua.tqs.omnicampus.plans.api.SubscribeRequest;
 import pt.ua.tqs.omnicampus.plans.api.SubscriptionResponse;
 import pt.ua.tqs.omnicampus.plans.api.WaitingRequestResponse;
 import pt.ua.tqs.omnicampus.plans.domain.PlanStatus;
+import pt.ua.tqs.omnicampus.plans.domain.PlanType;
 import pt.ua.tqs.omnicampus.plans.domain.RentalPlan;
 import pt.ua.tqs.omnicampus.plans.domain.WaitingListRequest;
 import pt.ua.tqs.omnicampus.plans.domain.WaitingStatus;
@@ -45,6 +48,7 @@ import pt.ua.tqs.omnicampus.service.UserService;
 public class PlanService {
 
     public static final String ACTIVE_PLAN = "user already has an active plan or waiting request";
+    public static final String OFFER_NOT_FOUND = "offer not found";
     public static final String REFUND_DECLINED = "deposit refund declined";
     /** The states that hold a bike and the user's place, so a second plan is refused (BR-12). */
     static final Set<PlanStatus> HOLDING = EnumSet.of(PlanStatus.PENDING_PAYMENT, PlanStatus.ACTIVE);
@@ -112,11 +116,7 @@ public class PlanService {
             Long position = waiting.getStatus() == WaitingStatus.WAITING ? positionOf(waiting) : null;
             return SubscriptionResponse.waiting(WaitingRequestResponse.of(waiting, position));
         }
-        // Refused inside this transaction, so the bike is released again when the user has no card to pay with.
-        checkout.requireCard(userId);
-        RentalPlan plan = planRepository.save(RentalPlan.subscribe(UUID.randomUUID().toString(), userId,
-            bike.get().id(), request.planType(), today, rules.calendar(), rules.priceOf(request.planType()),
-            rules.deposit(), rules.paymentValidity(), now));
+        RentalPlan plan = holdPlan(userId, bike.get(), request.planType(), today, now);
         LOG.info("{} plan {} for user {} with bike {}, waiting for payment", plan.getPlanType(), plan.getId(), userId,
             plan.getBikeId());
         return SubscriptionResponse.pendingPayment(PlanResponse.of(plan, bike.get().frameNumber()));
@@ -194,12 +194,15 @@ public class PlanService {
     /**
      * Offers every free plan bike of this type to the requests waiting for it, in the order of tier, then time
      * (BR-17), holding each bike for its applicant, until the bikes or the requests run out; returns how many offers
-     * were made. Requests and bikes are locked and skipped when locked, so concurrent runs never offer one bike twice
-     * or give one request two bikes. Accepting the offer, declining it and its 48-hour validity are SCRUM-56.
+     * were made. Offers whose 48 hours are over end first, so their bikes go to the next applicant (BR-18). Requests
+     * and bikes are locked and skipped when locked, so concurrent runs never offer one bike twice or give one request
+     * two bikes.
      */
     @Transactional
     public int offerFreePlanBikes(BikeType type) {
+        expireOffers(type);
         int offers = 0;
+        Instant expiresAt = clock.instant().plus(rules.offerValidity());
         Optional<WaitingListRequest> next = waitingList.findNextForUpdate(type.name());
         while (next.isPresent()) {
             Optional<BikeResponse> bike = bikes.holdFreePlanBike(type);
@@ -207,7 +210,7 @@ public class PlanService {
                 break;
             }
             WaitingListRequest request = next.get();
-            request.offer(bike.get().id());
+            request.offer(bike.get().id(), expiresAt);
             waitingList.save(request);
             waitingList.flush();
             offers++;
@@ -216,6 +219,80 @@ public class PlanService {
             next = waitingList.findNextForUpdate(type.name());
         }
         return offers;
+    }
+
+    /**
+     * Ends the offers of this bike type whose validity is over (BR-18): each request is EXPIRED and its bike released,
+     * so the offers that follow hand it to the next applicant.
+     */
+    private void expireOffers(BikeType type) {
+        for (WaitingListRequest stale : waitingList.findExpiredOffersForUpdate(type.name(), clock.instant())) {
+            String bikeId = stale.getOfferedBikeId();
+            stale.expire();
+            waitingList.save(stale);
+            bikes.releasePlanHold(bikeId);
+            LOG.info("offer of bike {} to waiting request {} expired", bikeId, stale.getId());
+        }
+    }
+
+    /**
+     * The caller accepts their offer: the plan is held for its payment (BR-14, SCRUM-52) and the request leaves the
+     * list. The row is locked, so a decline or the sweep racing this answer finds the offer taken.
+     */
+    @Transactional
+    public PlanResponse acceptOffer(String email, String offerId) {
+        WaitingListRequest offer = lockedOfferOf(email, offerId);
+        fines.requireNoUnpaidFines(offer.getUserId());
+        Instant now = clock.instant();
+        String bikeId = offer.getOfferedBikeId();
+        offer.accept(now);
+        LocalDate today = LocalDate.ofInstant(now, rules.timeZone());
+        // Checked before the bike is taken: a date outside the calendar is refused for everyone.
+        rules.calendar().endOf(offer.getPlanType(), today);
+        BikeResponse bike = bikes.get(bikeId);
+        RentalPlan plan = holdPlan(offer.getUserId(), bike, offer.getPlanType(), today, now);
+        waitingList.save(offer);
+        LOG.info("offer of bike {} accepted by user {}: {} plan {}", bikeId, offer.getUserId(), plan.getPlanType(),
+            plan.getId());
+        return PlanResponse.of(plan, bike.frameNumber());
+    }
+
+    /**
+     * The caller declines their offer (BR-18): the request is WITHDRAWN, the bike is released and offered to the next
+     * applicant now, not when the next sweep runs.
+     */
+    @Transactional
+    public void declineOffer(String email, String offerId) {
+        WaitingListRequest offer = lockedOfferOf(email, offerId);
+        String bikeId = offer.getOfferedBikeId();
+        offer.decline(clock.instant());
+        waitingList.save(offer);
+        waitingList.flush();
+        bikes.releasePlanHold(bikeId);
+        LOG.info("offer of bike {} declined by user {}", bikeId, offer.getUserId());
+        offerFreePlanBikes(offer.getBikeType());
+    }
+
+    /** The caller's open offer, locked so that an answer and the sweep cannot both take it, and never another's. */
+    private WaitingListRequest lockedOfferOf(String email, String offerId) {
+        WaitingListRequest offer = waitingList.findByIdForUpdate(offerId)
+            .orElseThrow(() -> new ResourceNotFoundException(OFFER_NOT_FOUND));
+        if (!offer.getUserId().equals(users.idOf(email))) {
+            throw new OfferAccessDeniedException();
+        }
+        return offer;
+    }
+
+    /**
+     * The plan that holding a bike creates, from today and with its price and deposit (BR-11, BR-13, BR-14). A free
+     * bike (SCRUM-51) and an accepted offer (SCRUM-56) both come through here, so the plan waits for its payment in
+     * one place.
+     */
+    private RentalPlan holdPlan(String userId, BikeResponse bike, PlanType planType, LocalDate today, Instant now) {
+        // Refused inside this transaction, so the bike is released again when the user has no card to pay with.
+        checkout.requireCard(userId);
+        return planRepository.save(RentalPlan.subscribe(UUID.randomUUID().toString(), userId, bike.id(), planType,
+            today, rules.calendar(), rules.priceOf(planType), rules.deposit(), rules.paymentValidity(), now));
     }
 
     /** The caller's plans, the latest first. */

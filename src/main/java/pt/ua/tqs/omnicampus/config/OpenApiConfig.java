@@ -29,6 +29,7 @@ public class OpenApiConfig {
     public static final String RIDES = "Rides";
     public static final String PLANS = "Rental plans";
     public static final String WAITING_LIST = "Waiting list";
+    public static final String OFFERS = "Offers";
     public static final String FINES = "Fines";
     public static final String PAYMENTS = "Payments";
     public static final String TICKETS = "Maintenance tickets";
@@ -61,6 +62,7 @@ public class OpenApiConfig {
                 tag(RIDES, "End users start a ride, end it at a terminal and see their rides"),
                 tag(PLANS, "End users subscribe to a rental plan and see their plans"),
                 tag(WAITING_LIST, "The requests waiting for a plan bike, with their position"),
+                tag(OFFERS, "End users accept or decline the plan bike offered to them, within its 48 hours"),
                 tag(FINES, "End users see their fines"),
                 tag(PAYMENTS, "End users register their card and pay a fine with it; each charge carries an "
                     + "idempotency key, so a retry is never charged twice (BR-25)"),

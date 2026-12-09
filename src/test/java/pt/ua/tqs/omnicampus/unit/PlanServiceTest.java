@@ -30,6 +30,7 @@ import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.OfferAccessDeniedException;
 import pt.ua.tqs.omnicampus.domain.PlanBikeFreed;
 import pt.ua.tqs.omnicampus.domain.PriorityTier;
 import pt.ua.tqs.omnicampus.dto.BikeResponse;
@@ -73,7 +74,7 @@ class PlanServiceTest {
     private final PaymentService payments = mock(PaymentService.class);
     private final PlanRules rules = new PlanRules(CAMPUS, 30, new BigDecimal("15.00"), new BigDecimal("60.00"),
         new BigDecimal("100.00"), new BigDecimal("50.00"), Duration.ofHours(48),
-        List.of(LocalDate.parse("2027-02-05")), List.of(LocalDate.parse("2027-07-31")));
+        List.of(LocalDate.parse("2027-02-05")), List.of(LocalDate.parse("2027-07-31")), Duration.ofHours(48));
     private final PlanService service = new PlanService(plans, waiting, bikes, users, fines, claims, rules, checkout,
         payments,
         Clock.fixed(NOW, ZoneOffset.UTC));
@@ -308,6 +309,109 @@ class PlanServiceTest {
 
         assertThatThrownBy(() -> service.subscribe(EMAIL, new SubscribeRequest(PlanType.MONTH, BikeType.E_BIKE)))
             .hasMessage("user already has an active plan or waiting request");
+    }
+
+    // ---- SCRUM-56: accepting and declining an offer (BR-14, BR-18)
+
+    private WaitingListRequest offeredRequest(String id, String userId) {
+        WaitingListRequest request = WaitingListRequest.join(id, userId, PlanType.YEAR, BikeType.E_BIKE,
+            PriorityTier.TIER_3, NOW);
+        request.offer("b-9", NOW.plus(Duration.ofHours(48)));
+        return request;
+    }
+
+    @Test
+    @DisplayName("An offer made in time carries the bike and a deadline 48 hours ahead (BR-18)")
+    void testOfferCarriesItsDeadline() {
+        WaitingListRequest head = waitingRequest("w-1", PriorityTier.TIER_3);
+        when(waiting.findNextForUpdate("E_BIKE")).thenReturn(Optional.of(head), Optional.empty());
+        when(bikes.holdFreePlanBike(BikeType.E_BIKE)).thenReturn(Optional.of(freeBike("b-9")));
+
+        service.offerFreePlanBikes(BikeType.E_BIKE);
+
+        assertThat(head.getOfferExpiresAt()).isEqualTo(NOW.plus(rules.offerValidity()));
+        assertThat(head.getOfferExpiresAt()).isEqualTo(Instant.parse("2026-11-22T10:00:00Z"));
+    }
+
+    @Test
+    @DisplayName("Accepting an offer holds the plan of the offered bike for its payment (BR-14, SCRUM-52)")
+    void testAcceptOffer() {
+        WaitingListRequest offer = offeredRequest("w-1", "u-1");
+        when(users.idOf(EMAIL)).thenReturn("u-1");
+        when(waiting.findByIdForUpdate("w-1")).thenReturn(Optional.of(offer));
+        when(bikes.get("b-9")).thenReturn(freeBike("b-9"));
+
+        PlanResponse plan = service.acceptOffer(EMAIL, "w-1");
+
+        assertThat(plan.status()).isEqualTo(PlanStatus.PENDING_PAYMENT);
+        assertThat(plan.bikeId()).isEqualTo("b-9");
+        assertThat(plan.planType()).isEqualTo(PlanType.YEAR);
+        assertThat(plan.startDate()).isEqualTo(LocalDate.parse("2026-11-20"));
+        assertThat(plan.price()).isEqualTo(new BigDecimal("100.00"));
+        assertThat(offer.getStatus()).isEqualTo(WaitingStatus.ACTIVE);
+        verify(checkout).requireCard("u-1");
+        verify(waiting).save(offer);
+    }
+
+    @Test
+    @DisplayName("An offer can only be answered by its applicant (BR-02)")
+    void testOnlyItsApplicantAnswers() {
+        when(users.idOf(EMAIL)).thenReturn("u-1");
+        when(waiting.findByIdForUpdate("w-1")).thenReturn(Optional.of(offeredRequest("w-1", "u-2")));
+
+        assertThatThrownBy(() -> service.acceptOffer(EMAIL, "w-1"))
+            .isInstanceOf(OfferAccessDeniedException.class);
+        assertThatThrownBy(() -> service.declineOffer(EMAIL, "w-1"))
+            .isInstanceOf(OfferAccessDeniedException.class);
+        verify(plans, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("An offer whose 48 hours are over cannot be accepted, and no plan is created (BR-18)")
+    void testAcceptExpiredOffer() {
+        WaitingListRequest offer = WaitingListRequest.join("w-1", "u-1", PlanType.YEAR, BikeType.E_BIKE,
+            PriorityTier.TIER_3, NOW);
+        offer.offer("b-9", NOW);
+        when(users.idOf(EMAIL)).thenReturn("u-1");
+        when(waiting.findByIdForUpdate("w-1")).thenReturn(Optional.of(offer));
+
+        assertThatThrownBy(() -> service.acceptOffer(EMAIL, "w-1"))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("offer has expired");
+        verify(plans, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("A declined offer releases its bike, and the next applicant receives it (BR-18)")
+    void testDeclineOffer() {
+        WaitingListRequest offer = offeredRequest("w-1", "u-1");
+        WaitingListRequest next = waitingRequest("w-2", PriorityTier.TIER_4);
+        when(users.idOf(EMAIL)).thenReturn("u-1");
+        when(waiting.findByIdForUpdate("w-1")).thenReturn(Optional.of(offer));
+        when(waiting.findNextForUpdate("E_BIKE")).thenReturn(Optional.of(next), Optional.empty());
+        when(bikes.holdFreePlanBike(BikeType.E_BIKE)).thenReturn(Optional.of(freeBike("b-9")));
+
+        service.declineOffer(EMAIL, "w-1");
+
+        assertThat(offer.getStatus()).isEqualTo(WaitingStatus.WITHDRAWN);
+        verify(bikes).releasePlanHold("b-9");
+        assertThat(next.getOfferedBikeId()).isEqualTo("b-9");
+    }
+
+    @Test
+    @DisplayName("An offer not answered in 48 hours is EXPIRED when the list is processed, and the bike moves on (BR-18)")
+    void testExpiredOfferIsSwept() {
+        WaitingListRequest stale = offeredRequest("w-1", "u-1");
+        WaitingListRequest next = waitingRequest("w-2", PriorityTier.TIER_4);
+        when(waiting.findExpiredOffersForUpdate("E_BIKE", NOW)).thenReturn(List.of(stale));
+        when(waiting.findNextForUpdate("E_BIKE")).thenReturn(Optional.of(next), Optional.empty());
+        when(bikes.holdFreePlanBike(BikeType.E_BIKE)).thenReturn(Optional.of(freeBike("b-9")));
+
+        assertThat(service.offerFreePlanBikes(BikeType.E_BIKE)).isEqualTo(1);
+
+        assertThat(stale.getStatus()).isEqualTo(WaitingStatus.EXPIRED);
+        verify(bikes).releasePlanHold("b-9");
+        assertThat(next.getOfferedBikeId()).isEqualTo("b-9");
     }
 
     private RentalPlan paidPlan(String id) {

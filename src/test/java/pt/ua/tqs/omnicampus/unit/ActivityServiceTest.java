@@ -147,7 +147,7 @@ class ActivityServiceTest {
             LocalDate.of(2027, 2, 5), new BigDecimal("60.00"), new BigDecimal("50.00"), DepositStatus.HELD,
             PlanStatus.ACTIVE);
         WaitingRequestResponse waiting = new WaitingRequestResponse("w-1", PlanType.MONTH, BikeType.CARGO_BIKE,
-            WaitingStatus.WAITING, NOW, 3, 3L, null);
+            WaitingStatus.WAITING, NOW, 3, 3L, null, null);
         when(plans.listOwn(EMAIL)).thenReturn(List.of(active));
         when(plans.listOwnRequests(EMAIL)).thenReturn(List.of(waiting));
 

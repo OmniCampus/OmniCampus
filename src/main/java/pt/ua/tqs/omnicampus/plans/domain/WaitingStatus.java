@@ -1,7 +1,14 @@
 package pt.ua.tqs.omnicampus.plans.domain;
 
-/** Where a waiting-list request stands: WAITING in the list, or OFFERED a plan bike held for it (SCRUM-55). */
+/**
+ * Where a waiting-list request stands (Product Specification, section 3): WAITING in the list, OFFERED a plan bike
+ * held for it (SCRUM-55), then ACTIVE when the offer is accepted (SCRUM-56) or ended as EXPIRED (not answered in 48
+ * hours) or WITHDRAWN (the applicant declined the offer and leaves the list).
+ */
 public enum WaitingStatus {
     WAITING,
-    OFFERED
+    OFFERED,
+    ACTIVE,
+    EXPIRED,
+    WITHDRAWN
 }

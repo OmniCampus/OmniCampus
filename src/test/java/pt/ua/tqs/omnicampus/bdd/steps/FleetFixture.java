@@ -180,10 +180,14 @@ public class FleetFixture {
 
     /**
      * Makes every free plan bike of the type busy, as a scenario about a scarce type needs (SCRUM-51, SCRUM-54). The
-     * database is shared by the whole run, so other scenarios and tests may have left free plan bikes behind; none of
-     * them needs one later.
+     * database is shared by the whole run, so other scenarios and tests may have left free plan bikes behind; an offer
+     * left for one of them would end at its deadline and release it (SCRUM-56), so those go out of service as well.
      */
     public void noFreePlanBike(String type) {
+        jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE id IN (SELECT offered_bike_id"
+            + " FROM waiting_list_requests WHERE bike_type = ? AND status = 'OFFERED')", type);
+        jdbc.update("UPDATE waiting_list_requests SET status = 'EXPIRED', offered_bike_id = NULL,"
+            + " offer_expires_at = NULL WHERE bike_type = ? AND status = 'OFFERED'", type);
         jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE bike_usage = 'PLAN' AND type = ? AND state = 'AVAILABLE'",
             type);
     }

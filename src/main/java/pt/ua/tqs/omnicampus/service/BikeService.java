@@ -114,6 +114,12 @@ public class BikeService {
         });
     }
 
+    /** Releases the plan bike held for an offer that was declined or expired (SCRUM-56, BR-18). */
+    @Transactional
+    public void releasePlanHold(String bikeId) {
+        change(bikeId, Bike::releasePlanHold);
+    }
+
     /**
      * Puts a bike in MAINTENANCE with no open ticket back into service (SCRUM-72, BR-26). A plan bike that becomes free
      * is announced, so that the waiting list offers it first (SCRUM-55, BR-17).
@@ -150,10 +156,16 @@ public class BikeService {
         }
     }
 
-    /** BR-14: an unpaid plan expired, so its bike is free again for the next plan or the waiting list. */
+    /**
+     * BR-14: an unpaid plan expired, so its bike is free again. Like an activated bike, a free plan bike is announced
+     * so that the waiting list offers it to the next applicant first (BR-17, SCRUM-55).
+     */
     @Transactional
     public void releaseFromPlan(String bikeId) {
-        change(bikeId, Bike::releaseFromPlan);
+        BikeResponse bike = change(bikeId, Bike::releaseFromPlan);
+        if (bike.usage() == BikeUsage.PLAN && bike.state() == BikeState.AVAILABLE) {
+            events.publishEvent(new PlanBikeFreed(bike.id(), bike.type()));
+        }
     }
 
     @Transactional(readOnly = true)

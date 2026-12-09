@@ -62,7 +62,7 @@ class PlanCheckoutTest {
     private final UserService users = mock(UserService.class);
     private final PlanRules rules = new PlanRules(CAMPUS, 30, new BigDecimal("15.00"), new BigDecimal("60.00"),
         new BigDecimal("100.00"), new BigDecimal("50.00"), Duration.ofHours(48),
-        List.of(LocalDate.parse("2027-02-05")), List.of(LocalDate.parse("2027-07-31")));
+        List.of(LocalDate.parse("2027-02-05")), List.of(LocalDate.parse("2027-07-31")), Duration.ofHours(48));
     private final PlanCheckout checkout = new PlanCheckout(plans, attempts, bikes, fines, users, rules,
         Clock.fixed(NOW, ZoneOffset.UTC));
 

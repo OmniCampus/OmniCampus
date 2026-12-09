@@ -42,4 +42,17 @@ public interface WaitingListRepository extends JpaRepository<WaitingListRequest,
     @Query(value = "SELECT * FROM waiting_list_requests WHERE bike_type = :bikeType AND status = 'WAITING'"
         + " ORDER BY priority_tier, requested_at, id LIMIT 1 FOR UPDATE SKIP LOCKED", nativeQuery = true)
     Optional<WaitingListRequest> findNextForUpdate(@Param("bikeType") String bikeType);
+
+    /** The request this offer belongs to, locked until the transaction ends, so an answer and the sweep cannot race. */
+    @Query(value = "SELECT * FROM waiting_list_requests WHERE id = :id FOR UPDATE", nativeQuery = true)
+    Optional<WaitingListRequest> findByIdForUpdate(@Param("id") String id);
+
+    /**
+     * The offers of this bike type whose validity is over at {@code now} (BR-18), locked until the transaction ends; an
+     * offer another run is already handling is skipped.
+     */
+    @Query(value = "SELECT * FROM waiting_list_requests WHERE bike_type = :bikeType AND status = 'OFFERED'"
+        + " AND offer_expires_at <= :now ORDER BY offer_expires_at, id FOR UPDATE SKIP LOCKED", nativeQuery = true)
+    List<WaitingListRequest> findExpiredOffersForUpdate(@Param("bikeType") String bikeType,
+                                                        @Param("now") Instant now);
 }

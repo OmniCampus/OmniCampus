@@ -92,6 +92,8 @@ app:
   plans:
     # How often free plan bikes are offered to the waiting list again, in case an offer was lost (SCRUM-55).
     offer-sweep-interval: ${PLANS_OFFER_SWEEP_INTERVAL:PT1M}
+    # BR-18: how long an offer holds its plan bike before the next applicant gets it (SCRUM-56).
+    offer-validity: ${PLANS_OFFER_VALIDITY:PT48H}
     time-zone: Europe/Lisbon
     month-days: ${PLANS_MONTH_DAYS:30}
     month-price: ${PLANS_MONTH_PRICE:15.00}
