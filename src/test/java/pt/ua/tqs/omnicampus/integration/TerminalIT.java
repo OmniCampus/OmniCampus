@@ -29,15 +29,11 @@ import org.springframework.test.web.servlet.ResultActions;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
-import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 
 class TerminalIT extends AbstractOmniCampusIT {
 
     @Autowired
     private MockMvc mvc;
-
-    @Autowired
-    private JwtTokenProvider tokenProvider;
 
     @Autowired
     private TerminalRepository terminalRepository;
@@ -48,7 +44,7 @@ class TerminalIT extends AbstractOmniCampusIT {
     }
 
     private String bearer(Role role) {
-        return "Bearer " + tokenProvider.generateToken(role.name().toLowerCase() + "@uvs.example", role);
+        return bearerOf(role);
     }
 
     private ResultActions register(Role role, String name, int docks,

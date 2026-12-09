@@ -11,8 +11,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
-import pt.ua.tqs.omnicampus.domain.Role;
-import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 import tools.jackson.databind.JsonNode;
 
 public class AvailabilitySteps {
@@ -20,7 +18,7 @@ public class AvailabilitySteps {
     private static final String DEPOT = "Depot";
 
     private final ApiSession api;
-    private final JwtTokenProvider tokens;
+    private final FleetFixture fleet;
     private final JdbcTemplate jdbc;
 
     // Terminal names and frame numbers are unique and the DB is shared across the run.
@@ -28,9 +26,9 @@ public class AvailabilitySteps {
     private final Map<String, String> terminalIds = new HashMap<>();
     private int bikes;
 
-    public AvailabilitySteps(ApiSession api, JwtTokenProvider tokens, JdbcTemplate jdbc) {
+    public AvailabilitySteps(ApiSession api, FleetFixture fleet, JdbcTemplate jdbc) {
         this.api = api;
-        this.tokens = tokens;
+        this.fleet = fleet;
         this.jdbc = jdbc;
     }
 
@@ -94,7 +92,7 @@ public class AvailabilitySteps {
     }
 
     private void terminal(String name) {
-        api.token(tokens.generateToken("operator@uvs.example", Role.OPERATOR));
+        api.token(fleet.operatorToken());
         api.send("POST", "/api/terminals",
             Map.of("name", name + " " + suffix, "docks", 12, "latitude", 40.6303, "longitude", -8.6575));
         assertThat(api.status()).isEqualTo(201);
@@ -103,7 +101,7 @@ public class AvailabilitySteps {
 
     /** Registers bikes through the API, then sets the state directly: the lifecycle commands are SCRUM-72. */
     private void dock(String terminal, int count, String type, String state, String usage) {
-        api.token(tokens.generateToken("operator@uvs.example", Role.OPERATOR));
+        api.token(fleet.operatorToken());
         for (int i = 0; i < count; i++) {
             api.send("POST", "/api/bikes", Map.of("frameNumber", "AV-" + suffix + "-" + bikes++,
                 "type", type, "usage", usage, "terminalId", terminalIds.get(terminal)));
@@ -116,8 +114,9 @@ public class AvailabilitySteps {
         }
     }
 
+    /** The scenario user is a real account: listing the terminals needs the group of one (BR-04). */
     private void asEndUser() {
-        api.token(tokens.generateToken("ines.carvalho@uvs.example", Role.END_USER));
+        api.token(fleet.myToken());
     }
 
     private JsonNode listed(String terminal) {

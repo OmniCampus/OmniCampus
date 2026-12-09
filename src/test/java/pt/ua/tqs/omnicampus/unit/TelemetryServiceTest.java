@@ -21,10 +21,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.context.ApplicationEventPublisher;
 
+import pt.ua.tqs.omnicampus.domain.FaultEvent;
 import pt.ua.tqs.omnicampus.domain.TelemetryOutcome;
 import pt.ua.tqs.omnicampus.domain.TelemetryReading;
 import pt.ua.tqs.omnicampus.domain.Terminal;
+import pt.ua.tqs.omnicampus.domain.VehicleFaultReported;
 import pt.ua.tqs.omnicampus.dto.TelemetryStatsResponse;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.BikeTelemetryState;
@@ -38,7 +41,9 @@ class TelemetryServiceTest {
 
     private final BikeRepository bikes = mock(BikeRepository.class);
     private final TerminalRepository terminals = mock(TerminalRepository.class);
-    private final TelemetryService service = new TelemetryService(bikes, terminals, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final TelemetryService service = new TelemetryService(bikes, terminals, events,
+        Clock.fixed(NOW, ZoneOffset.UTC));
 
     private static TelemetryReading docked(String frame, Instant at) {
         return new TelemetryReading(frame, at, 64, true, 40.631, -8.659, "t-1", true);
@@ -164,5 +169,25 @@ class TelemetryServiceTest {
             TelemetryOutcome.OUT_OF_ORDER).doesNotContainKey(TelemetryOutcome.APPLIED);
         assertThat(service.stats().discarded()).contains(entry(TelemetryOutcome.INVALID, 2L),
             entry(TelemetryOutcome.UNKNOWN_BIKE, 0L));
+    }
+
+    @Test
+    @DisplayName("A fault event of a registered bike is published for maintenance to open a ticket (SCRUM-82)")
+    void testFaultReported() {
+        registered("UVS-0042", "b-1");
+
+        assertThat(service.acceptFault(new FaultEvent(" uvs-0042 ", NOW, "brake")))
+            .isEqualTo(TelemetryOutcome.APPLIED);
+        verify(events).publishEvent(new VehicleFaultReported("b-1", "BRAKE"));
+    }
+
+    @Test
+    @DisplayName("A fault event of an unregistered bike is discarded and opens no ticket (BR-32)")
+    void testFaultOfUnknownBike() {
+        when(bikes.findTelemetryStateByFrameNumber("GHOST")).thenReturn(Optional.empty());
+
+        assertThat(service.acceptFault(new FaultEvent("GHOST", NOW, "BRAKE")))
+            .isEqualTo(TelemetryOutcome.UNKNOWN_BIKE);
+        verify(events, never()).publishEvent(any());
     }
 }

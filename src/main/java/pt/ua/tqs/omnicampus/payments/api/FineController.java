@@ -23,10 +23,17 @@ public class FineController {
         this.fines = fines;
     }
 
-    /** The caller's own fines (BR-02); paying and contesting them come with SCRUM-61 and SCRUM-63. */
+    /** The caller's own fines (BR-02); contesting them comes with SCRUM-63. */
     @GetMapping
     @Operation(summary = "List the caller's fines")
     public List<FineResponse> listOwn(Authentication authentication) {
         return fines.listOwn(authentication.getName());
+    }
+
+    /** BR-21: the caller's no-shows in the window the fine counts, and whether the second one already warned them. */
+    @GetMapping("/no-shows")
+    @Operation(summary = "Own no-shows in the fine window and whether the user has been warned")
+    public NoShowStanding noShowStanding(Authentication authentication) {
+        return fines.noShowStanding(authentication.getName());
     }
 }

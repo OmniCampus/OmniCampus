@@ -1,6 +1,8 @@
 package pt.ua.tqs.omnicampus.payments.domain;
 
-/** Why a fine was given; the late-return, no-show and damage fines come with their stories. */
+/** Why a fine was given; the damage fine comes with its story. */
 public enum FineType {
-    OVERTIME
+    OVERTIME,
+    NO_SHOW,
+    LATE_RETURN
 }

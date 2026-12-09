@@ -30,7 +30,6 @@ import pt.ua.tqs.omnicampus.domain.TelemetryReading;
 import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
-import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 import pt.ua.tqs.omnicampus.service.TelemetryPort;
 
 /** Docks flagged as not charging (SCRUM-49, BR-10): the readings go through the telemetry port. */
@@ -41,9 +40,6 @@ class ChargingIT extends AbstractOmniCampusIT {
 
     @Autowired
     private MockMvc mvc;
-
-    @Autowired
-    private JwtTokenProvider tokenProvider;
 
     @Autowired
     private TelemetryPort telemetry;
@@ -57,7 +53,7 @@ class ChargingIT extends AbstractOmniCampusIT {
     private final Instant now = Instant.now();
 
     private String bearer(Role role) {
-        return "Bearer " + tokenProvider.generateToken(role.name().toLowerCase() + "@uvs.example", role);
+        return bearerOf(role);
     }
 
     private static String unique(String prefix) {
