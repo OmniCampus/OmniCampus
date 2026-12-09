@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import io.cucumber.spring.ScenarioScope;
 import pt.ua.tqs.omnicampus.domain.AppUser;
+import pt.ua.tqs.omnicampus.domain.FaultEvent;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.TelemetryOutcome;
 import pt.ua.tqs.omnicampus.domain.TelemetryReading;
@@ -241,6 +242,12 @@ public class FleetFixture {
 
     public Instant now() {
         return clock.instant();
+    }
+
+    /** Reports a fault of the bike through the telemetry port, as the in-memory adapter does (SCRUM-82). */
+    public void reportFault(String id, String code) {
+        TelemetryOutcome outcome = telemetry.acceptFault(new FaultEvent(frameNumbers.get(id), clock.instant(), code));
+        assertThat(outcome).as("fault accepted").isEqualTo(TelemetryOutcome.APPLIED);
     }
 
     // ---- users

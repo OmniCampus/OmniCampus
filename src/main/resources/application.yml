@@ -55,6 +55,8 @@ app:
       enabled: ${TELEMETRY_MQTT_ENABLED:true}
       url: ${MQTT_URL:tcp://localhost:1883}
       topic: fleet/+/telemetry
+      # The fault events that open maintenance tickets (SCRUM-82, BR-29).
+      events-topic: fleet/+/events
       client-id: omnicampus-platform
   # BR-04: a bike is offered only if its last telemetry is younger than this and its battery is at least the
   # threshold (percentage, SCRUM-50).
@@ -94,11 +96,14 @@ app:
     timeout: ${PAYMENTS_TIMEOUT:10s}
     attempts: ${PAYMENTS_ATTEMPTS:2}
     sweep-interval: ${PAYMENTS_SWEEP_INTERVAL:60s}
-  # BR-29: the time to repair a maintenance ticket, by severity.
+  # BR-29: the time to repair a maintenance ticket, by severity, and the fault codes whose ticket is HIGH (SCRUM-82);
+  # every other code the fleet reports opens a NORMAL ticket.
   maintenance:
     sla:
       high: ${MAINTENANCE_SLA_HIGH:8h}
       normal: ${MAINTENANCE_SLA_NORMAL:48h}
+    faults:
+      high: ${MAINTENANCE_HIGH_FAULTS:BRAKE,LOCK}
   # BR-11: rental plans, their prices (EUR), the refundable deposit (BR-14) and the academic calendar 2026/27 (the
   # client adds the next one with SCRUM-84); plans start and end on whole campus days.
   plans:

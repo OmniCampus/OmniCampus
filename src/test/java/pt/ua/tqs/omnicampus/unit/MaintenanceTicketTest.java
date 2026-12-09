@@ -53,6 +53,20 @@ class MaintenanceTicketTest {
     }
 
     @Test
+    @DisplayName("A ticket opened from a fault keeps the code and the severity of the fault (SCRUM-82)")
+    void testForFault() {
+        Instant openedAt = Instant.parse("2026-11-24T10:00:00Z");
+
+        MaintenanceTicket ticket = MaintenanceTicket.forFault("k-1", "b-1", TicketSeverity.HIGH, "BRAKE", openedAt,
+            sla.of(TicketSeverity.HIGH));
+
+        assertThat(ticket.getFaultCode()).isEqualTo("BRAKE");
+        assertThat(ticket.getSeverity()).isEqualTo(TicketSeverity.HIGH);
+        assertThat(ticket.getDeadline()).isEqualTo(openedAt.plus(Duration.ofHours(8)));
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.OPEN);
+    }
+
+    @Test
     @DisplayName("Assigning an open ticket makes it ASSIGNED to that technician; it can be reassigned")
     void testAssign() {
         MaintenanceTicket ticket = MaintenanceTicket.open("k-1", "b-1", TicketSeverity.NORMAL, null,

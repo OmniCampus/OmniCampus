@@ -105,6 +105,12 @@ public class BikeService {
         return change(id, Bike::ticketClosed);
     }
 
+    /** Whether the bike is retired, and so never returns to service (SCRUM-72, BR-26). */
+    @Transactional(readOnly = true)
+    public boolean isRetired(String id) {
+        return bikeRepository.findById(id).map(bike -> bike.getState() == BikeState.RETIRED).orElse(false);
+    }
+
     /** Holds a free plan bike of this type for a new plan, if there is one (SCRUM-51, BR-13). */
     @Transactional
     public Optional<BikeResponse> holdFreePlanBike(BikeType type) {
