@@ -174,12 +174,12 @@ class PlanCheckoutTest {
     }
 
     @Test
-    @DisplayName("A renewal in the last 7 days is one attempt of the new price, under the plan's next key (BR-15)")
+    @DisplayName("A renewal in the last 7 days is one attempt of the new price, under a renewal key (BR-15)")
     void testBeginRenewal() {
         RentalPlan plan = planInItsLastDays();
         when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
-        ChargeStep step = new ChargeStep("pay-3", "tok_visa", new BigDecimal("15.00"), "plan-p-1-1", true);
-        when(attempts.beginPlanCharge("p-1", "u-1", new BigDecimal("15.00"))).thenReturn(step);
+        ChargeStep step = new ChargeStep("pay-3", "tok_visa", new BigDecimal("15.00"), "renewal-plan-p-1-0", true);
+        when(attempts.beginPlanRenewal("p-1", "u-1", new BigDecimal("15.00"))).thenReturn(step);
 
         assertThat(checkout.beginRenewal(EMAIL, "p-1", new BigDecimal("15.00"))).isEqualTo(step);
     }
@@ -192,7 +192,7 @@ class PlanCheckoutTest {
         assertThatThrownBy(() -> checkout.beginRenewal(EMAIL, "p-1", new BigDecimal("60.00")))
             .isInstanceOf(BusinessRuleViolationException.class)
             .hasMessage("plan can be renewed only in its last 7 days");
-        verify(attempts, never()).beginPlanCharge(any(), any(), any());
+        verify(attempts, never()).beginPlanRenewal(any(), any(), any());
     }
 
     @Test
@@ -203,7 +203,7 @@ class PlanCheckoutTest {
 
         assertThatThrownBy(() -> checkout.beginRenewal(EMAIL, "p-1", new BigDecimal("15.00")))
             .isInstanceOf(BusinessRuleViolationException.class).hasMessage("unpaid fines");
-        verify(attempts, never()).beginPlanCharge(any(), any(), any());
+        verify(attempts, never()).beginPlanRenewal(any(), any(), any());
     }
 
     @Test
@@ -213,8 +213,8 @@ class PlanCheckoutTest {
         LocalDate end = plan.getEndDate();
         LocalDate renewedEnd = end.plusDays(30);
         when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
-        Payment renewal = Payment.forPlan("pay-3", "u-1", "p-1", new BigDecimal("15.00"), PaymentKind.CHARGE,
-            "plan-p-1-1", NOW);
+        Payment renewal = Payment.forPlan("pay-3", "u-1", "p-1", new BigDecimal("15.00"), PaymentKind.RENEWAL,
+            "renewal-plan-p-1-0", NOW);
         when(attempts.settlePlan("pay-3", ChargeOutcome.DECLINED)).thenReturn(renewal);
         when(attempts.settlePlan("pay-3", ChargeOutcome.AUTHORISED)).thenReturn(renewal);
 

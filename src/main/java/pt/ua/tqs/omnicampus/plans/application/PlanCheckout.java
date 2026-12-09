@@ -35,8 +35,8 @@ import pt.ua.tqs.omnicampus.service.UserService;
 @Service
 public class PlanCheckout {
 
-    public static final String NOT_ENDED = "plan has not ended";
     public static final String NOT_RETURNED = "bike was not returned";
+    private static final String PLAN_NOT_FOUND = "plan not found";
 
     /** The plan to close and, when it holds a deposit, the refund attempt to send to the gateway. */
     public record Closing(RentalPlan plan, Optional<ChargeStep> refund) {
@@ -93,9 +93,9 @@ public class PlanCheckout {
     }
 
     /**
-     * Locks the caller's plan that ended with its bike returned, settles its late-return fines from the deposit
-     * (BR-20) and prepares the refund of what is left (BR-14). A deposit fully taken by fines is forfeited, with no
-     * gateway call.
+     * Locks the caller's plan whose bike was returned, at its end or early (SCRUM-53, BR-15), settles its late-return
+     * fines from the deposit (BR-20) and prepares the refund of what is left (BR-14); the price is never refunded. A
+     * deposit fully taken by fines is forfeited, with no gateway call.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Closing beginRefund(String email, String planId) {
@@ -104,8 +104,7 @@ public class PlanCheckout {
         BigDecimal refundable = refundableDepositOf(plan);
         if (refundable.signum() == 0) {
             settleFinesFromDeposit(plan);
-            plan.close();
-            plans.save(plan);
+            closeWithBikeReturned(plan);
             return new Closing(plan, Optional.empty());
         }
         return new Closing(plan, Optional.of(attempts.beginPlanRefund(plan.getId(), plan.getUserId(), refundable)));
@@ -119,10 +118,57 @@ public class PlanCheckout {
         if (outcome == ChargeOutcome.AUTHORISED && plan.getStatus() == PlanStatus.ACTIVE) {
             settleFinesFromDeposit(plan);
             plan.refundDeposit();
-            plan.close();
+            closeWithBikeReturned(plan);
+        }
+        return plan;
+    }
+
+    /** The plan is closed and its bike waits for the operator's inspection before it is offered again (SCRUM-53). */
+    private void closeWithBikeReturned(RentalPlan plan) {
+        plan.close();
+        plans.save(plan);
+        bikes.returnFromPlan(plan.getBikeId());
+    }
+
+    /**
+     * The caller's plan, if it can be renewed now (SCRUM-53, BR-15): active, in its last 7 days, and with no unpaid
+     * fine (BR-23). Read before the priority of the waiting list is checked, and checked again under the lock.
+     */
+    @Transactional(readOnly = true)
+    public RentalPlan renewable(String email, String planId) {
+        RentalPlan plan = plans.findById(planId).orElseThrow(() -> new ResourceNotFoundException(PLAN_NOT_FOUND));
+        requireOwner(plan, email);
+        requireRenewable(plan);
+        return plan;
+    }
+
+    /** Locks the caller's renewable plan and returns the attempt that charges the price of the next period (BR-15). */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public ChargeStep beginRenewal(String email, String planId, BigDecimal price) {
+        RentalPlan plan = lock(email, planId);
+        requireRenewable(plan);
+        return attempts.beginPlanRenewal(plan.getId(), plan.getUserId(), price);
+    }
+
+    /**
+     * Records the gateway's answer to a renewal and, when it authorised, moves the end of the plan to {@code newEnd}
+     * at the price charged (BR-15). An answer settled twice moves it once.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public RentalPlan settleRenewal(String paymentId, ChargeOutcome outcome, LocalDate newEnd) {
+        Payment payment = attempts.settlePlan(paymentId, outcome);
+        RentalPlan plan = lockById(payment.getPlanId());
+        if (outcome == ChargeOutcome.AUTHORISED && plan.getStatus() == PlanStatus.ACTIVE
+            && plan.getEndDate().isBefore(newEnd)) {
+            plan.renew(newEnd, payment.getAmount());
             plans.save(plan);
         }
         return plan;
+    }
+
+    private void requireRenewable(RentalPlan plan) {
+        plan.requireRenewable(LocalDate.ofInstant(clock.instant(), rules.timeZone()));
+        fines.requireNoUnpaidFines(plan.getUserId());
     }
 
     /**
@@ -170,10 +216,7 @@ public class PlanCheckout {
         if (plan.getStatus() != PlanStatus.ACTIVE) {
             throw new BusinessRuleViolationException(RentalPlan.NOT_ACTIVE);
         }
-        LocalDate today = LocalDate.ofInstant(clock.instant(), rules.timeZone());
-        if (!plan.hasEnded(today)) {
-            throw new BusinessRuleViolationException(NOT_ENDED);
-        }
+        // Ended early too (BR-15): only the bike must be back, docked at a terminal.
         if (bikes.get(plan.getBikeId()).state() == BikeState.IN_USE) {
             throw new BusinessRuleViolationException(NOT_RETURNED);
         }
@@ -186,14 +229,18 @@ public class PlanCheckout {
 
     private RentalPlan lock(String email, String planId) {
         RentalPlan plan = lockById(planId);
+        requireOwner(plan, email);
+        return plan;
+    }
+
+    private void requireOwner(RentalPlan plan, String email) {
         if (!plan.getUserId().equals(users.idOf(email))) {
             throw new PlanAccessDeniedException();
         }
-        return plan;
     }
 
     private RentalPlan lockById(String planId) {
         return plans.findByIdForUpdate(planId)
-            .orElseThrow(() -> new ResourceNotFoundException("plan not found"));
+            .orElseThrow(() -> new ResourceNotFoundException(PLAN_NOT_FOUND));
     }
 }

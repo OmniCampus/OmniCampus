@@ -285,6 +285,21 @@ class PaymentAttemptsTest {
     }
 
     @Test
+    @DisplayName("Each renewal of a plan is an attempt of its own kind, numbered after the earlier ones (SCRUM-53, BR-25)")
+    void testPlanRenewal() {
+        when(payments.countByPlanIdAndKind("p-1", PaymentKind.RENEWAL)).thenReturn(1L);
+
+        ChargeStep step = attempts.beginPlanRenewal("p-1", "u-1", new BigDecimal("15.00"));
+
+        assertThat(step.send()).isTrue();
+        assertThat(step.idempotencyKey()).isEqualTo("renewal-plan-p-1-1");
+        ArgumentCaptor<Payment> saved = ArgumentCaptor.forClass(Payment.class);
+        verify(payments).save(saved.capture());
+        assertThat(saved.getValue().getKind()).isEqualTo(PaymentKind.RENEWAL);
+        assertThat(saved.getValue().getAmount()).isEqualByComparingTo("15.00");
+    }
+
+    @Test
     @DisplayName("The gateway's answer to a plan payment is recorded without touching a fine")
     void testSettlePlan() {
         Payment payment = planAttempt("p-1", "plan-p-1-0", PaymentKind.CHARGE, new BigDecimal("110.00"));

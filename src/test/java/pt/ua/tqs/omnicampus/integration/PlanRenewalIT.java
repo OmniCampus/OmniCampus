@@ -115,7 +115,7 @@ class PlanRenewalIT extends AbstractOmniCampusIT {
 
         LocalDate renewed = endOf(plan);
         assertThat(ChronoUnit.DAYS.between(end, renewed)).isEqualTo(30);
-        assertThat(gateway.charges("plan-" + plan + "-1")).singleElement()
+        assertThat(gateway.charges("renewal-plan-" + plan + "-0")).singleElement()
             .satisfies(charge -> assertThat(charge.amount()).isEqualByComparingTo("15.00"));
         // The renewed plan is out of the renewal window again: a second renewal is refused and not charged.
         renew(holder, plan).andExpect(status().isConflict())
@@ -135,7 +135,7 @@ class PlanRenewalIT extends AbstractOmniCampusIT {
             .andExpect(jsonPath("$.detail").value("plan can be renewed only in its last 7 days"));
 
         assertThat(endOf(plan)).isEqualTo(end);
-        assertThat(gateway.charges("plan-" + plan + "-1")).isEmpty();
+        assertThat(gateway.charges("renewal-plan-" + plan + "-0")).isEmpty();
     }
 
     @Test
@@ -149,7 +149,7 @@ class PlanRenewalIT extends AbstractOmniCampusIT {
             renew(holder, plan).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("an applicant with a higher priority is waiting for this bike type"));
             assertThat(endOf(plan)).isEqualTo(end);
-            assertThat(gateway.charges("plan-" + plan + "-1")).isEmpty();
+            assertThat(gateway.charges("renewal-plan-" + plan + "-0")).isEmpty();
 
             api.emptyWaitingList(TYPE);
             waitingApplicant(3);

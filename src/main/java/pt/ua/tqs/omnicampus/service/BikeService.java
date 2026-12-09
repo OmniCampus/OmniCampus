@@ -174,6 +174,15 @@ public class BikeService {
         }
     }
 
+    /**
+     * The holder ended the plan with its bike docked (SCRUM-53): the bike waits in MAINTENANCE for the operator, whose
+     * activation after the inspection offers it to the waiting list first (BR-17).
+     */
+    @Transactional
+    public void returnFromPlan(String bikeId) {
+        change(bikeId, Bike::returnFromPlan);
+    }
+
     @Transactional(readOnly = true)
     public BikeResponse get(String id) {
         return bikeRepository.findById(id)

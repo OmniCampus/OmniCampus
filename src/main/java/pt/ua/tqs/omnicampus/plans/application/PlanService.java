@@ -51,6 +51,8 @@ public class PlanService {
     public static final String ACTIVE_PLAN = "user already has an active plan or waiting request";
     public static final String OFFER_NOT_FOUND = "offer not found";
     public static final String REFUND_DECLINED = "deposit refund declined";
+    public static final String HIGHER_PRIORITY_WAITING =
+        "an applicant with a higher priority is waiting for this bike type";
     /** The states that hold a bike and the user's place, so a second plan is refused (BR-12). */
     static final Set<PlanStatus> HOLDING = EnumSet.of(PlanStatus.PENDING_PAYMENT, PlanStatus.ACTIVE);
     /** The requests that still hold the user's place in the list (BR-12). */
@@ -140,8 +142,9 @@ public class PlanService {
     }
 
     /**
-     * Closes the caller's plan that ended with its bike returned, and returns its deposit (SCRUM-52, BR-14); a plan
-     * with unpaid fines stays open, because they are taken from the deposit first (BR-20, BR-23).
+     * Closes the caller's plan with its bike returned, at its end or early, and returns its deposit but never its price
+     * (SCRUM-52, SCRUM-53, BR-14, BR-15); the bike waits for the operator's inspection. A plan with unpaid fines stays
+     * open, because they are taken from the deposit first (BR-20, BR-23).
      */
     public PlanResponse close(String email, String planId) {
         PlanCheckout.Closing closing = checkout.beginRefund(email, planId);
@@ -154,6 +157,30 @@ public class PlanService {
         return switch (outcome) {
             case AUTHORISED -> responseOf(plan);
             case DECLINED -> throw new BusinessRuleViolationException(REFUND_DECLINED);
+            case PENDING -> throw new PaymentGatewayUnavailableException(PaymentService.NO_ANSWER);
+            case FAILED -> throw new PaymentGatewayUnavailableException(PaymentService.UNAVAILABLE);
+        };
+    }
+
+    /**
+     * Renews the caller's plan for another period of its type, from the day after its last day (SCRUM-53, BR-15): only
+     * in its last 7 days and only if no applicant with a higher priority waits for the bike type. The price of the new
+     * period is charged once (BR-25); the deposit stays held. A decline leaves the plan ending on its day.
+     */
+    public PlanResponse renew(String email, String planId) {
+        RentalPlan plan = checkout.renewable(email, planId);
+        BikeType type = bikes.get(plan.getBikeId()).type();
+        int holderTier = claims.tierOf(plan.getUserId()).rank();
+        if (waitingList.existsByBikeTypeAndStatusAndPriorityTierLessThan(type, WaitingStatus.WAITING, holderTier)) {
+            throw new BusinessRuleViolationException(HIGHER_PRIORITY_WAITING);
+        }
+        LocalDate newEnd = policy.calendar().endOf(plan.getPlanType(), plan.getEndDate().plusDays(1));
+        ChargeStep step = checkout.beginRenewal(email, planId, policy.planPrice(plan.getPlanType()));
+        ChargeOutcome outcome = payments.send(step);
+        RentalPlan renewed = checkout.settleRenewal(step.paymentId(), outcome, newEnd);
+        return switch (outcome) {
+            case AUTHORISED -> responseOf(renewed);
+            case DECLINED -> throw new BusinessRuleViolationException(PaymentService.DECLINED);
             case PENDING -> throw new PaymentGatewayUnavailableException(PaymentService.NO_ANSWER);
             case FAILED -> throw new PaymentGatewayUnavailableException(PaymentService.UNAVAILABLE);
         };

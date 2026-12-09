@@ -215,6 +215,15 @@ public class Bike {
     }
 
     /**
+     * The holder ended the plan with this bike docked (SCRUM-53): it waits in MAINTENANCE for the operator's inspection
+     * before it goes back to plans or to short reservations, and stays at its terminal.
+     */
+    public void returnFromPlan() {
+        requireState(BikeState.MAINTENANCE, BikeState.RESERVED);
+        state = BikeState.MAINTENANCE;
+    }
+
+    /**
      * The operator puts a bike in MAINTENANCE back into service (SCRUM-72): only with no open ticket (BR-26).
      */
     public void activate() {

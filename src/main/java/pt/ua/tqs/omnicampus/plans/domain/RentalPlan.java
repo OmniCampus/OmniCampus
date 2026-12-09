@@ -26,6 +26,10 @@ public class RentalPlan {
     public static final String NOT_ACTIVE = "plan is not active";
     /** A deposit that is not held cannot be returned. */
     public static final String DEPOSIT_NOT_HELD = "deposit is not held";
+    /** BR-15: a plan is renewed only in its last 7 days. */
+    public static final String NOT_IN_RENEWAL_WINDOW = "plan can be renewed only in its last 7 days";
+    /** BR-15: how many days before its end, counting its last day, a plan can be renewed. */
+    public static final int RENEWAL_WINDOW_DAYS = 7;
     /** Only a plan awaiting payment can expire (BR-14). */
     public static final String NOT_PENDING_EXPIRY = "plan is not awaiting payment";
 
@@ -129,7 +133,40 @@ public class RentalPlan {
         return endDate.isBefore(today);
     }
 
-    /** The plan ended with its bike returned: it is closed, and its deposit is returned if one is held (BR-14). */
+    /** BR-15: from 6 days before the last day of the plan to that last day, so 7 days with the last one. */
+    public boolean inRenewalWindow(LocalDate today) {
+        return !today.isAfter(endDate) && today.isAfter(endDate.minusDays(RENEWAL_WINDOW_DAYS));
+    }
+
+    /** BR-15: only an active plan in its last 7 days can be renewed. */
+    public void requireRenewable(LocalDate today) {
+        if (status != PlanStatus.ACTIVE) {
+            throw new BusinessRuleViolationException(NOT_ACTIVE);
+        }
+        if (!inRenewalWindow(today)) {
+            throw new BusinessRuleViolationException(NOT_IN_RENEWAL_WINDOW);
+        }
+    }
+
+    /**
+     * BR-15: the renewal was paid, so the plan continues to its new last day at the price of the new period; the bike
+     * and the deposit stay held.
+     */
+    public void renew(LocalDate newEndDate, BigDecimal newPrice) {
+        if (status != PlanStatus.ACTIVE) {
+            throw new BusinessRuleViolationException(NOT_ACTIVE);
+        }
+        if (!newEndDate.isAfter(endDate)) {
+            throw new IllegalArgumentException("a renewal moves the end of the plan later");
+        }
+        endDate = newEndDate;
+        price = newPrice;
+    }
+
+    /**
+     * The plan ended with its bike returned, at its end or early (SCRUM-53): it is closed, and its deposit is returned
+     * if one is held (BR-14, BR-15).
+     */
     public void close() {
         if (status != PlanStatus.ACTIVE) {
             throw new BusinessRuleViolationException(NOT_ACTIVE);

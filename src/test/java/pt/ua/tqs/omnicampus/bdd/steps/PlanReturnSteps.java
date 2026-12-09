@@ -180,8 +180,8 @@ public class PlanReturnSteps {
         assertThat(LocalDate.parse(api.json().get("endDate").asString())).isEqualTo(renewedEnd);
         assertThat(api.json().get("status").asString()).isEqualTo("ACTIVE");
         assertThat(api.json().get("depositStatus").asString()).isEqualTo("HELD");
-        // The second charge of the plan, under a key of its own (BR-25).
-        assertThat(gateway.charges("plan-" + planId + "-1")).singleElement()
+        // The renewal is charged under a key of its own (BR-25).
+        assertThat(gateway.charges("renewal-plan-" + planId + "-0")).singleElement()
             .satisfies(charge -> assertThat(charge.amount()).isEqualByComparingTo(price));
     }
 

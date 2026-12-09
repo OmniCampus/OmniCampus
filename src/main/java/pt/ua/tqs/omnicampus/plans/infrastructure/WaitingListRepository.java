@@ -23,6 +23,9 @@ public interface WaitingListRepository extends JpaRepository<WaitingListRequest,
 
     boolean existsByBikeTypeAndStatus(BikeType bikeType, WaitingStatus status);
 
+    /** Whether a request in this status waits for the type with a higher priority, a lower rank, than {@code tier}. */
+    boolean existsByBikeTypeAndStatusAndPriorityTierLessThan(BikeType bikeType, WaitingStatus status, int tier);
+
     /**
      * How many requests for the same bike type wait ahead of this one (BR-17): a lower tier first, then within the
      * tier those made earlier, or at the same instant with a smaller id, so that every request has its own place. The

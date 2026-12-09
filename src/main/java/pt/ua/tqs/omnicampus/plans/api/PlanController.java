@@ -51,10 +51,20 @@ public class PlanController {
         return plans.pay(authentication.getName(), id);
     }
 
-    /** The caller closes the plan that ended, and gets its deposit back (SCRUM-52, BR-14). */
+    /**
+     * The caller confirms the end of the plan with its bike docked, at its end or early, and gets the deposit back but
+     * not the price; the bike waits for the operator's inspection (SCRUM-52, SCRUM-53, BR-14, BR-15).
+     */
     @PostMapping("/{id}/close")
-    @Operation(summary = "Close the caller's ended plan and refund its deposit (end user)")
+    @Operation(summary = "End the caller's plan with its bike docked and refund its deposit, not its price (end user)")
     public PlanResponse close(Authentication authentication, @PathVariable String id) {
         return plans.close(authentication.getName(), id);
+    }
+
+    /** The caller renews the plan in its last 7 days, paying the next period (SCRUM-53, BR-15). */
+    @PostMapping("/{id}/renewal")
+    @Operation(summary = "Renew the caller's plan in its last 7 days for another period of its type (end user)")
+    public PlanResponse renew(Authentication authentication, @PathVariable String id) {
+        return plans.renew(authentication.getName(), id);
     }
 }
