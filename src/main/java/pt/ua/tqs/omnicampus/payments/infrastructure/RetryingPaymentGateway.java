@@ -1,0 +1,74 @@
+package pt.ua.tqs.omnicampus.payments.infrastructure;
+
+import java.math.BigDecimal;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
+
+import org.springframework.stereotype.Component;
+
+import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
+import pt.ua.tqs.omnicampus.payments.application.PaymentGateway;
+import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayException;
+import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayTimeoutException;
+import pt.ua.tqs.omnicampus.payments.application.PaymentSettings;
+
+/**
+ * The client of the payment gateway (SCRUM-61, BR-25): it applies the policy of the port, a deadline on every call
+ * and a retry with the same idempotency key when the gateway failed before taking the charge. A call that got no
+ * answer is not retried, because the charge may have been made; the caller reconciles it with
+ * {@link PaymentGateway#status(String)}.
+ */
+@Component
+public class RetryingPaymentGateway implements PaymentGateway {
+
+    private final SimulatedPaymentGateway gateway;
+    private final PaymentSettings settings;
+
+    public RetryingPaymentGateway(SimulatedPaymentGateway gateway, PaymentSettings settings) {
+        this.gateway = gateway;
+        this.settings = settings;
+    }
+
+    @Override
+    public ChargeOutcome charge(String cardToken, BigDecimal amount, String idempotencyKey) {
+        return call(() -> gateway.charge(cardToken, amount, idempotencyKey));
+    }
+
+    @Override
+    public ChargeOutcome status(String idempotencyKey) {
+        return call(() -> gateway.status(idempotencyKey));
+    }
+
+    private ChargeOutcome call(Supplier<ChargeOutcome> request) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return withinDeadline(request);
+            } catch (PaymentGatewayTimeoutException e) {
+                throw e;
+            } catch (PaymentGatewayException e) {
+                if (attempt >= settings.attempts()) {
+                    throw e;
+                }
+            }
+        }
+    }
+
+    private ChargeOutcome withinDeadline(Supplier<ChargeOutcome> request) {
+        try {
+            return CompletableFuture.supplyAsync(request)
+                .orTimeout(settings.timeout().toMillis(), TimeUnit.MILLISECONDS)
+                .join();
+        } catch (CompletionException e) {
+            if (e.getCause() instanceof PaymentGatewayException failure) {
+                throw failure;
+            }
+            if (e.getCause() instanceof TimeoutException) {
+                throw new PaymentGatewayTimeoutException();
+            }
+            throw new PaymentGatewayException("payment gateway call failed", e.getCause());
+        }
+    }
+}

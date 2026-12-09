@@ -1,10 +1,12 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import ActivityPage from './ActivityPage'
 import HomePage from './HomePage'
 import LoginPage from './LoginPage'
 import MapPage from './MapPage'
 import RegisterPage from './RegisterPage'
+import TerminalDetails from './TerminalDetails'
 
 // Spring forwards these paths to index.html (SpaController); keep both lists in sync.
 ReactDOM.createRoot(document.getElementById('root')!).render(
@@ -14,6 +16,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/map" element={<MapPage />} />
+        <Route path="/activity" element={<ActivityPage />} />
+        <Route path="/terminals/:id" element={<TerminalDetails />} />
         <Route path="/home/:role" element={<HomePage />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>

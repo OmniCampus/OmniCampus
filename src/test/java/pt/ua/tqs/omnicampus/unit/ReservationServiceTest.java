@@ -60,8 +60,8 @@ class ReservationServiceTest {
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final FineService fines = mock(FineService.class);
     private final ReservationService service = new ReservationService(reservations, rides, bikes, users,
-        new ReservationRules(Duration.ofMinutes(120), Duration.ofHours(24)), new AvailabilityRules(Duration.ofMinutes(5), 20), fines,
-        Clock.fixed(NOW, ZoneOffset.UTC));
+        new ReservationRules(Duration.ofMinutes(120), Duration.ofHours(24), Duration.ofMinutes(15)),
+        new AvailabilityRules(Duration.ofMinutes(5), 20), fines, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);
 
     private Bike availableBike() {

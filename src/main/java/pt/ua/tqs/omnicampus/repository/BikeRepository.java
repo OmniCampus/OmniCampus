@@ -46,10 +46,8 @@ public interface BikeRepository extends JpaRepository<Bike, String> {
         nativeQuery = true)
     Optional<Bike> findFreePlanBikeForUpdate(@Param("type") String type);
 
-    /** The bikes docked at each terminal that holds any, whatever their state: each one takes a dock (BR-05). */
-    @Query("select new pt.ua.tqs.omnicampus.repository.TerminalOccupancy(b.terminal.id, count(b)) "
-        + "from Bike b where b.terminal is not null group by b.terminal.id")
-    List<TerminalOccupancy> countDockedByTerminal();
+    /** Every bike in the docks of a terminal, whatever its pool and state (SCRUM-43). */
+    List<Bike> findByTerminalId(String terminalId);
 
     /**
      * The bike with this frame number, compared as stored (upper case, BR-27), with what a telemetry reading needs:

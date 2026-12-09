@@ -71,7 +71,8 @@ class RideServiceTest {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final PlanService plans = mock(PlanService.class);
     private final FineService fines = mock(FineService.class);
-    private final ReservationRules reservationRules = new ReservationRules(Duration.ofMinutes(120), Duration.ofHours(24));
+    private final ReservationRules reservationRules = new ReservationRules(Duration.ofMinutes(120), Duration.ofHours(24),
+        Duration.ofMinutes(15));
     private final AvailabilityRules availabilityRules = new AvailabilityRules(Duration.ofMinutes(5), 20);
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final ReservationService reservationService = new ReservationService(reservations, rides, bikes, users,

@@ -1,12 +1,13 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import MapPage from './MapPage'
 
 const mocks = vi.hoisted(() => ({
   api: vi.fn(),
   getSession: vi.fn(),
-  markers: [] as { radius: number; tooltip: string; permanent: boolean }[],
+  markers: [] as { radius: number; tooltip: string; permanent: boolean; click?: () => void }[],
 }))
 
 vi.mock('./api', () => ({ api: mocks.api, getSession: mocks.getSession }))
@@ -14,7 +15,9 @@ vi.mock('./api', () => ({ api: mocks.api, getSession: mocks.getSession }))
 // Leaflet needs a real browser geometry; the page is tested through its own DOM and the calls it makes on the map.
 vi.mock('leaflet', () => {
   const circleMarker = (_at: unknown, options: { radius: number }) => {
-    const drawn = { radius: options.radius, tooltip: '', permanent: false }
+    const drawn: { radius: number; tooltip: string; permanent: boolean; click?: () => void } = {
+      radius: options.radius, tooltip: '', permanent: false,
+    }
     mocks.markers.push(drawn)
     const marker = {
       bindTooltip(text: string, opts: { permanent: boolean }) {
@@ -23,6 +26,12 @@ vi.mock('leaflet', () => {
         return marker
       },
       bindPopup: () => marker,
+      on(event: string, handler: () => void) {
+        if (event === 'click') {
+          drawn.click = handler
+        }
+        return marker
+      },
       addTo: () => marker,
       setLatLng: () => marker,
       setRadius(radius: number) {
@@ -63,6 +72,22 @@ const DEACTIVATED = {
   latitude: 40.62, longitude: -8.64, availability: 'AVAILABLE', active: false,
 }
 
+function DetailsStub() {
+  return <p>Details page of {useParams().id}</p>
+}
+
+/** The map inside the SPA's router, with the details route it links to. */
+function renderMap() {
+  return render(
+    <MemoryRouter initialEntries={['/map']}>
+      <Routes>
+        <Route path="/map" element={<MapPage />} />
+        <Route path="/terminals/:id" element={<DetailsStub />} />
+      </Routes>
+    </MemoryRouter>
+  )
+}
+
 describe('MapPage', () => {
   beforeEach(() => {
     mocks.markers.length = 0
@@ -78,7 +103,7 @@ describe('MapPage', () => {
   it('lists one entry per terminal with its counts and its state in words', async () => {
     mocks.api.mockResolvedValue(TERMINALS)
 
-    render(<MapPage />)
+    renderMap()
 
     const entries = await screen.findAllByRole('listitem')
     expect(entries).toHaveLength(TERMINALS.length)
@@ -90,7 +115,7 @@ describe('MapPage', () => {
   it('makes every list entry a button with an accessible name', async () => {
     mocks.api.mockResolvedValue(TERMINALS)
 
-    render(<MapPage />)
+    renderMap()
 
     expect(await screen.findByRole('button', { name: /^Library — 2 bikes available/ })).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /bikes available/ })).toHaveLength(TERMINALS.length)
@@ -100,7 +125,7 @@ describe('MapPage', () => {
     vi.useFakeTimers()
     mocks.api.mockResolvedValue(TERMINALS)
 
-    render(<MapPage />)
+    renderMap()
     await act(async () => undefined)
     expect(mocks.api).toHaveBeenCalledTimes(1)
     expect(mocks.api).toHaveBeenCalledWith('/api/terminals')
@@ -114,7 +139,7 @@ describe('MapPage', () => {
   it('neither draws nor lists a deactivated terminal', async () => {
     mocks.api.mockResolvedValue([...TERMINALS, DEACTIVATED])
 
-    render(<MapPage />)
+    renderMap()
 
     expect(await screen.findAllByRole('listitem')).toHaveLength(TERMINALS.length)
     await waitFor(() => expect(mocks.markers).toHaveLength(TERMINALS.length))
@@ -124,7 +149,7 @@ describe('MapPage', () => {
   it('shows an alert when the terminals cannot be loaded', async () => {
     mocks.api.mockRejectedValue(new Error('backend is down'))
 
-    render(<MapPage />)
+    renderMap()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Error: backend is down')
   })
@@ -132,7 +157,7 @@ describe('MapPage', () => {
   it('shows the counts and the state in words on every marker label', async () => {
     mocks.api.mockResolvedValue(TERMINALS)
 
-    render(<MapPage />)
+    renderMap()
 
     await waitFor(() => expect(mocks.markers).toHaveLength(TERMINALS.length))
     expect(mocks.markers.map((marker) => `${marker.tooltip}/${marker.permanent}`)).toEqual([
@@ -142,5 +167,36 @@ describe('MapPage', () => {
     ])
     expect(mocks.markers[1].radius).toBeGreaterThan(mocks.markers[0].radius)
     expect(mocks.markers[2].radius).toBeGreaterThan(mocks.markers[0].radius)
+  })
+
+  it('links each terminal of the list to its details page, without the map (US-03)', async () => {
+    mocks.api.mockResolvedValue(TERMINALS)
+
+    renderMap()
+
+    const link = await screen.findByRole('link', { name: 'Bikes at Library' })
+    expect(link).toHaveAttribute('href', '/terminals/lib')
+    fireEvent.click(link)
+    expect(await screen.findByText('Details page of lib')).toBeInTheDocument()
+  })
+
+  it('opens the details page from the terminal\'s marker on the map', async () => {
+    mocks.api.mockResolvedValue(TERMINALS)
+
+    renderMap()
+    await waitFor(() => expect(mocks.markers).toHaveLength(TERMINALS.length))
+    act(() => mocks.markers[1].click?.())
+
+    expect(await screen.findByText('Details page of eng')).toBeInTheDocument()
+  })
+
+  it('offers the nearest-terminal search with the active terminals as starting points (US-04)', async () => {
+    mocks.api.mockResolvedValue(TERMINALS)
+
+    renderMap()
+
+    const from = screen.getByLabelText('Starting from')
+    await waitFor(() => expect(within(from).getAllByRole('option').map((o) => o.textContent))
+      .toEqual(['my location', ...TERMINALS.filter((t) => t.active).map((t) => t.name)]))
   })
 })

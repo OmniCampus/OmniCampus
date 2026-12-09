@@ -10,8 +10,15 @@ logging:
 # Tests follow the Gherkin scenarios of SCRUM-64, which use the fictional uvs.example.
 # No broker in most tests; the telemetry tests enable the adapter with Mosquitto in Testcontainers.
 app:
+  # No scheduled job runs in the tests: they share one database and call the jobs directly.
+  scheduling:
+    enabled: false
   registration:
     allowed-domains: uvs.example
   telemetry:
     mqtt:
       enabled: false
+  # The sweep of SCRUM-61 charges every fine that was never sent to the gateway; a test creates such a fine on
+  # purpose and pays it itself, so the sweep only runs after the run would have ended.
+  payments:
+    sweep-interval: 1h
