@@ -43,7 +43,8 @@ logging:
     pt.ua.tqs.omnicampus: INFO
 
 app:
-  # The scheduled jobs, such as the no-show check (SCRUM-48); the tests turn them off.
+  # The scheduled jobs, such as the no-show check (SCRUM-48) and the waiting-list sweep (SCRUM-55); the tests turn
+  # them off.
   scheduling:
     enabled: ${SCHEDULING_ENABLED:true}
   registration:
@@ -89,6 +90,8 @@ app:
   # BR-11: rental plans, their prices (EUR) and the academic calendar 2026/27 (the client adds the next one with
   # SCRUM-84); plans start and end on whole campus days.
   plans:
+    # How often free plan bikes are offered to the waiting list again, in case an offer was lost (SCRUM-55).
+    offer-sweep-interval: ${PLANS_OFFER_SWEEP_INTERVAL:PT1M}
     time-zone: Europe/Lisbon
     month-days: ${PLANS_MONTH_DAYS:30}
     month-price: ${PLANS_MONTH_PRICE:15.00}

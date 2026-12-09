@@ -101,8 +101,12 @@ public final class ApiFixture {
                 .formatted(unique("IT"), type, usage, terminalId))));
     }
 
-    /** A plan bike of this type, docked and activated: free for a new plan (SCRUM-51). */
+    /**
+     * A plan bike of this type, docked and activated: free for a new plan (SCRUM-51). Activating a plan bike offers it to
+     * the waiting list first (SCRUM-55, BR-17), so the list of the type is emptied before.
+     */
     public String freePlanBike(String type) throws Exception {
+        emptyWaitingList(type);
         String bike = bike(terminal(10), "PLAN", type);
         mvc.perform(patch("/api/bikes/" + bike + "/activate").header("Authorization", operator()))
             .andExpect(status().isOk());
@@ -116,6 +120,14 @@ public final class ApiFixture {
     public void noFreePlanBike(String type) {
         jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE bike_usage = 'PLAN' AND type = ? AND state = 'AVAILABLE'",
             type);
+    }
+
+    /**
+     * Removes the requests still waiting for a bike type. The database is shared by the run, so other tests leave
+     * requests behind, and a freed plan bike would be offered to them (SCRUM-55); no test needs them later.
+     */
+    public void emptyWaitingList(String type) {
+        jdbc.update("DELETE FROM waiting_list_requests WHERE bike_type = ? AND status = 'WAITING'", type);
     }
 
     public ResultActions subscribe(AppUser user, String planType, String bikeType) throws Exception {

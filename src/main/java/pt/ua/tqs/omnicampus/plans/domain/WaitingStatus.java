@@ -1,6 +1,7 @@
 package pt.ua.tqs.omnicampus.plans.domain;
 
-/** The waiting-list request lifecycle; offers (SCRUM-56) and leaving the list (SCRUM-86) add their statuses. */
+/** Where a waiting-list request stands: WAITING in the list, or OFFERED a plan bike held for it (SCRUM-55). */
 public enum WaitingStatus {
-    WAITING
+    WAITING,
+    OFFERED
 }
