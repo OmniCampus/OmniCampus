@@ -19,8 +19,8 @@ import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.maintenance.application.TicketService;
 import pt.ua.tqs.omnicampus.maintenance.domain.TicketStatus;
 import pt.ua.tqs.omnicampus.maintenance.infrastructure.TicketRepository;
+import pt.ua.tqs.omnicampus.payments.application.PaymentService;
 import pt.ua.tqs.omnicampus.plans.application.PlanService;
-import pt.ua.tqs.omnicampus.plans.domain.PlanStatus;
 import pt.ua.tqs.omnicampus.plans.domain.WaitingStatus;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.service.UserService;
@@ -53,13 +53,16 @@ class DemoActivitySeederIT extends AbstractOmniCampusIT {
     private PlanService plans;
 
     @Autowired
+    private PaymentService payments;
+
+    @Autowired
     private TicketService tickets;
 
     @Autowired
     private TicketRepository ticketRepository;
 
     private DemoActivitySeeder seeder() {
-        return new DemoActivitySeeder(users, userService, plans, tickets, ticketRepository);
+        return new DemoActivitySeeder(users, userService, plans, payments, tickets, ticketRepository);
     }
 
     @Test
@@ -74,10 +77,10 @@ class DemoActivitySeederIT extends AbstractOmniCampusIT {
         seeder().run(null);
         seeder().run(null);
 
-        assertThat(plans.listOwn(DemoActivitySeeder.INES)).singleElement().satisfies(plan -> {
-            assertThat(plan.status()).isEqualTo(PlanStatus.ACTIVE);
-            assertThat(plan.frameNumber()).isIn("UVS-0016", "UVS-0017");
-        });
+        // Her plan holds a demo e-bike for plans. It is paid in transactions of its own (BR-14), which cannot see this
+        // test's data, so the payment is checked by DemoActivitySeederTest and on a demo start.
+        assertThat(plans.listOwn(DemoActivitySeeder.INES)).singleElement()
+            .satisfies(plan -> assertThat(plan.frameNumber()).isIn("UVS-0016", "UVS-0017"));
         assertThat(plans.listOwnRequests(DemoActivitySeeder.TOMAS)).singleElement().satisfies(request -> {
             assertThat(request.status()).isEqualTo(WaitingStatus.WAITING);
             assertThat(request.bikeType()).isEqualTo(BikeType.ADAPTED_BIKE);
