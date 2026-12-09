@@ -37,4 +37,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, String
     /** A user's reservations with their bikes, the latest first. */
     @Query("select r from Reservation r join fetch r.bike where r.userId = :userId order by r.startAt desc")
     List<Reservation> findByUserIdWithBike(@Param("userId") String userId);
+
+    /** How many no-shows the user's reservations that started at or after {@code since} became (BR-21, SCRUM-59). */
+    long countByUserIdAndStatusAndStartAtGreaterThanEqual(String userId, ReservationStatus status, Instant since);
 }

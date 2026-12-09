@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.UserGroup;
 import pt.ua.tqs.omnicampus.payments.application.FineRules;
+import pt.ua.tqs.omnicampus.payments.domain.NoShowFine;
 import pt.ua.tqs.omnicampus.payments.domain.OvertimeFine;
 import pt.ua.tqs.omnicampus.plans.application.PlanRules;
 import pt.ua.tqs.omnicampus.plans.domain.AcademicCalendar;
@@ -152,6 +153,22 @@ public class PolicyService {
         return new BigDecimal(effective(RuleKey.DEPOSIT));
     }
 
+    /** BR-21: the fine for the user whose last no-show was the {@code noShowsInWindow}-th in the window. */
+    public BigDecimal noShowFine(long noShowsInWindow) {
+        return NoShowFine.amount(noShowsInWindow, Integer.parseInt(effective(RuleKey.NO_SHOW_FINE_FROM)),
+            new BigDecimal(effective(RuleKey.NO_SHOW_AMOUNT)));
+    }
+
+    /** BR-21: whether that many no-shows in the window already warn the user. */
+    public boolean noShowWarning(long noShowsInWindow) {
+        return noShowsInWindow >= Integer.parseInt(effective(RuleKey.NO_SHOW_WARN_FROM));
+    }
+
+    /** BR-21: how far back the no-shows are counted. */
+    public Duration noShowWindow() {
+        return Duration.ofDays(Long.parseLong(effective(RuleKey.NO_SHOW_WINDOW)));
+    }
+
     /** BR-05: the most bikes a terminal may hold. */
     public int terminalAllowedCapacity() {
         return Integer.parseInt(effective(RuleKey.TERMINAL_ALLOWED_CAPACITY));
@@ -166,6 +183,10 @@ public class PolicyService {
             case MAX_SHORT_RESERVATION -> Long.toString(reservations.maxDuration().toMinutes());
             case DEPOSIT -> money(defaults.deposit());
             case OVERTIME_FINE_PER_BLOCK -> money(fines.overtimePerBlock());
+            case NO_SHOW_AMOUNT -> money(defaults.noShowAmount());
+            case NO_SHOW_FINE_FROM -> Integer.toString(defaults.noShowFineFrom());
+            case NO_SHOW_WARN_FROM -> Integer.toString(defaults.noShowWarnFrom());
+            case NO_SHOW_WINDOW -> Integer.toString(defaults.noShowWindowDays());
             case TERMINAL_ALLOWED_CAPACITY -> Integer.toString(defaults.terminalAllowedCapacity());
             case PLAN_PRICE_MONTH -> money(plans.priceOf(PlanType.MONTH));
             case PLAN_PRICE_SEMESTER -> money(plans.priceOf(PlanType.SEMESTER));

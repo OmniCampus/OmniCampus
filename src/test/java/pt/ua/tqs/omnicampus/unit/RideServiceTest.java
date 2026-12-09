@@ -81,7 +81,7 @@ class RideServiceTest {
     private final AvailabilityRules availabilityRules = new AvailabilityRules(Duration.ofMinutes(5), 20);
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final ReservationService reservationService = new ReservationService(reservations, rides, bikes, users,
-        reservationRules, availabilityRules, fines, policy, clock);
+        reservationRules, availabilityRules, fines, events, policy, clock);
     private final RideService service = new RideService(rides, reservationService, bikes, users, reservationRules,
         availabilityRules, terminals, plans, events, clock);
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);

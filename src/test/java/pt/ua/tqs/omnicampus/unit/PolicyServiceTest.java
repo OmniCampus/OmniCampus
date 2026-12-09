@@ -56,7 +56,18 @@ class PolicyServiceTest {
             Duration.ofHours(48)),
         new FineRules(new BigDecimal("0.50"), Duration.ofMinutes(15), new BigDecimal("10.00"),
             new BigDecimal("2.00"), 30),
-        new PolicyDefaults(new BigDecimal("50.00"), 12), users, Clock.fixed(NOW, ZoneOffset.UTC));
+        new PolicyDefaults(new BigDecimal("50.00"), 12, new BigDecimal("2.00"), 3, 2, 30), users,
+        Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @Test
+    @DisplayName("A repeated no-show is fined from the third in the window, and the second already warns (BR-21)")
+    void testNoShowRules() {
+        assertThat(service.noShowFine(2)).isEqualByComparingTo("0.00");
+        assertThat(service.noShowFine(3)).isEqualByComparingTo("2.00");
+        assertThat(service.noShowWarning(1)).isFalse();
+        assertThat(service.noShowWarning(2)).isTrue();
+        assertThat(service.noShowWindow()).isEqualTo(Duration.ofDays(30));
+    }
 
     @BeforeEach
     void noOverride() {

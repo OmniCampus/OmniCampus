@@ -83,6 +83,11 @@ app:
   policy:
     deposit: ${POLICY_DEPOSIT:50.00}
     terminal-allowed-capacity: ${POLICY_TERMINAL_ALLOWED_CAPACITY:12}
+    # BR-21: a repeated no-show is fined from the third one in the window, and the second already warns.
+    no-show-amount: ${POLICY_NO_SHOW_AMOUNT:2.00}
+    no-show-fine-from: ${POLICY_NO_SHOW_FINE_FROM:3}
+    no-show-warn-from: ${POLICY_NO_SHOW_WARN_FROM:2}
+    no-show-window: ${POLICY_NO_SHOW_WINDOW:30}
   # SCRUM-61, BR-25: the deadline of a call to the payment gateway, the calls made for one charge, and how often the
   # fines that were never sent to the gateway are swept.
   payments:

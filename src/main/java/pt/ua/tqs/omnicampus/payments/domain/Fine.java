@@ -42,6 +42,9 @@ public class Fine {
     @Column(name = "plan_id")
     private String planId;
 
+    @Column(name = "reservation_id")
+    private String reservationId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private FineStatus status;
@@ -53,7 +56,7 @@ public class Fine {
     }
 
     private Fine(String id, String userId, FineType type, BigDecimal amount, String reason, String rideId,
-                 String planId, Instant createdAt) {
+                 String planId, String reservationId, Instant createdAt) {
         this.id = id;
         this.userId = userId;
         this.type = type;
@@ -61,6 +64,7 @@ public class Fine {
         this.reason = reason;
         this.rideId = rideId;
         this.planId = planId;
+        this.reservationId = reservationId;
         this.status = FineStatus.UNPAID;
         this.createdAt = createdAt;
     }
@@ -69,13 +73,21 @@ public class Fine {
     public static Fine overtime(String id, String userId, String rideId, int overtimeMinutes, BigDecimal amount,
                                 Instant now) {
         return new Fine(id, userId, FineType.OVERTIME, positive(amount), "overtime of " + overtimeMinutes + " minutes",
-            rideId, null, now);
+            rideId, null, null, now);
+    }
+
+    /** The fine for a repeated no-show (BR-21), naming the missed reservation; its amount must be positive. */
+    public static Fine noShow(String id, String userId, String reservationId, long noShowsInWindow, BigDecimal amount,
+                              Instant now) {
+        return new Fine(id, userId, FineType.NO_SHOW, positive(amount), noShowsInWindow + " no-shows in the window",
+            null, null, reservationId, now);
     }
 
     /** The daily fine of a plan bike still out after the end of its plan (BR-20); its amount must be positive. */
     public static Fine lateReturn(String id, String userId, String planId, long daysLate, BigDecimal amount,
                                   Instant now) {
-        return new Fine(id, userId, FineType.LATE_RETURN, positive(amount), reasonOf(daysLate), null, planId, now);
+        return new Fine(id, userId, FineType.LATE_RETURN, positive(amount), reasonOf(daysLate), null, planId, null,
+            now);
     }
 
     /** The daily job keeps the late-return fine of a plan up to date as the days go by (BR-20). */
@@ -129,6 +141,10 @@ public class Fine {
 
     public String getPlanId() {
         return planId;
+    }
+
+    public String getReservationId() {
+        return reservationId;
     }
 
     public FineStatus getStatus() {

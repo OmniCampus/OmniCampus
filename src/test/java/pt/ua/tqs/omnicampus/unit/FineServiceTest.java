@@ -33,9 +33,12 @@ import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.NoShowRecorded;
 import pt.ua.tqs.omnicampus.domain.RideEnded;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
+import pt.ua.tqs.omnicampus.payments.api.NoShowStanding;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
+import pt.ua.tqs.omnicampus.payments.application.NoShowHistory;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.FineCreated;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
@@ -51,9 +54,10 @@ class FineServiceTest {
 
     private final FineRepository fines = mock(FineRepository.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final NoShowHistory noShows = mock(NoShowHistory.class);
     private final UserService users = mock(UserService.class);
     private final PolicyService policy = mock(PolicyService.class);
-    private final FineService service = new FineService(fines, policy, users, events,
+    private final FineService service = new FineService(fines, policy, users, events, noShows,
         Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
@@ -62,6 +66,10 @@ class FineServiceTest {
         when(policy.overtimeFineAmount(ArgumentMatchers.anyLong())).thenAnswer(invocation ->
             OvertimeFine.amount(invocation.getArgument(0), new BigDecimal("0.50"), Duration.ofMinutes(15),
                 new BigDecimal("10.00")));
+        when(policy.noShowFine(3)).thenReturn(new BigDecimal("2.00"));
+        when(policy.noShowFine(2)).thenReturn(BigDecimal.ZERO);
+        when(policy.noShowWarning(2)).thenReturn(true);
+        when(policy.noShowWarning(1)).thenReturn(false);
     }
 
     @Test
@@ -106,6 +114,58 @@ class FineServiceTest {
     void testPositiveAmount() {
         assertThatThrownBy(() -> Fine.overtime("f", "u", "r", 0, BigDecimal.ZERO, NOW))
             .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Fine.noShow("f", "u", "res", 3, BigDecimal.ZERO, NOW))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("The third no-show within the window is fined 2.00 EUR and names the reservation (BR-21)")
+    void testThirdNoShowIsFined() {
+        service.onNoShowRecorded(new NoShowRecorded("res-3", "u-1", 3));
+
+        ArgumentCaptor<Fine> saved = ArgumentCaptor.forClass(Fine.class);
+        verify(fines).save(saved.capture());
+        Fine fine = saved.getValue();
+        assertThat(fine.getType()).isEqualTo(FineType.NO_SHOW);
+        assertThat(fine.getAmount()).isEqualTo(new BigDecimal("2.00"));
+        assertThat(fine.getStatus()).isEqualTo(FineStatus.UNPAID);
+        assertThat(fine.getUserId()).isEqualTo("u-1");
+        assertThat(fine.getReservationId()).isEqualTo("res-3");
+        assertThat(fine.getReason()).isEqualTo("3 no-shows in the window");
+        assertThat(fine.getCreatedAt()).isEqualTo(NOW);
+        assertThat(fine.getId()).isNotBlank();
+    }
+
+    @Test
+    @DisplayName("The second no-show in the window is not fined (BR-21)")
+    void testSecondNoShowNotFined() {
+        service.onNoShowRecorded(new NoShowRecorded("res-2", "u-1", 2));
+
+        verify(fines, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("The user is warned from the second no-show in the window on (BR-21)")
+    void testNoShowStanding() {
+        when(users.idOf("ines@uvs.example")).thenReturn("u-1");
+        when(noShows.countInWindow("u-1")).thenReturn(2L);
+
+        NoShowStanding standing = service.noShowStanding("ines@uvs.example");
+
+        assertThat(standing.noShowsInWindow()).isEqualTo(2);
+        assertThat(standing.warned()).isTrue();
+    }
+
+    @Test
+    @DisplayName("A single no-show in the window does not warn the user yet (BR-21)")
+    void testNoShowStandingNotWarned() {
+        when(users.idOf("ines@uvs.example")).thenReturn("u-1");
+        when(noShows.countInWindow("u-1")).thenReturn(1L);
+
+        NoShowStanding standing = service.noShowStanding("ines@uvs.example");
+
+        assertThat(standing.noShowsInWindow()).isEqualTo(1);
+        assertThat(standing.warned()).isFalse();
     }
 
     @Test

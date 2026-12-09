@@ -87,6 +87,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/offers/**").hasRole("END_USER")
                 // Only end users pay their fines (SCRUM-61)
                 .requestMatchers(HttpMethod.POST, "/api/fines/*/payment").hasRole("END_USER")
+                // Fines are the end user's own (Product Specification 5); the no-show standing is part of them (BR-21)
+                .requestMatchers("/api/fines", "/api/fines/**").hasRole("END_USER")
                 // Operators and admins open maintenance tickets (SCRUM-76); technicians work on them
                 .requestMatchers(HttpMethod.POST, "/api/tickets").hasAnyRole("OPERATOR", "ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/tickets/*/assignee").hasAnyRole("OPERATOR", "ADMIN")

@@ -27,6 +27,10 @@ public enum RuleKey {
     PLAN_PRICE_SEMESTER("plan-price-semester"),
     PLAN_PRICE_YEAR("plan-price-year"),
     SEMESTER_END("semester-end"),
+    NO_SHOW_AMOUNT("no-show-amount"),
+    NO_SHOW_FINE_FROM("no-show-fine-from"),
+    NO_SHOW_WARN_FROM("no-show-warn-from"),
+    NO_SHOW_WINDOW("no-show-window"),
     E_BIKE_GROUPS("e-bike-groups"),
     CARGO_BIKE_GROUPS("cargo-bike-groups"),
     ADAPTED_BIKE_GROUPS("adapted-bike-groups");
@@ -54,9 +58,11 @@ public enum RuleKey {
         String value = raw == null ? "" : raw.trim();
         return switch (this) {
             case MAX_SHORT_RESERVATION -> positiveWholeNumber(value, "minutes");
-            case DEPOSIT, OVERTIME_FINE_PER_BLOCK, PLAN_PRICE_MONTH, PLAN_PRICE_SEMESTER, PLAN_PRICE_YEAR ->
-                money(value);
+            case DEPOSIT, OVERTIME_FINE_PER_BLOCK, NO_SHOW_AMOUNT, PLAN_PRICE_MONTH, PLAN_PRICE_SEMESTER,
+                 PLAN_PRICE_YEAR -> money(value);
             case TERMINAL_ALLOWED_CAPACITY -> capacity(value);
+            case NO_SHOW_FINE_FROM, NO_SHOW_WARN_FROM -> positiveWholeNumber(value, "no-shows");
+            case NO_SHOW_WINDOW -> positiveWholeNumber(value, "days");
             case SEMESTER_END -> date(value);
             case E_BIKE_GROUPS, CARGO_BIKE_GROUPS, ADAPTED_BIKE_GROUPS -> groups(value);
         };

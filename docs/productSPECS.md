@@ -605,7 +605,7 @@ The REST API is organised around the resources of the domain, under `/api`. All 
 | `/api/operator/late-returns` | Plan bikes still out after their last day, with their late-return fine and the deposit left | Operator |
 | `/api/waiting-list-requests` | Join, see position, withdraw | End user |
 | `/api/offers` | Accept or decline an offer | End user |
-| `/api/fines` | List own fines, pay, contest; decide on contests | End user; client manager decides |
+| `/api/fines` | List own fines, pay, contest; decide on contests; no-shows in the window and the warning after the second | End user; client manager decides |
 | `/api/payments` | Payment status after checkout; refunds | End user; system |
 | `/api/tickets` | Open, assign, close maintenance tickets; work list | Operator, technician |
 | `/api/rules` | Read and change the rules of use; change history | Client manager |

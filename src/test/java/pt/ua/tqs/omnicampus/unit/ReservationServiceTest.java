@@ -21,6 +21,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -62,10 +63,12 @@ class ReservationServiceTest {
     private final BikeRepository bikes = mock(BikeRepository.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final FineService fines = mock(FineService.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final PolicyService policy = mock(PolicyService.class);
     private final ReservationService service = new ReservationService(reservations, rides, bikes, users,
         new ReservationRules(Duration.ofMinutes(120), Duration.ofHours(24), Duration.ofMinutes(15)),
-        new AvailabilityRules(Duration.ofMinutes(5), 20), fines, policy, Clock.fixed(NOW, ZoneOffset.UTC));
+        new AvailabilityRules(Duration.ofMinutes(5), 20), fines, events, policy,
+        Clock.fixed(NOW, ZoneOffset.UTC));
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);
 
     @BeforeEach
