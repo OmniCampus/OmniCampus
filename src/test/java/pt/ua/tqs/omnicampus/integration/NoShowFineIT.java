@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,6 +56,12 @@ class NoShowFineIT extends AbstractOmniCampusIT {
 
     @Autowired
     private MutableClock clock;
+
+    /** The clock is shared by the test context: start from the real time, whatever another class left. */
+    @BeforeEach
+    void realClock() {
+        clock.reset();
+    }
 
     @AfterEach
     void resetClock() {

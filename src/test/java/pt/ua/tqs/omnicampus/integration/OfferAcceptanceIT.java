@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -64,6 +65,12 @@ class OfferAcceptanceIT extends AbstractOmniCampusIT {
     private MutableClock clock;
 
     private ApiFixture api;
+
+    /** The clock is shared by the test context; leaving it at NOW would freeze the other classes' timers. */
+    @AfterEach
+    void resetTheClock() {
+        clock.reset();
+    }
 
     @BeforeEach
     void setUp() {
