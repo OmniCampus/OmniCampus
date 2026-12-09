@@ -6,8 +6,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import pt.ua.tqs.omnicampus.domain.ReservationStatus;
-import pt.ua.tqs.omnicampus.payments.application.FineRules;
 import pt.ua.tqs.omnicampus.payments.application.NoShowHistory;
+import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.repository.ReservationRepository;
 
 /** BR-21: the user's no-shows in the fine window, counted by the reservations module for the payments one (SCRUM-59). */
@@ -15,20 +15,19 @@ import pt.ua.tqs.omnicampus.repository.ReservationRepository;
 public class ReservationNoShowHistory implements NoShowHistory {
 
     private final ReservationRepository reservations;
-    private final FineRules rules;
+    private final PolicyService policy;
     private final Clock clock;
 
-    public ReservationNoShowHistory(ReservationRepository reservations, FineRules rules, Clock clock) {
+    public ReservationNoShowHistory(ReservationRepository reservations, PolicyService policy, Clock clock) {
         this.reservations = reservations;
-        this.rules = rules;
+        this.policy = policy;
         this.clock = clock;
     }
 
-    // shortcut: the window is a fine rule until SCRUM-84's PolicyService owns it (BR-33).
     @Override
     @Transactional(readOnly = true)
     public long countInWindow(String userId) {
         return reservations.countByUserIdAndStatusAndStartAtGreaterThanEqual(userId, ReservationStatus.NO_SHOW,
-            clock.instant().minus(rules.noShowWindow()));
+            clock.instant().minus(policy.noShowWindow()));
     }
 }

@@ -28,7 +28,7 @@ import pt.ua.tqs.omnicampus.domain.RideStatus;
 import pt.ua.tqs.omnicampus.dto.ReservationRequest;
 import pt.ua.tqs.omnicampus.dto.ReservationResponse;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
-import pt.ua.tqs.omnicampus.payments.application.NoShowHistory;
+import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.ReservationRepository;
@@ -43,6 +43,8 @@ import pt.ua.tqs.omnicampus.repository.RideRepository;
 public class ReservationService {
 
     public static final String ACTIVE_RESERVATION = "user already has an active reservation or ride";
+    /** BR-04: the bike type is not allowed for the group of the user who asked for it. */
+    public static final String BIKE_TYPE_NOT_ALLOWED = "bike type not allowed for your group";
     private static final String ACTIVE_USER_INDEX = "uq_reservations_active_user";
     private static final String ACTIVE_BIKE_INDEX = "uq_reservations_active_bike";
     private static final Logger LOG = LoggerFactory.getLogger(ReservationService.class);
@@ -54,14 +56,14 @@ public class ReservationService {
     private final ReservationRules rules;
     private final AvailabilityRules availability;
     private final FineService fines;
-    private final NoShowHistory noShows;
     private final ApplicationEventPublisher events;
+    private final PolicyService policy;
     private final Clock clock;
 
     public ReservationService(ReservationRepository reservationRepository, RideRepository rideRepository,
                               BikeRepository bikeRepository, AppUserRepository userRepository, ReservationRules rules,
-                              AvailabilityRules availability, FineService fines, NoShowHistory noShows,
-                              ApplicationEventPublisher events, Clock clock) {
+                              AvailabilityRules availability, FineService fines, ApplicationEventPublisher events,
+                              PolicyService policy, Clock clock) {
         this.reservationRepository = reservationRepository;
         this.rideRepository = rideRepository;
         this.bikeRepository = bikeRepository;
@@ -69,8 +71,8 @@ public class ReservationService {
         this.rules = rules;
         this.availability = availability;
         this.fines = fines;
-        this.noShows = noShows;
         this.events = events;
+        this.policy = policy;
         this.clock = clock;
     }
 
@@ -84,16 +86,18 @@ public class ReservationService {
         AppUser user = userRepository.findByEmailForUpdate(email)
             .orElseThrow(() -> new ResourceNotFoundException("user not found"));
         Instant now = clock.instant();
-        ReservationPeriod period = ReservationPeriod.of(request.start(), request.end(), now, rules.maxDuration(),
-            rules.maxLeadTime());
+        ReservationPeriod period = ReservationPeriod.of(request.start(), request.end(), now,
+            policy.maxShortReservation(), rules.maxLeadTime());
         // A reservation the no-show check has not reached yet no longer holds the user (BR-09).
         confirmedOf(user.getId());
         if (hasActiveReservationOrRide(user.getId())) {
             throw new BusinessRuleViolationException(ACTIVE_RESERVATION);
         }
-        requireNoUnpaidFines(user.getId());
+        // BR-23: checked when the reservation starts, through the one check of the payments module.
+        fines.requireNoUnpaidFines(user.getId());
         Bike bike = bikeRepository.findById(request.bikeId())
             .orElseThrow(() -> new ResourceNotFoundException("bike not found"));
+        requireBikeTypeAllowed(user, bike);
         bike.reserve(availability.at(now));
         Reservation reservation = Reservation.confirm(UUID.randomUUID().toString(), user.getId(), bike, period, now);
         try {
@@ -116,12 +120,17 @@ public class ReservationService {
     }
 
     /**
-     * BR-23: a user with an unpaid fine can neither reserve nor start a ride. It is checked only when one of them
-     * starts, so a ride in progress is never interrupted.
+     * BR-23: a user with an unpaid fine can neither reserve nor start a ride, and the rule itself lives in the
+     * payments module; both operations call it only when they start, so a ride in progress is never interrupted.
      */
     public void requireNoUnpaidFines(String userId) {
-        if (fines.hasUnpaidFines(userId)) {
-            throw new BusinessRuleViolationException(FineService.UNPAID_FINES);
+        fines.requireNoUnpaidFines(userId);
+    }
+
+    /** BR-04: the bike type must be allowed for the group of the user who is about to reserve or ride it. */
+    public void requireBikeTypeAllowed(AppUser user, Bike bike) {
+        if (!policy.allowedBikeTypes(user.getUserGroup()).contains(bike.getType())) {
+            throw new BusinessRuleViolationException(BIKE_TYPE_NOT_ALLOWED);
         }
     }
 
@@ -209,8 +218,10 @@ public class ReservationService {
         reservation.expire(now, rules.noShowAfter());
         reservationRepository.saveAndFlush(reservation);
         bikeRepository.saveAndFlush(reservation.getBike());
-        events.publishEvent(new NoShowRecorded(reservation.getId(), reservation.getUserId(),
-            noShows.countInWindow(reservation.getUserId())));
+        long noShowsInWindow = reservationRepository.countByUserIdAndStatusAndStartAtGreaterThanEqual(
+            reservation.getUserId(), ReservationStatus.NO_SHOW,
+            clock.instant().minus(policy.noShowWindow()));
+        events.publishEvent(new NoShowRecorded(reservation.getId(), reservation.getUserId(), noShowsInWindow));
     }
 
     /** BR-07: a user has at most one active short reservation or ride. */

@@ -23,7 +23,7 @@ public class FineController {
         this.fines = fines;
     }
 
-    /** The caller's own fines (BR-02); paying and contesting them come with SCRUM-61 and SCRUM-63. */
+    /** The caller's own fines (BR-02); contesting them comes with SCRUM-63. */
     @GetMapping
     @Operation(summary = "List the caller's fines")
     public List<FineResponse> listOwn(Authentication authentication) {

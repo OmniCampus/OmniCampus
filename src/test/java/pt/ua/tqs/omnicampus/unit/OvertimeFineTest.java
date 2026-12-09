@@ -16,7 +16,7 @@ import pt.ua.tqs.omnicampus.payments.domain.OvertimeFine;
 class OvertimeFineTest {
 
     private final FineRules rules = new FineRules(new BigDecimal("0.50"), Duration.ofMinutes(15), new BigDecimal("10.00"),
-        new BigDecimal("2.00"), 3, 2, Duration.ofDays(30));
+        new BigDecimal("2.00"), 30);
 
     @ParameterizedTest(name = "{0} min of overtime -> {1} EUR")
     @DisplayName("Overtime is fined 0.50 EUR per started 15 minutes, capped at 10.00 EUR per ride (BR-19)")

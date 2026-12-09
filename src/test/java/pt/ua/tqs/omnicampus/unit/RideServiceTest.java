@@ -3,6 +3,7 @@ package pt.ua.tqs.omnicampus.unit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -12,9 +13,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
@@ -40,17 +43,18 @@ import pt.ua.tqs.omnicampus.domain.RideStatus;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.domain.TerminalFullException;
+import pt.ua.tqs.omnicampus.domain.UserGroup;
 import pt.ua.tqs.omnicampus.dto.EndRideRequest;
 import pt.ua.tqs.omnicampus.dto.RideRequest;
 import pt.ua.tqs.omnicampus.dto.RideResponse;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
-import pt.ua.tqs.omnicampus.payments.application.NoShowHistory;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.ReservationRepository;
 import pt.ua.tqs.omnicampus.repository.RideRepository;
 import pt.ua.tqs.omnicampus.plans.application.ActivePlan;
 import pt.ua.tqs.omnicampus.plans.application.PlanService;
+import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.service.AvailabilityRules;
 import pt.ua.tqs.omnicampus.service.ReservationRules;
 import pt.ua.tqs.omnicampus.service.ReservationService;
@@ -71,16 +75,21 @@ class RideServiceTest {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final PlanService plans = mock(PlanService.class);
     private final FineService fines = mock(FineService.class);
-    private final NoShowHistory noShows = mock(NoShowHistory.class);
+    private final PolicyService policy = mock(PolicyService.class);
     private final ReservationRules reservationRules = new ReservationRules(Duration.ofMinutes(120), Duration.ofHours(24),
         Duration.ofMinutes(15));
     private final AvailabilityRules availabilityRules = new AvailabilityRules(Duration.ofMinutes(5), 20);
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final ReservationService reservationService = new ReservationService(reservations, rides, bikes, users,
-        reservationRules, availabilityRules, fines, noShows, events, clock);
+        reservationRules, availabilityRules, fines, events, policy, clock);
     private final RideService service = new RideService(rides, reservationService, bikes, users, reservationRules,
         availabilityRules, terminals, plans, events, clock);
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);
+
+    @BeforeEach
+    void allowEveryBikeType() {
+        when(policy.allowedBikeTypes(any())).thenReturn(EnumSet.allOf(BikeType.class));
+    }
 
     private Bike bike(String id, BikeState state) {
         Bike bike = Bike.register(id, "UVS-" + id, BikeType.E_BIKE, BikeUsage.SHORT, LIBRARY);
@@ -122,15 +131,31 @@ class RideServiceTest {
     }
 
     @Test
-    @DisplayName("A user with an unpaid fine cannot start a ride, and the bike stays available (BR-23)")
+    @DisplayName("Starting a ride asks the payments module's one unpaid-fine check, and the bike stays available (BR-23)")
     void testUnpaidFineBlocksRide() {
         signedIn();
         Bike bike = bike("b-1", BikeState.AVAILABLE);
-        when(fines.hasUnpaidFines("u-1")).thenReturn(true);
+        doThrow(new BusinessRuleViolationException("unpaid fines")).when(fines).requireNoUnpaidFines("u-1");
 
         assertThatThrownBy(() -> service.start(EMAIL, new RideRequest("b-1")))
             .isInstanceOf(BusinessRuleViolationException.class)
             .hasMessage("unpaid fines");
+        verify(fines).requireNoUnpaidFines("u-1");
+        assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
+        verify(rides, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("An immediate use of a bike type its group may not use is refused, and the bike stays available (BR-04)")
+    void testBikeTypeNotAllowedForRide() {
+        signedIn();
+        Bike bike = bike("b-1", BikeState.AVAILABLE);
+        ReflectionTestUtils.setField(bike, "type", BikeType.CARGO_BIKE);
+        when(policy.allowedBikeTypes(UserGroup.STUDENT)).thenReturn(EnumSet.of(BikeType.E_BIKE));
+
+        assertThatThrownBy(() -> service.start(EMAIL, new RideRequest("b-1")))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("bike type not allowed for your group");
         assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
         verify(rides, never()).saveAndFlush(any());
     }
@@ -264,7 +289,7 @@ class RideServiceTest {
     @DisplayName("Ending my ride docks the bike, closes the ride and publishes its overtime")
     void testEndRide() {
         Ride ride = myRide(NOW.minus(Duration.ofMinutes(150)));
-        when(terminals.dockingTerminal("t-2")).thenReturn(ENGINEERING);
+        when(terminals.dockingTerminal("t-2", EMAIL)).thenReturn(ENGINEERING);
 
         RideResponse ended = service.end(EMAIL, "ride-1", new EndRideRequest("t-2"));
 
@@ -286,7 +311,7 @@ class RideServiceTest {
 
         assertThatThrownBy(() -> service.end("other@uvs.example", "ride-1", new EndRideRequest("t-2")))
             .isInstanceOf(RideAccessDeniedException.class);
-        verify(terminals, never()).dockingTerminal(any());
+        verify(terminals, never()).dockingTerminal(any(), any());
     }
 
     @Test
@@ -294,7 +319,7 @@ class RideServiceTest {
     void testFullTerminal() {
         Ride ride = myRide(NOW.minus(Duration.ofMinutes(10)));
         List<NearbyTerminal> nearest = List.of(new NearbyTerminal("t-3", "Library", 4, 220));
-        when(terminals.dockingTerminal("t-2")).thenThrow(new TerminalFullException(nearest));
+        when(terminals.dockingTerminal("t-2", EMAIL)).thenThrow(new TerminalFullException(nearest));
 
         assertThatThrownBy(() -> service.end(EMAIL, "ride-1", new EndRideRequest("t-2")))
             .isInstanceOf(TerminalFullException.class)
@@ -309,7 +334,7 @@ class RideServiceTest {
     @DisplayName("An ended ride cannot be ended again, also when a concurrent request ended it first")
     void testAlreadyEnded() {
         Ride ride = myRide(NOW.minus(Duration.ofMinutes(10)));
-        when(terminals.dockingTerminal("t-2")).thenReturn(ENGINEERING);
+        when(terminals.dockingTerminal("t-2", EMAIL)).thenReturn(ENGINEERING);
         when(bikes.saveAndFlush(any())).thenThrow(new ObjectOptimisticLockingFailureException(Bike.class, "b-1"));
 
         assertThatThrownBy(() -> service.end(EMAIL, "ride-1", new EndRideRequest("t-2")))

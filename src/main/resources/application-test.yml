@@ -13,8 +13,15 @@ app:
   # No scheduled job runs in the tests: they share one database and call the jobs directly.
   scheduling:
     enabled: false
+  # The availability matrix docks every state and usage in one terminal (16 docks); the rule itself is tested at 12.
+  policy:
+    terminal-allowed-capacity: 50
   registration:
     allowed-domains: uvs.example
   telemetry:
     mqtt:
       enabled: false
+  # The sweep of SCRUM-61 charges every fine that was never sent to the gateway; a test creates such a fine on
+  # purpose and pays it itself, so the sweep only runs after the run would have ended.
+  payments:
+    sweep-interval: 1h

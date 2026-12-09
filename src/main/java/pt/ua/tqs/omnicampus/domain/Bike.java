@@ -116,7 +116,8 @@ public class Bike {
     /**
      * Whether the bike is offered for a short reservation or ride (BR-04): it is AVAILABLE, belongs to the
      * short-reservation pool (so it is not held for rental plans), its last telemetry is fresh and its battery is at
-     * or above the threshold (SCRUM-50). The bike types allowed per user group are added with SCRUM-84.
+     * or above the threshold (SCRUM-50). Whether its type is allowed for the user's group is checked by the policy
+     * module (SCRUM-84).
      */
     public boolean isAvailableForShortUse(AvailabilityCriteria criteria) {
         return isFreeWithFreshTelemetry(criteria) && hasBatteryFor(criteria);
@@ -196,6 +197,21 @@ public class Bike {
             throw new BusinessRuleViolationException(NOT_AVAILABLE);
         }
         state = BikeState.RESERVED;
+    }
+
+    /** Releases a plan bike held for an offer that was declined or expired, so the next applicant can get it (BR-18). */
+    public void releasePlanHold() {
+        requireState(BikeState.AVAILABLE, BikeState.RESERVED);
+        state = BikeState.AVAILABLE;
+    }
+
+    /**
+     * BR-14: the plan holding this bike expired unpaid, so the bike is free again for the next plan or the waiting
+     * list. A bike docked by its holder stays docked; only the hold is released.
+     */
+    public void releaseFromPlan() {
+        requireState(BikeState.AVAILABLE, BikeState.RESERVED);
+        state = BikeState.AVAILABLE;
     }
 
     /**

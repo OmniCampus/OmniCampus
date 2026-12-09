@@ -12,7 +12,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import io.cucumber.java.After;
 import io.cucumber.java.Before;
@@ -20,14 +19,14 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import pt.ua.tqs.omnicampus.integration.MutableClock;
-import pt.ua.tqs.omnicampus.payments.application.FineRules;
+import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.service.ReservationExpiryJob;
 import tools.jackson.databind.JsonNode;
 
 /**
  * Steps of SCRUM-59. Each miss reserves a bike until it expires as a no-show; the no-show check is the platform's own
  * timer, so the scenario moves the clock and runs the check once, as the timer would, then reads the result through
- * the API. The fine is paid directly in the database because paying is SCRUM-61 and is not part of this story.
+ * the API. A fine is paid through the payment endpoint (SCRUM-61, BR-25).
  */
 public class NoShowFineSteps {
 
@@ -38,17 +37,15 @@ public class NoShowFineSteps {
     private final FleetFixture fleet;
     private final MutableClock clock;
     private final ReservationExpiryJob noShowCheck;
-    private final FineRules rules;
-    private final JdbcTemplate jdbc;
+    private final PolicyService policy;
 
     public NoShowFineSteps(ApiSession api, FleetFixture fleet, MutableClock clock, ReservationExpiryJob noShowCheck,
-                           FineRules rules, JdbcTemplate jdbc) {
+                           PolicyService policy) {
         this.api = api;
         this.fleet = fleet;
         this.clock = clock;
         this.noShowCheck = noShowCheck;
-        this.rules = rules;
-        this.jdbc = jdbc;
+        this.policy = policy;
     }
 
     @Before("@SCRUM-59")
@@ -63,10 +60,10 @@ public class NoShowFineSteps {
 
     @Given("the no-show fine is {bigdecimal} EUR from the third no-show in {int} days, and the second warns")
     public void theNoShowFineIs(BigDecimal amount, int days) {
-        assertThat(rules.noShowAmount()).isEqualByComparingTo(amount);
-        assertThat(rules.noShowFineFrom()).isEqualTo(3);
-        assertThat(rules.noShowWarnFrom()).isEqualTo(2);
-        assertThat(rules.noShowWindow()).isEqualTo(Duration.ofDays(days));
+        assertThat(policy.noShowFine(3)).isEqualByComparingTo(amount);
+        assertThat(policy.noShowFine(2)).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(policy.noShowWarning(2)).isTrue();
+        assertThat(policy.noShowWindow()).isEqualTo(Duration.ofDays(days));
     }
 
     @When("I miss {int} reservations in a row")
@@ -95,13 +92,20 @@ public class NoShowFineSteps {
         }
     }
 
-    /** Stands in for SCRUM-61: the user no longer owes the fines, so new reservations are not blocked (BR-23). */
+    /** Pays every unpaid fine through the payment endpoint, so new reservations are not blocked (BR-23, BR-25). */
     @When("I pay my fines")
     public void iPayMyFines() {
         api.token(fleet.myToken());
-        api.send("GET", "/api/me", null);
+        api.send("PUT", "/api/me/payment-card", Map.of("cardToken", "tok_visa"));
+        assertThat(api.status()).as("card registered").isEqualTo(204);
+        api.send("GET", "/api/fines", null);
         assertThat(api.status()).isEqualTo(200);
-        jdbc.update("UPDATE fines SET status = 'PAID' WHERE user_id = ?", api.json().get("id").asString());
+        for (JsonNode fine : api.json()) {
+            if ("UNPAID".equals(fine.get("status").asString())) {
+                api.send("POST", "/api/fines/" + fine.get("id").asString() + "/payment", null);
+                assertThat(api.status()).as("fine paid").isEqualTo(200);
+            }
+        }
     }
 
     @Then("my no-show fine is {bigdecimal} EUR")

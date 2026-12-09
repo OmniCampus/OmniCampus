@@ -13,9 +13,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
@@ -40,7 +42,7 @@ import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.ReservationRequest;
 import pt.ua.tqs.omnicampus.dto.ReservationResponse;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
-import pt.ua.tqs.omnicampus.payments.application.NoShowHistory;
+import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.ReservationRepository;
@@ -62,12 +64,18 @@ class ReservationExpiryServiceTest {
     private final BikeRepository bikes = mock(BikeRepository.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final FineService fines = mock(FineService.class);
-    private final NoShowHistory noShows = mock(NoShowHistory.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final PolicyService policy = mock(PolicyService.class);
     private final ReservationService service = new ReservationService(reservations, rides, bikes, users,
         new ReservationRules(Duration.ofMinutes(120), Duration.ofHours(24), NO_SHOW_AFTER),
-        new AvailabilityRules(Duration.ofMinutes(5), 20), fines, noShows, events, Clock.fixed(NOW, ZoneOffset.UTC));
+        new AvailabilityRules(Duration.ofMinutes(5), 20), fines, events, policy, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);
+
+    @BeforeEach
+    void setUpPolicy() {
+        when(policy.maxShortReservation()).thenReturn(Duration.ofMinutes(120));
+        when(policy.allowedBikeTypes(any())).thenReturn(EnumSet.allOf(BikeType.class));
+    }
 
     private static Bike bike(String id, BikeState state) {
         Bike bike = Bike.register(id, "UVS-" + id, BikeType.E_BIKE, BikeUsage.SHORT, LIBRARY);
@@ -137,7 +145,9 @@ class ReservationExpiryServiceTest {
         Reservation mine = reservation("r-1", "u-1", NOW.minus(NO_SHOW_AFTER));
         when(reservations.findUserIdById("r-1")).thenReturn(Optional.of("u-1"));
         when(reservations.findByIdWithBike("r-1")).thenReturn(Optional.of(mine));
-        when(noShows.countInWindow("u-1")).thenReturn(3L);
+        when(policy.noShowWindow()).thenReturn(Duration.ofDays(30));
+        when(reservations.countByUserIdAndStatusAndStartAtGreaterThanEqual("u-1", ReservationStatus.NO_SHOW,
+            NOW.minus(Duration.ofDays(30)))).thenReturn(3L);
 
         assertThat(service.expireNoShow("r-1")).isTrue();
 
@@ -193,7 +203,9 @@ class ReservationExpiryServiceTest {
     void testConfirmedOfOverdue() {
         Reservation mine = reservation("r-1", "u-1", NOW.minus(NO_SHOW_AFTER));
         when(reservations.findByUserIdAndStatus("u-1", ReservationStatus.CONFIRMED)).thenReturn(Optional.of(mine));
-        when(noShows.countInWindow("u-1")).thenReturn(3L);
+        when(policy.noShowWindow()).thenReturn(Duration.ofDays(30));
+        when(reservations.countByUserIdAndStatusAndStartAtGreaterThanEqual("u-1", ReservationStatus.NO_SHOW,
+            NOW.minus(Duration.ofDays(30)))).thenReturn(3L);
 
         assertThat(service.confirmedOf("u-1")).isEmpty();
         assertThat(mine.getStatus()).isEqualTo(ReservationStatus.NO_SHOW);
