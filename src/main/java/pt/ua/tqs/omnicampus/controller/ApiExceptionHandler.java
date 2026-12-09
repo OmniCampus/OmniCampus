@@ -18,6 +18,8 @@ import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.EmailAlreadyInUseException;
 import pt.ua.tqs.omnicampus.domain.EmailDomainNotAllowedException;
 import pt.ua.tqs.omnicampus.domain.InvalidCredentialsException;
+import pt.ua.tqs.omnicampus.domain.InvalidRequestException;
+import pt.ua.tqs.omnicampus.domain.OfferAccessDeniedException;
 import pt.ua.tqs.omnicampus.domain.ReservationAccessDeniedException;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.RideAccessDeniedException;
@@ -25,7 +27,11 @@ import pt.ua.tqs.omnicampus.domain.TerminalFullException;
 import pt.ua.tqs.omnicampus.domain.TerminalNameInUseException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
+import pt.ua.tqs.omnicampus.policy.domain.InvalidRuleValueException;
 import pt.ua.tqs.omnicampus.domain.TicketAccessDeniedException;
+import pt.ua.tqs.omnicampus.payments.domain.FineAccessDeniedException;
+import pt.ua.tqs.omnicampus.payments.domain.PaymentGatewayUnavailableException;
+import pt.ua.tqs.omnicampus.plans.domain.PlanAccessDeniedException;
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
@@ -44,9 +50,20 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.BAD_REQUEST, exception.getMessage());
     }
 
+    @ExceptionHandler(InvalidRequestException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidRequest(InvalidRequestException exception) {
+        return problem(HttpStatus.BAD_REQUEST, exception.getMessage());
+    }
+
     @ExceptionHandler(BusinessRuleViolationException.class)
     public ResponseEntity<ProblemDetail> handleBusinessRule(BusinessRuleViolationException exception) {
         return problem(HttpStatus.CONFLICT, exception.getMessage());
+    }
+
+    /** BR-33: a rule change with an invalid value is a 400, not a broken rule. */
+    @ExceptionHandler(InvalidRuleValueException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidRuleValue(InvalidRuleValueException exception) {
+        return problem(HttpStatus.BAD_REQUEST, exception.getMessage());
     }
 
     /** A full terminal also names the nearest terminals with a free dock (SCRUM-47). */
@@ -60,6 +77,22 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(RideAccessDeniedException.class)
     public ResponseEntity<ProblemDetail> handleRideAccessDenied(RideAccessDeniedException exception) {
         return problem(HttpStatus.FORBIDDEN, exception.getMessage());
+    }
+
+    @ExceptionHandler(FineAccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleFineAccessDenied(FineAccessDeniedException exception) {
+        return problem(HttpStatus.FORBIDDEN, exception.getMessage());
+    }
+
+    @ExceptionHandler(PlanAccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handlePlanAccessDenied(PlanAccessDeniedException exception) {
+        return problem(HttpStatus.FORBIDDEN, exception.getMessage());
+    }
+
+    /** The fine is still unpaid and can be paid again once the gateway answers (SCRUM-61). */
+    @ExceptionHandler(PaymentGatewayUnavailableException.class)
+    public ResponseEntity<ProblemDetail> handlePaymentGatewayUnavailable(PaymentGatewayUnavailableException exception) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
     }
 
     @ExceptionHandler(TicketAccessDeniedException.class)
@@ -81,6 +114,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ReservationAccessDeniedException.class)
     public ResponseEntity<ProblemDetail> handleReservationAccessDenied(ReservationAccessDeniedException exception) {
+        return problem(HttpStatus.FORBIDDEN, exception.getMessage());
+    }
+
+    @ExceptionHandler(OfferAccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleOfferAccessDenied(OfferAccessDeniedException exception) {
         return problem(HttpStatus.FORBIDDEN, exception.getMessage());
     }
 

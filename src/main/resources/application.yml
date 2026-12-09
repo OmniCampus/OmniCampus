@@ -43,7 +43,8 @@ logging:
     pt.ua.tqs.omnicampus: INFO
 
 app:
-  # The scheduled jobs, such as the no-show check (SCRUM-48); the tests turn them off.
+  # The scheduled jobs, such as the no-show check (SCRUM-48) and the waiting-list sweep (SCRUM-55); the tests turn
+  # them off.
   scheduling:
     enabled: ${SCHEDULING_ENABLED:true}
   registration:
@@ -73,10 +74,28 @@ app:
     no-show-after: ${RESERVATION_NO_SHOW_AFTER:15m}
     no-show-check: ${RESERVATION_NO_SHOW_CHECK:1m}
   # BR-19: overtime on a short ride is fined per started block, capped per ride (EUR).
+  # BR-20: a plan bike back late is fined per day, and after 30 days its deposit is forfeited (SCRUM-58).
   fines:
     overtime-per-block: ${FINES_OVERTIME_PER_BLOCK:0.50}
     overtime-block: ${FINES_OVERTIME_BLOCK:15m}
     overtime-cap: ${FINES_OVERTIME_CAP:10.00}
+    late-return-per-day: ${FINES_LATE_RETURN_PER_DAY:2.00}
+    late-return-forfeit-days: ${FINES_LATE_RETURN_FORFEIT_DAYS:30}
+  # BR-33: defaults of the rules the policy module owns; the client manager changes them at runtime.
+  policy:
+    deposit: ${POLICY_DEPOSIT:50.00}
+    terminal-allowed-capacity: ${POLICY_TERMINAL_ALLOWED_CAPACITY:12}
+    # BR-21: a repeated no-show is fined from the third one in the window, and the second already warns.
+    no-show-amount: ${POLICY_NO_SHOW_AMOUNT:2.00}
+    no-show-fine-from: ${POLICY_NO_SHOW_FINE_FROM:3}
+    no-show-warn-from: ${POLICY_NO_SHOW_WARN_FROM:2}
+    no-show-window: ${POLICY_NO_SHOW_WINDOW:30}
+  # SCRUM-61, BR-25: the deadline of a call to the payment gateway, the calls made for one charge, and how often the
+  # fines that were never sent to the gateway are swept.
+  payments:
+    timeout: ${PAYMENTS_TIMEOUT:10s}
+    attempts: ${PAYMENTS_ATTEMPTS:2}
+    sweep-interval: ${PAYMENTS_SWEEP_INTERVAL:60s}
   # BR-29: the time to repair a maintenance ticket, by severity, and the fault codes whose ticket is HIGH (SCRUM-82);
   # every other code the fleet reports opens a NORMAL ticket.
   maintenance:
@@ -85,14 +104,21 @@ app:
       normal: ${MAINTENANCE_SLA_NORMAL:48h}
     faults:
       high: ${MAINTENANCE_HIGH_FAULTS:BRAKE,LOCK}
-  # BR-11: rental plans, their prices (EUR) and the academic calendar 2026/27 (the client adds the next one with
-  # SCRUM-84); plans start and end on whole campus days.
+  # BR-11: rental plans, their prices (EUR), the refundable deposit (BR-14) and the academic calendar 2026/27 (the
+  # client adds the next one with SCRUM-84); plans start and end on whole campus days.
   plans:
+    # How often free plan bikes are offered to the waiting list again, in case an offer was lost (SCRUM-55).
+    offer-sweep-interval: ${PLANS_OFFER_SWEEP_INTERVAL:PT1M}
+    # BR-18: how long an offer holds its plan bike before the next applicant gets it (SCRUM-56).
+    offer-validity: ${PLANS_OFFER_VALIDITY:PT48H}
     time-zone: Europe/Lisbon
     month-days: ${PLANS_MONTH_DAYS:30}
     month-price: ${PLANS_MONTH_PRICE:15.00}
     semester-price: ${PLANS_SEMESTER_PRICE:60.00}
     year-price: ${PLANS_YEAR_PRICE:100.00}
+    # BR-14: an unpaid plan holds its bike for this long before it expires, checked this often (US-12).
+    payment-validity: ${PLANS_PAYMENT_VALIDITY:PT48H}
+    payment-check: ${PLANS_PAYMENT_CHECK:1m}
     semester-ends: ${PLANS_SEMESTER_ENDS:2027-02-05,2027-07-31}
     academic-year-ends: ${PLANS_ACADEMIC_YEAR_ENDS:2027-07-31}
   # Demo accounts of every role (profile "demo", SCRUM-20); none are created without a password.

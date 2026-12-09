@@ -13,16 +13,12 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import pt.ua.tqs.omnicampus.adapter.mqtt.MqttTelemetryAdapter;
 import pt.ua.tqs.omnicampus.domain.Role;
-import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 
 /** The platform does not depend on the simulator or the broker (SCRUM-80 "Own container", SCRUM-81). */
 class TelemetryBrokerDownIT extends AbstractOmniCampusIT {
 
     @Autowired
     private MockMvc mvc;
-
-    @Autowired
-    private JwtTokenProvider tokenProvider;
 
     @Autowired
     private MqttTelemetryAdapter adapter;
@@ -37,8 +33,7 @@ class TelemetryBrokerDownIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("With the broker unreachable the platform starts and serves requests, retrying in the background")
     void testStartsWithoutBroker() throws Exception {
-        mvc.perform(get("/api/terminals").header("Authorization",
-                "Bearer " + tokenProvider.generateToken("ines.carvalho@uvs.example", Role.END_USER)))
+        mvc.perform(get("/api/terminals").header("Authorization", bearerOf(Role.END_USER)))
             .andExpect(status().isOk());
 
         assertThat(adapter.isRunning()).isTrue();

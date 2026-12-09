@@ -29,6 +29,9 @@ import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
  */
 public final class ApiFixture {
 
+    /** One metre north, in degrees of latitude (a degree is 111 195 m on the mean Earth radius of GeoDistance). */
+    public static final double METRE_IN_DEGREES = 1 / 111_195.0;
+
     private final MockMvc mvc;
     private final JwtTokenProvider tokens;
     private final JdbcTemplate jdbc;
@@ -78,6 +81,14 @@ public final class ApiFixture {
                 .formatted(unique("T"), docks))));
     }
 
+    /** A terminal at this location, so a test can place its terminals at known distances (SCRUM-44). */
+    public String terminalAt(String name, int docks, double latitude, double longitude) throws Exception {
+        return id(mvc.perform(post("/api/terminals").header("Authorization", operator())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"name\":\"%s\",\"docks\":%d,\"latitude\":%s,\"longitude\":%s}"
+                .formatted(unique(name), docks, latitude, longitude))));
+    }
+
     /** A bike registered at the terminal: MAINTENANCE until activated (BR-26). */
     public String bike(String terminalId, String usage) throws Exception {
         return bike(terminalId, usage, "E_BIKE");
@@ -90,8 +101,12 @@ public final class ApiFixture {
                 .formatted(unique("IT"), type, usage, terminalId))));
     }
 
-    /** A plan bike of this type, docked and activated: free for a new plan (SCRUM-51). */
+    /**
+     * A plan bike of this type, docked and activated: free for a new plan (SCRUM-51). Activating a plan bike offers it to
+     * the waiting list first (SCRUM-55, BR-17), so the list of the type is emptied before.
+     */
     public String freePlanBike(String type) throws Exception {
+        emptyWaitingList(type);
         String bike = bike(terminal(10), "PLAN", type);
         mvc.perform(patch("/api/bikes/" + bike + "/activate").header("Authorization", operator()))
             .andExpect(status().isOk());
@@ -100,11 +115,24 @@ public final class ApiFixture {
 
     /**
      * Makes every free plan bike of this type busy, so that the next subscription for it finds none (SCRUM-51). The
-     * database is shared by the run, so other tests may have left free plan bikes behind.
+     * database is shared by the run, so other tests may have left free plan bikes behind; an offer left for one of
+     * them would end at its deadline and release it (SCRUM-56), so those bikes go out of service too.
      */
     public void noFreePlanBike(String type) {
+        jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE id IN (SELECT offered_bike_id"
+            + " FROM waiting_list_requests WHERE bike_type = ? AND status = 'OFFERED')", type);
+        jdbc.update("UPDATE waiting_list_requests SET status = 'EXPIRED', offered_bike_id = NULL,"
+            + " offer_expires_at = NULL WHERE bike_type = ? AND status = 'OFFERED'", type);
         jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE bike_usage = 'PLAN' AND type = ? AND state = 'AVAILABLE'",
             type);
+    }
+
+    /**
+     * Removes the requests still waiting for a bike type. The database is shared by the run, so other tests leave
+     * requests behind, and a freed plan bike would be offered to them (SCRUM-55); no test needs them later.
+     */
+    public void emptyWaitingList(String type) {
+        jdbc.update("DELETE FROM waiting_list_requests WHERE bike_type = ? AND status = 'WAITING'", type);
     }
 
     public ResultActions subscribe(AppUser user, String planType, String bikeType) throws Exception {
@@ -115,7 +143,12 @@ public final class ApiFixture {
 
     /** A short-use bike AVAILABLE at the terminal, with fresh telemetry and a charged battery (BR-04). */
     public String availableBike(String terminalId) throws Exception {
-        String bike = bike(terminalId, "SHORT");
+        return availableBike(terminalId, "E_BIKE");
+    }
+
+    /** A short-use bike of this type AVAILABLE at the terminal, with fresh telemetry and a charged battery (BR-04). */
+    public String availableBike(String terminalId, String type) throws Exception {
+        String bike = bike(terminalId, "SHORT", type);
         mvc.perform(patch("/api/bikes/" + bike + "/activate").header("Authorization", operator()))
             .andExpect(status().isOk());
         // As if the simulator had just reported the bike (SCRUM-81).
