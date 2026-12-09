@@ -83,9 +83,8 @@ public class PlanService {
             || waitingList.existsByUserIdAndStatusIn(userId, OPEN_REQUESTS)) {
             throw new BusinessRuleViolationException(ACTIVE_PLAN);
         }
-        if (fines.hasUnpaidFines(userId)) {
-            throw new BusinessRuleViolationException(FineService.UNPAID_FINES);
-        }
+        // BR-23: the same check refuses a plan and a place in the waiting list.
+        fines.requireNoUnpaidFines(userId);
         Instant now = clock.instant();
         LocalDate today = LocalDate.ofInstant(now, rules.timeZone());
         // Checked before a bike is held: a date outside the calendar is refused for everyone.

@@ -1,6 +1,7 @@
 package pt.ua.tqs.omnicampus.unit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -20,9 +21,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.RideEnded;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
 import pt.ua.tqs.omnicampus.payments.application.FineRules;
@@ -111,11 +118,28 @@ class FineServiceTest {
     }
 
     @Test
-    @DisplayName("A user has unpaid fines while any fine of theirs is UNPAID (BR-23)")
-    void testHasUnpaidFines() {
+    @DisplayName("An operation of a user with an unpaid fine is refused with \"unpaid fines\" (BR-23)")
+    void testRequireNoUnpaidFines() {
         when(fines.existsByUserIdAndStatus("u-1", FineStatus.UNPAID)).thenReturn(true);
 
-        assertThat(service.hasUnpaidFines("u-1")).isTrue();
-        assertThat(service.hasUnpaidFines("u-2")).isFalse();
+        assertThatThrownBy(() -> service.requireNoUnpaidFines("u-1"))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("unpaid fines");
+        assertThatCode(() -> service.requireNoUnpaidFines("u-2")).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("The unpaid-fine check runs in the read-only transaction it declares (BR-23)")
+    void testCheckRunsInItsOwnTransaction() {
+        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+        when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        ProxyFactory proxy = new ProxyFactory(service);
+        proxy.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
+
+        ((FineService) proxy.getProxy()).requireNoUnpaidFines("u-2");
+
+        ArgumentCaptor<TransactionDefinition> definition = ArgumentCaptor.forClass(TransactionDefinition.class);
+        verify(transactions).getTransaction(definition.capture());
+        assertThat(definition.getValue().isReadOnly()).isTrue();
     }
 }
