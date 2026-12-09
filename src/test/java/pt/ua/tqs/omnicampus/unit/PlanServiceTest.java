@@ -65,7 +65,7 @@ class PlanServiceTest {
     private final PlanCheckout checkout = mock(PlanCheckout.class);
     private final PaymentService payments = mock(PaymentService.class);
     private final PlanRules rules = new PlanRules(CAMPUS, 30, new BigDecimal("15.00"), new BigDecimal("60.00"),
-        new BigDecimal("100.00"), new BigDecimal("50.00"), Duration.ofHours(48), Duration.ofMinutes(1),
+        new BigDecimal("100.00"), new BigDecimal("50.00"), Duration.ofHours(48),
         List.of(LocalDate.parse("2027-02-05")), List.of(LocalDate.parse("2027-07-31")));
     private final PlanService service = new PlanService(plans, waiting, bikes, users, fines, rules, checkout, payments,
         Clock.fixed(NOW, ZoneOffset.UTC));

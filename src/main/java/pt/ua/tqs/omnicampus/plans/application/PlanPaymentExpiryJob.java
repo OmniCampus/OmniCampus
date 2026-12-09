@@ -20,8 +20,8 @@ public class PlanPaymentExpiryJob {
         this.checkout = checkout;
     }
 
-    @Scheduled(fixedDelayString = "${app.plans.payment-check:1m}",
-        initialDelayString = "${app.plans.payment-check:1m}")
+    @Scheduled(fixedDelayString = "${app.plans.payment-check}",
+        initialDelayString = "${app.plans.payment-check}")
     public void run() {
         int expired = expireUnpaidPlans();
         if (expired > 0) {
