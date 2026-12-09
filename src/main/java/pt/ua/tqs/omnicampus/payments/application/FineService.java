@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.RideEnded;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
@@ -61,10 +62,15 @@ public class FineService {
         LOG.info("overtime fine of {} EUR for ride {} of user {}", amount, event.rideId(), event.userId());
     }
 
-    /** Whether the user has a fine still to pay: it blocks new plans and waiting-list requests (BR-23). */
+    /**
+     * BR-23: a user with an unpaid fine cannot reserve, start a ride, subscribe to a plan or join the waiting list.
+     * The one place of the rule, called by each operation when it starts, so a ride in progress is never interrupted.
+     */
     @Transactional(readOnly = true)
-    public boolean hasUnpaidFines(String userId) {
-        return fineRepository.existsByUserIdAndStatus(userId, FineStatus.UNPAID);
+    public void requireNoUnpaidFines(String userId) {
+        if (fineRepository.existsByUserIdAndStatus(userId, FineStatus.UNPAID)) {
+            throw new BusinessRuleViolationException(UNPAID_FINES);
+        }
     }
 
     /** The caller's fines, the latest first. */
