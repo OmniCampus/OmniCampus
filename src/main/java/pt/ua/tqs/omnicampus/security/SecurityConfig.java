@@ -59,7 +59,8 @@ public class SecurityConfig {
                 // The deploy check and the availability probe (SCRUM-20); no other actuator endpoint is exposed
                 .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
-                .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/login", "/register", "/map", "/home/*").permitAll()
+                .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/login", "/register", "/map", "/activity", "/home/*")
+                    .permitAll()
                 // Role-based access control per area
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/operator/**").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
@@ -82,6 +83,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PATCH, "/api/rides/**").hasRole("END_USER")
                 // Only end users subscribe to plans (SCRUM-51); everyone reads only their own plans
                 .requestMatchers(HttpMethod.POST, "/api/plans/**").hasRole("END_USER")
+                // Only end users answer the offer made to them (SCRUM-56)
+                .requestMatchers(HttpMethod.POST, "/api/offers/**").hasRole("END_USER")
+                // Only end users pay their fines (SCRUM-61)
+                .requestMatchers(HttpMethod.POST, "/api/fines/*/payment").hasRole("END_USER")
                 // Operators and admins open maintenance tickets (SCRUM-76); technicians work on them
                 .requestMatchers(HttpMethod.POST, "/api/tickets").hasAnyRole("OPERATOR", "ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/tickets/*/assignee").hasAnyRole("OPERATOR", "ADMIN")

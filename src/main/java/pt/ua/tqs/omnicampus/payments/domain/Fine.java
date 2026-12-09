@@ -9,11 +9,16 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 
 /** An amount a user owes (Product Specification, Fine); it is UNPAID until paid (SCRUM-61). */
 @Entity
 @Table(name = "fines")
 public class Fine {
+
+    public static final String ALREADY_PAID = "fine is already paid";
+    /** BR-20: a late-return fine is taken from the plan deposit, so it is never charged to the card. */
+    public static final String LATE_RETURN_FROM_DEPOSIT = "late-return fines are taken from the plan deposit";
 
     @Id
     private String id;
@@ -34,6 +39,9 @@ public class Fine {
     @Column(name = "ride_id")
     private String rideId;
 
+    @Column(name = "plan_id")
+    private String planId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private FineStatus status;
@@ -45,13 +53,14 @@ public class Fine {
     }
 
     private Fine(String id, String userId, FineType type, BigDecimal amount, String reason, String rideId,
-                 Instant createdAt) {
+                 String planId, Instant createdAt) {
         this.id = id;
         this.userId = userId;
         this.type = type;
         this.amount = amount;
         this.reason = reason;
         this.rideId = rideId;
+        this.planId = planId;
         this.status = FineStatus.UNPAID;
         this.createdAt = createdAt;
     }
@@ -59,11 +68,39 @@ public class Fine {
     /** The overtime fine of a ride (BR-19); its amount must be positive. */
     public static Fine overtime(String id, String userId, String rideId, int overtimeMinutes, BigDecimal amount,
                                 Instant now) {
+        return new Fine(id, userId, FineType.OVERTIME, positive(amount), "overtime of " + overtimeMinutes + " minutes",
+            rideId, null, now);
+    }
+
+    /** The daily fine of a plan bike still out after the end of its plan (BR-20); its amount must be positive. */
+    public static Fine lateReturn(String id, String userId, String planId, long daysLate, BigDecimal amount,
+                                  Instant now) {
+        return new Fine(id, userId, FineType.LATE_RETURN, positive(amount), reasonOf(daysLate), null, planId, now);
+    }
+
+    /** The daily job keeps the late-return fine of a plan up to date as the days go by (BR-20). */
+    public void repriceLateReturn(long daysLate, BigDecimal amount) {
+        this.amount = positive(amount);
+        this.reason = reasonOf(daysLate);
+    }
+
+    private static String reasonOf(long daysLate) {
+        return "late return of " + daysLate + " days";
+    }
+
+    private static BigDecimal positive(BigDecimal amount) {
         if (amount.signum() <= 0) {
             throw new IllegalArgumentException("a fine must have a positive amount");
         }
-        return new Fine(id, userId, FineType.OVERTIME, amount, "overtime of " + overtimeMinutes + " minutes", rideId,
-            now);
+        return amount;
+    }
+
+    /** The fine was paid through the payment gateway (SCRUM-61). */
+    public void markPaid() {
+        if (status == FineStatus.PAID) {
+            throw new BusinessRuleViolationException(ALREADY_PAID);
+        }
+        status = FineStatus.PAID;
     }
 
     public String getId() {
@@ -88,6 +125,10 @@ public class Fine {
 
     public String getRideId() {
         return rideId;
+    }
+
+    public String getPlanId() {
+        return planId;
     }
 
     public FineStatus getStatus() {

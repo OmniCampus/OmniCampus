@@ -21,3 +21,7 @@ app:
   telemetry:
     mqtt:
       enabled: false
+  # The sweep of SCRUM-61 charges every fine that was never sent to the gateway; a test creates such a fine on
+  # purpose and pays it itself, so the sweep only runs after the run would have ended.
+  payments:
+    sweep-interval: 1h

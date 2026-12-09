@@ -45,7 +45,6 @@ import pt.ua.tqs.omnicampus.dto.TerminalResponse;
 import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.TerminalBikeCount;
-import pt.ua.tqs.omnicampus.repository.TerminalOccupancy;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
 import pt.ua.tqs.omnicampus.service.AvailabilityRules;
 import pt.ua.tqs.omnicampus.service.TerminalService;
@@ -235,10 +234,10 @@ class TerminalServiceTest {
         when(repository.findByIdForUpdate("t-3")).thenReturn(Optional.of(closed));
         when(bikes.countByTerminalId("t-2")).thenReturn(1L);
 
-        assertThat(service.dockingTerminal("t-2")).isSameAs(engineering);
-        assertDomainFailure(() -> service.dockingTerminal("t-3"), BusinessRuleViolationException.class,
+        assertThat(service.dockingTerminal("t-2", EMAIL)).isSameAs(engineering);
+        assertDomainFailure(() -> service.dockingTerminal("t-3", EMAIL), BusinessRuleViolationException.class,
             "terminal is not active");
-        assertDomainFailure(() -> service.dockingTerminal("t-9"), TerminalNotFoundException.class, "terminal not found");
+        assertDomainFailure(() -> service.dockingTerminal("t-9", EMAIL), TerminalNotFoundException.class, "terminal not found");
     }
 
     @Test
@@ -253,10 +252,11 @@ class TerminalServiceTest {
             new Terminal("t-mid", "Middle", 5, 40.6350, -8.6590),
             new Terminal("t-busy", "Busy", 1, 40.6301, -8.6590),
             new Terminal("t-next", "Next", 5, 40.6320, -8.6590)));
-        when(bikes.countDockedByTerminal()).thenReturn(List.of(new TerminalOccupancy("t-0", 2L),
-            new TerminalOccupancy("t-busy", 1L), new TerminalOccupancy("t-near", 4L)));
+        when(bikes.countDockedByTerminalAndType(BikeState.AVAILABLE, BikeUsage.SHORT, FRESH_SINCE, 20)).thenReturn(List.of(
+            new TerminalBikeCount("t-0", BikeType.E_BIKE, 2L, 0L), new TerminalBikeCount("t-busy", BikeType.E_BIKE, 1L, 0L),
+            new TerminalBikeCount("t-near", BikeType.E_BIKE, 4L, 0L)));
 
-        assertThatThrownBy(() -> service.dockingTerminal("t-0"))
+        assertThatThrownBy(() -> service.dockingTerminal("t-0", EMAIL))
             .isInstanceOf(TerminalFullException.class)
             .hasMessage("terminal is full")
             .satisfies(e -> assertThat(((TerminalFullException) e).getNearest())

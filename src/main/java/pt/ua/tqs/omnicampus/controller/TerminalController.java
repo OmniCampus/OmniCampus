@@ -2,6 +2,7 @@ package pt.ua.tqs.omnicampus.controller;
 
 import java.util.List;
 
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -19,6 +20,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import pt.ua.tqs.omnicampus.config.OpenApiConfig;
 import pt.ua.tqs.omnicampus.domain.BikeType;
+import pt.ua.tqs.omnicampus.dto.NearestTerminalQuery;
+import pt.ua.tqs.omnicampus.dto.NearestTerminalResponse;
 import pt.ua.tqs.omnicampus.dto.TerminalDetailsResponse;
 import pt.ua.tqs.omnicampus.dto.TerminalRequest;
 import pt.ua.tqs.omnicampus.dto.TerminalResponse;
@@ -47,6 +50,17 @@ public class TerminalController {
     public List<TerminalResponse> list(Authentication authentication,
             @RequestParam(required = false) BikeType type) {
         return terminalService.list(CurrentUser.roleOf(authentication), authentication.getName(), type);
+    }
+
+    /**
+     * The terminals nearest to the caller's location, or to a terminal they choose when they do not share it, with an
+     * available bike of a type or with a free dock (SCRUM-44).
+     */
+    @GetMapping("/nearest")
+    @Operation(summary = "List the active terminals nearest to a location or a terminal, with a bike or a free dock")
+    public List<NearestTerminalResponse> nearest(@Valid @ParameterObject NearestTerminalQuery query,
+                                                 Authentication authentication) {
+        return terminalService.nearest(authentication.getName(), query);
     }
 
     @PatchMapping("/{id}/deactivate")

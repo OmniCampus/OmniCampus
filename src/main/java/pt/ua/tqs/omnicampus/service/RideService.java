@@ -154,7 +154,7 @@ public class RideService {
         if (ride.getStatus() != RideStatus.IN_PROGRESS) {
             throw new BusinessRuleViolationException(Ride.ALREADY_ENDED);
         }
-        Terminal terminal = terminalService.dockingTerminal(request.terminalId());
+        Terminal terminal = terminalService.dockingTerminal(request.terminalId(), user.getEmail());
         Instant now = clock.instant();
         Bike bike = ride.getBike();
         bike.dock(terminal);

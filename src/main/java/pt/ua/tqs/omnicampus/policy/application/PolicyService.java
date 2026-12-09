@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
@@ -106,6 +107,21 @@ public class PolicyService {
             }
         }
         return allowed;
+    }
+
+    /** The campus time zone, in which plans start and end on whole days. */
+    public ZoneId timeZone() {
+        return plans.timeZone();
+    }
+
+    /** BR-14: how long an unpaid plan holds its bike before it expires. */
+    public Duration paymentValidity() {
+        return plans.paymentValidity();
+    }
+
+    /** BR-18: how long an offer holds its plan bike before the next applicant gets it. */
+    public Duration offerValidity() {
+        return plans.offerValidity();
     }
 
     /** BR-11: the plan price, read when a plan is created, so active plans keep the price they paid. */

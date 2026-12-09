@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { api, getSession } from './api'
+import NearestSearch from './NearestSearch'
 
 interface Terminal {
   id: string
@@ -162,6 +163,7 @@ export default function MapPage() {
           </li>
         ))}
       </ul>
+      <NearestSearch terminals={terminals} />
     </main>
   )
 }

@@ -164,6 +164,7 @@ public class PolicySteps {
     @Given("a user has a SEMESTER plan at the current price")
     public void aUserHasASemesterPlanAtTheCurrentPrice() {
         activePlanToken = fleet.tokenFor(fleet.newEndUser(), Role.END_USER);
+        clearWaitingList();
         fleet.freePlanBike("E_BIKE");
         subscribe(activePlanToken);
         assertThat(api.status()).isEqualTo(201);
@@ -183,6 +184,7 @@ public class PolicySteps {
 
     @Then("new plans use the new price and end date")
     public void newPlansUseTheNewPriceAndEndDate() {
+        clearWaitingList();
         fleet.freePlanBike("E_BIKE");
         subscribe(fleet.tokenFor(fleet.newEndUser(), Role.END_USER));
         assertThat(api.status()).isEqualTo(201);
@@ -246,7 +248,16 @@ public class PolicySteps {
 
     private void subscribe(String token) {
         api.token(token);
+        // A plan needs a card: it waits for its payment (SCRUM-52, BR-14).
+        api.send("PUT", "/api/me/payment-card", Map.of("cardToken", "tok_visa"));
+        assertThat(api.status()).as("card registered").isEqualTo(204);
         api.send("POST", "/api/plans", Map.of("planType", "SEMESTER", "bikeType", "E_BIKE"));
+    }
+
+    /** The database is shared; a request another scenario left waiting would send this newcomer to the list (BR-17). */
+    private void clearWaitingList() {
+        jdbc.update("UPDATE waiting_list_requests SET status = 'EXPIRED', offered_bike_id = NULL, "
+            + "offer_expires_at = NULL WHERE bike_type = 'E_BIKE' AND status IN ('WAITING', 'OFFERED')");
     }
 
     private Instant startOfThePeriod() {
