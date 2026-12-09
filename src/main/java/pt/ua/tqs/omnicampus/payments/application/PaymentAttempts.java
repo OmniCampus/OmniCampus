@@ -58,6 +58,14 @@ public class PaymentAttempts {
         this.clock = clock;
     }
 
+    /**
+     * The idempotency key of the {@code attempt}-th charge of a fine, counting from 0: reused for every retry of that
+     * charge, and a new one only after a decline or a failure (BR-25).
+     */
+    public static String fineKey(String fineId, long attempt) {
+        return "fine-%s-%d".formatted(fineId, attempt);
+    }
+
     /** The caller's next step for one of their fines; throws when they may not pay it. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public ChargeStep begin(String fineId, String email) {
@@ -90,7 +98,7 @@ public class PaymentAttempts {
             return new ChargeStep(last.get().getId(), card.getCardToken(), fine.getAmount(),
                 last.get().getIdempotencyKey(), false);
         }
-        String key = "fine-%s-%d".formatted(fine.getId(), payments.countByFineId(fine.getId()));
+        String key = fineKey(fine.getId(), payments.countByFineId(fine.getId()));
         Payment payment = payments.save(new Payment(UUID.randomUUID().toString(), fine, key, clock.instant()));
         return new ChargeStep(payment.getId(), card.getCardToken(), fine.getAmount(), key, true);
     }
@@ -111,10 +119,14 @@ public class PaymentAttempts {
         return fine;
     }
 
-    /** The unpaid fines of users with a card that were never sent to the gateway (SCRUM-61, SLO6). */
+    /**
+     * The unpaid fines of users with a card that the sweep sends to the gateway (SCRUM-61, SLO6): never sent, sent
+     * without an answer (reconciled under the same key), or failed before the gateway took them. A declined charge is
+     * left for the user, who pays it after changing their card.
+     */
     @Transactional(readOnly = true)
     public List<String> outstandingFineIds() {
-        return fines.findOutstanding(FineStatus.UNPAID).stream().map(Fine::getId).toList();
+        return fines.findOutstanding(FineStatus.UNPAID, PaymentStatus.DECLINED).stream().map(Fine::getId).toList();
     }
 
     /**

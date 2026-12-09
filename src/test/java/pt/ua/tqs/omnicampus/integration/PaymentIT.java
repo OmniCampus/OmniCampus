@@ -17,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -29,6 +30,7 @@ import com.jayway.jsonpath.JsonPath;
 
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Role;
+import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts;
 import pt.ua.tqs.omnicampus.payments.application.PaymentService;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
@@ -100,7 +102,7 @@ class PaymentIT extends AbstractOmniCampusIT {
 
         fines(rider).andExpect(jsonPath("$[0].status").value("PAID"))
             .andExpect(jsonPath("$[0].amount").value(1.50));
-        assertThat(gateway.charges("fine-" + fine + "-0")).singleElement()
+        assertThat(gateway.charges(PaymentAttempts.fineKey(fine, 0))).singleElement()
             .satisfies(charge -> assertThat(charge.amount()).isEqualByComparingTo("1.50"));
     }
 
@@ -144,7 +146,7 @@ class PaymentIT extends AbstractOmniCampusIT {
 
         pay(api.bearer(rider), fine).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAID"));
 
-        String key = "fine-" + fine + "-0";
+        String key = PaymentAttempts.fineKey(fine, 0);
         assertThat(gateway.charges(key)).hasSize(1);
         assertThat(gateway.statuses(key)).hasSize(1);
         assertThat(paymentStatuses(fine)).containsExactly("AUTHORISED");
@@ -176,7 +178,7 @@ class PaymentIT extends AbstractOmniCampusIT {
         payments.chargeOutstandingFines();
 
         fines(rider).andExpect(jsonPath("$[0].status").value("PAID"));
-        assertThat(gateway.charges("fine-" + fine + "-0")).hasSize(1);
+        assertThat(gateway.charges(PaymentAttempts.fineKey(fine, 0))).hasSize(1);
     }
 
     @Test
@@ -202,11 +204,66 @@ class PaymentIT extends AbstractOmniCampusIT {
         registerCard(staff, "tok_visa").andExpect(status().isForbidden());
     }
 
+    @ParameterizedTest(name = "[{0}]")
+    @DisplayName("A card number, spaced or not, or anything that is not a gateway token, is 400 and never stored")
+    @ValueSource(strings = {"4111111111111111", "4111 1111 1111 1111", "4111-1111-1111-1111", "", "_tok_visa"})
+    void testInvalidCardToken(String token) throws Exception {
+        registerCard(rider, token).andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM payment_cards WHERE user_id = ?", Long.class,
+            rider.getId())).isZero();
+    }
+
     @Test
-    @DisplayName("A card token that is not a gateway token is 400")
-    void testInvalidCardToken() throws Exception {
-        registerCard(rider, "4111 1111 1111 1111").andExpect(status().isBadRequest());
-        registerCard(rider, "").andExpect(status().isBadRequest());
+    @DisplayName("A charge that failed before the gateway took it is sent again by the sweep")
+    void testSweepRetriesAFailedCharge() throws Exception {
+        registerCard(rider, "tok_unavailable").andExpect(status().isNoContent());
+        String fine = lateFine(rider);
+        assertThat(paymentStatuses(fine)).containsOnly("FAILED");
+        registerCard(rider, "tok_visa").andExpect(status().isNoContent());
+
+        payments.chargeOutstandingFines();
+
+        fines(rider).andExpect(jsonPath("$[0].status").value("PAID"));
+    }
+
+    @Test
+    @DisplayName("A charge that got no answer is reconciled by the sweep under the same key, never charged twice")
+    void testSweepReconcilesNoAnswer() throws Exception {
+        registerCard(rider, "tok_timeout_once").andExpect(status().isNoContent());
+        String fine = lateFine(rider);
+        assertThat(paymentStatuses(fine)).containsExactly("NO_ANSWER");
+
+        payments.chargeOutstandingFines();
+
+        fines(rider).andExpect(jsonPath("$[0].status").value("PAID"));
+        assertThat(gateway.charges(PaymentAttempts.fineKey(fine, 0))).hasSize(1);
+        assertThat(paymentStatuses(fine)).containsExactly("AUTHORISED");
+    }
+
+    @Test
+    @DisplayName("A declined charge is left for the user to pay: the sweep does not send it again")
+    void testSweepLeavesADecline() throws Exception {
+        registerCard(rider, "tok_declined").andExpect(status().isNoContent());
+        String fine = lateFine(rider);
+
+        payments.chargeOutstandingFines();
+
+        fines(rider).andExpect(jsonPath("$[0].status").value("UNPAID"));
+        assertThat(paymentStatuses(fine)).containsExactly("DECLINED");
+    }
+
+    @Test
+    @DisplayName("Once the fine is paid, the user can reserve again (BR-23)")
+    void testPaidFineUnblocks() throws Exception {
+        String fine = lateFine(rider);
+        String bike = api.availableBike();
+        api.reserve(rider, bike, ApiFixture.inMinutes(10), ApiFixture.inMinutes(70))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.detail").value("unpaid fines"));
+
+        registerCard(rider, "tok_visa").andExpect(status().isNoContent());
+        pay(api.bearer(rider), fine).andExpect(status().isOk());
+
+        api.reserve(rider, bike, ApiFixture.inMinutes(10), ApiFixture.inMinutes(70)).andExpect(status().isCreated());
     }
 
     @Test

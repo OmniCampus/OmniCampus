@@ -40,6 +40,8 @@ import pt.ua.tqs.omnicampus.service.UserService;
 /** The attempts to charge a fine (SCRUM-61, BR-25): one key per charge, kept until the gateway settles it. */
 class PaymentAttemptsTest {
 
+    private static final String KEY = PaymentAttempts.fineKey("f-1", 0);
+
     private static final Instant NOW = Instant.parse("2026-12-07T13:00:00Z");
     private static final String EMAIL = "ines.carvalho@uvs.example";
 
@@ -62,7 +64,7 @@ class PaymentAttemptsTest {
     }
 
     private Payment attempt(PaymentStatus status) {
-        Payment payment = new Payment("p-1", fine, "fine-f-1-0", NOW);
+        Payment payment = new Payment("p-1", fine, KEY, NOW);
         payment.settle(status);
         return payment;
     }
@@ -73,13 +75,13 @@ class PaymentAttemptsTest {
         ChargeStep step = attempts.begin("f-1", EMAIL);
 
         assertThat(step.send()).isTrue();
-        assertThat(step.idempotencyKey()).isEqualTo("fine-f-1-0");
+        assertThat(step.idempotencyKey()).isEqualTo(KEY);
         assertThat(step.cardToken()).isEqualTo("tok_visa");
         assertThat(step.amount()).isEqualByComparingTo("1.50");
         ArgumentCaptor<Payment> saved = ArgumentCaptor.forClass(Payment.class);
         verify(payments).save(saved.capture());
         assertThat(saved.getValue().getStatus()).isEqualTo(PaymentStatus.PENDING);
-        assertThat(saved.getValue().getIdempotencyKey()).isEqualTo("fine-f-1-0");
+        assertThat(saved.getValue().getIdempotencyKey()).isEqualTo(KEY);
     }
 
     @Test
@@ -91,7 +93,7 @@ class PaymentAttemptsTest {
         ChargeStep step = attempts.begin("f-1", EMAIL);
 
         assertThat(step.send()).isFalse();
-        assertThat(step.idempotencyKey()).isEqualTo("fine-f-1-0");
+        assertThat(step.idempotencyKey()).isEqualTo(KEY);
         verify(payments, never()).save(any(Payment.class));
     }
 
@@ -186,9 +188,9 @@ class PaymentAttemptsTest {
     }
 
     @Test
-    @DisplayName("The outstanding fines are the unpaid ones that were never sent to the gateway")
+    @DisplayName("The outstanding fines are the unpaid ones whose latest charge was not declined")
     void testOutstanding() {
-        when(fines.findOutstanding(FineStatus.UNPAID)).thenReturn(List.of(fine));
+        when(fines.findOutstanding(FineStatus.UNPAID, PaymentStatus.DECLINED)).thenReturn(List.of(fine));
 
         assertThat(attempts.outstandingFineIds()).containsExactly("f-1");
     }
