@@ -57,15 +57,11 @@ class FineServiceTest {
         Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
-    void setUpPolicy() {
+    void setUp() {
+        when(fines.save(any(Fine.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(policy.overtimeFineAmount(ArgumentMatchers.anyLong())).thenAnswer(invocation ->
             OvertimeFine.amount(invocation.getArgument(0), new BigDecimal("0.50"), Duration.ofMinutes(15),
                 new BigDecimal("10.00")));
-    }
-
-    @BeforeEach
-    void setUp() {
-        when(fines.save(any(Fine.class))).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     @Test
