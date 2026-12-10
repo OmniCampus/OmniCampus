@@ -1081,6 +1081,14 @@ dl.kv dd {
   font-size: 10px;
 }
 
+/* ---------- profile ---------- */
+.profile-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, .7fr) minmax(0, 1.3fr);
+  gap: 16px;
+  align-items: start;
+}
+
 /* ---------- auth ---------- */
 .auth {
   display: grid;
@@ -1205,6 +1213,7 @@ dl.kv dd {
   .map-layout,
   .activity-grid,
   .plans-layout,
+  .profile-layout,
   .auth {
     grid-template-columns: 1fr;
   }

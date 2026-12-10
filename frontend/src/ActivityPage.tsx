@@ -251,7 +251,7 @@ export default function ActivityPage() {
           <h1>My activity</h1>
           <p className="lede">Your ride, your plan and what you owe, on the campus clock.</p>
         </div>
-        <Link className="btn btn-primary" to="/map">Find a bike</Link>
+        <div className="actions"><Link className="btn btn-primary" to="/map">Find a bike</Link><Link className="btn btn-ghost" to="/profile">My profile</Link></div>
       </header>
 
       {error && <p className="alert" role="alert">Error: {error}</p>}

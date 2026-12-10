@@ -6,6 +6,7 @@ import HomePage from './HomePage'
 import LoginPage from './LoginPage'
 import MapPage from './MapPage'
 import PlanPage from './PlanPage'
+import ProfilePage from './ProfilePage'
 import RegisterPage from './RegisterPage'
 import TerminalDetails from './TerminalDetails'
 import './styles.css'
@@ -19,6 +20,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/map" element={<MapPage />} />
         <Route path="/plans" element={<PlanPage />} />
+        <Route path="/profile" element={<ProfilePage />} />
         <Route path="/activity" element={<ActivityPage />} />
         <Route path="/terminals/:id" element={<TerminalDetails />} />
         <Route path="/home/:role" element={<HomePage />} />
