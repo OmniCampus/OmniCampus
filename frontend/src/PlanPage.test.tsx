@@ -64,8 +64,8 @@ describe('PlanPage', () => {
     renderPage()
     fireEvent.click(screen.getByRole('button', { name: /subscribe/i }))
 
-    expect(await screen.findByText(/60\.00 EUR/)).toBeInTheDocument()
-    expect(screen.getByText(/50\.00 EUR/)).toBeInTheDocument()
+    expect((await screen.findAllByText(/60\.00 EUR/)).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/50\.00 EUR/).length).toBeGreaterThan(0)
   })
 
   it('shows my position when the request went to the waiting list', async () => {

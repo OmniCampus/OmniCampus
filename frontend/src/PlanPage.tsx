@@ -57,6 +57,12 @@ function planStatus(status: string): string {
   return status.toLowerCase().replace(/_/g, ' ')
 }
 
+function when(instant: string): string {
+  return new Date(instant).toLocaleString('en-GB', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Lisbon',
+  })
+}
+
 export default function PlanPage() {
   const [plans, setPlans] = useState<Plan[]>([])
   const [waiting, setWaiting] = useState<WaitingRequest[]>([])
@@ -65,6 +71,7 @@ export default function PlanPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [subscribing, setSubscribing] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
   const version = useRef(0)
 
   const load = useCallback(async () => {
@@ -91,6 +98,63 @@ export default function PlanPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  async function payPlan(plan: Plan) {
+    version.current += 1
+    setBusy(`pay-${plan.id}`)
+    setError(null)
+    try {
+      const updated = await api<Plan>(`/api/plans/${plan.id}/payment`, { method: 'POST' })
+      setPlans((current) => current.map((item) => item.id === plan.id ? updated : item))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function closePlan(plan: Plan) {
+    version.current += 1
+    setBusy(`close-${plan.id}`)
+    setError(null)
+    try {
+      const updated = await api<Plan>(`/api/plans/${plan.id}/close`, { method: 'POST' })
+      setPlans((current) => current.map((item) => item.id === plan.id ? updated : item))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function acceptOffer(request: WaitingRequest) {
+    version.current += 1
+    setBusy(`accept-${request.id}`)
+    setError(null)
+    try {
+      const plan = await api<Plan>(`/api/offers/${request.id}/accept`, { method: 'POST' })
+      setWaiting((current) => current.filter((item) => item.id !== request.id))
+      setPlans((current) => [plan, ...current.filter((item) => item.id !== plan.id)])
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function declineOffer(request: WaitingRequest) {
+    version.current += 1
+    setBusy(`decline-${request.id}`)
+    setError(null)
+    try {
+      await api(`/api/offers/${request.id}/decline`, { method: 'POST' })
+      setWaiting((current) => current.filter((item) => item.id !== request.id))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
 
   async function subscribe(event: FormEvent) {
     event.preventDefault()
@@ -171,6 +235,7 @@ export default function PlanPage() {
                       <th scope="col">Price</th>
                       <th scope="col">Deposit</th>
                       <th scope="col">Status</th>
+                      <th scope="col">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -182,6 +247,20 @@ export default function PlanPage() {
                         <td>{money(plan.price)}</td>
                         <td>{money(plan.depositAmount)} <span className="state state-empty">{plan.depositStatus}</span></td>
                         <td><span className={plan.status === 'ACTIVE' ? 'state' : 'state state-warn'}>{planStatus(plan.status)}</span></td>
+                        <td className="row-actions">
+                          {plan.status === 'PENDING_PAYMENT' && (
+                            <button className="btn btn-primary" type="button" disabled={busy === `pay-${plan.id}`}
+                              onClick={() => payPlan(plan)}>
+                              Pay {money(plan.price)} and {money(plan.depositAmount)} deposit
+                            </button>
+                          )}
+                          {plan.status === 'ACTIVE' && new Date(plan.endDate) < new Date() && (
+                            <button className="btn btn-ghost" type="button" disabled={busy === `close-${plan.id}`}
+                              onClick={() => closePlan(plan)}>
+                              Close and refund the deposit
+                            </button>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -204,6 +283,7 @@ export default function PlanPage() {
                       <th scope="col">Status</th>
                       <th scope="col">Position</th>
                       <th scope="col">Tier</th>
+                      <th scope="col">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -214,6 +294,19 @@ export default function PlanPage() {
                         <td><span className="state state-warn">{request.status.toLowerCase()}</span></td>
                         <td>position {request.position}</td>
                         <td>tier {request.priorityTier}</td>
+                        <td className="row-actions">
+                          {request.status === 'OFFERED' ? (
+                            <div className="actions">
+                              <button className="btn btn-primary" type="button" disabled={busy === `accept-${request.id}`}
+                                onClick={() => acceptOffer(request)}>Accept</button>
+                              <button className="btn btn-ghost" type="button" disabled={busy === `decline-${request.id}`}
+                                onClick={() => declineOffer(request)}>Decline</button>
+                            </div>
+                          ) : (
+                            <span className="state state-empty">No action</span>
+                          )}
+                          {request.offerExpiresAt && <span className="offer-deadline">Offer expires {when(request.offerExpiresAt)}</span>}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
