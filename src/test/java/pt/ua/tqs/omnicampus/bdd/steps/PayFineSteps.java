@@ -91,8 +91,13 @@ public class PayFineSteps {
         api.token(fleet.myToken());
         api.send("GET", "/api/me/activity", null);
         assertThat(api.status()).isEqualTo(200);
-        JsonNode movement = api.json().get("money").get(0);
-        assertThat(movement.get("id").asString()).isEqualTo(fineId);
+        JsonNode movement = null;
+        for (JsonNode candidate : api.json().get("money")) {
+            if (fineId.equals(candidate.get("id").asString())) {
+                movement = candidate;
+            }
+        }
+        assertThat(movement).as("the fine in the dashboard").isNotNull();
         assertThat(movement.get("status").asString()).isEqualTo("UNPAID");
         assertThat(movement.get("payable").asBoolean()).isTrue();
         registerCard("tok_visa");

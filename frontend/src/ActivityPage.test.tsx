@@ -139,13 +139,14 @@ describe('ActivityPage', () => {
     expect(within(money).getAllByRole('button')).toHaveLength(1)
     expect(within(money).getByRole('button', { name: PAY_NAME })).toBeInTheDocument()
     // A late return is taken from the deposit, and the user is told so in words.
-    expect(money).toHaveTextContent('taken from the deposit')
+    expect(money).toHaveTextContent('taken from the plan deposit')
+    expect(money).not.toHaveTextContent('when the plan closes')
   })
 
   it('pays the fine with the registered card and shows it paid', async () => {
     mocks.api
       .mockResolvedValueOnce(activity())
-      .mockResolvedValueOnce({ id: 'f-1', status: 'PAID' })
+      .mockResolvedValueOnce({ id: 'f-1', status: 'PAID', payable: false })
       .mockResolvedValue(activity({ money: [{ ...MONEY[0], status: 'PAID', payable: false }] }))
 
     renderPage()
@@ -156,6 +157,26 @@ describe('ActivityPage', () => {
     const money = screen.getByRole('table', { name: /fines/i })
     expect(money).toHaveTextContent('PAID')
     expect(within(money).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('shows a paid fine as paid even when reading the activity again fails', async () => {
+    mocks.api
+      .mockResolvedValueOnce(activity())
+      .mockResolvedValueOnce({ id: 'f-1', status: 'PAID', payable: false })
+      .mockRejectedValueOnce(new Error('backend is down'))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: PAY_NAME }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Fine paid: 0.50 EUR')
+    // The row follows the payment's answer, so there is no second Pay button and no "not paid" alert.
+    const money = screen.getByRole('table', { name: /fines/i })
+    expect(money).toHaveTextContent('PAID')
+    expect(within(money).queryByRole('button')).not.toBeInTheDocument()
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('says why a payment failed and keeps the fine payable', async () => {
