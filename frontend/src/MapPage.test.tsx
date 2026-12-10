@@ -154,6 +154,23 @@ describe('MapPage', () => {
     expect(screen.queryByText(/Sports Complex/)).not.toBeInTheDocument()
   })
 
+  it('says the terminals are loading instead of showing an empty fleet', () => {
+    mocks.api.mockReturnValue(new Promise(() => undefined))
+
+    renderMap()
+
+    expect(screen.getByRole('status')).toHaveTextContent(/loading the terminals/i)
+  })
+
+  it('says when there is no terminal to show', async () => {
+    mocks.api.mockResolvedValue([])
+
+    renderMap()
+
+    expect(await screen.findByText(/no terminal is registered/i)).toBeInTheDocument()
+    expect(screen.queryByText(/loading the terminals/i)).not.toBeInTheDocument()
+  })
+
   it('shows an alert when the terminals cannot be loaded', async () => {
     mocks.api.mockRejectedValue(new Error('backend is down'))
 
