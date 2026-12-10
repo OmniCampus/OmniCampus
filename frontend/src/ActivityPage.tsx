@@ -111,6 +111,7 @@ export default function ActivityPage() {
   const [cardToken, setCardToken] = useState('')
   const [paying, setPaying] = useState(false)
   const [noShows, setNoShows] = useState<NoShows | null>(null)
+  const [terminalsLoading, setTerminalsLoading] = useState(false)
   const current = activity?.current ?? null
   const alive = useRef(true)
 
@@ -179,9 +180,11 @@ export default function ActivityPage() {
   useEffect(() => {
     if (!signedIn || current?.kind !== 'RIDE') {
       setTerminals([])
+      setTerminalsLoading(false)
       return
     }
     setDockAt('')
+    setTerminalsLoading(true)
     api<RideTerminal[]>('/api/terminals')
       .then((list) => {
         if (alive.current) {
@@ -191,6 +194,11 @@ export default function ActivityPage() {
       .catch((e: Error) => {
         if (alive.current) {
           setError(e.message)
+        }
+      })
+      .finally(() => {
+        if (alive.current) {
+          setTerminalsLoading(false)
         }
       })
   }, [signedIn, current?.kind])
@@ -298,6 +306,10 @@ export default function ActivityPage() {
                         <option key={terminal.id} value={terminal.id}>{terminal.name}</option>
                       ))}
                     </select>
+                    {terminalsLoading && <p className="fine">Loading the terminals…</p>}
+                    {!terminalsLoading && terminals.length === 0 && !error && (
+                      <p className="fine">No terminal is open to dock. Try again when a terminal is available.</p>
+                    )}
                   </div>
                   <button className="btn btn-primary" type="button" disabled={!dockAt || ending} onClick={endRide}>
                     {ending ? 'Ending…' : 'End ride'}

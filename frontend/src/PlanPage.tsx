@@ -57,6 +57,11 @@ function planStatus(status: string): string {
   return status.toLowerCase().replace(/_/g, ' ')
 }
 
+/** The plan ends on its endDate, compared on the campus clock (Europe/Lisbon), as the server does. */
+function campusToday(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Lisbon' })
+}
+
 function when(instant: string): string {
   return new Date(instant).toLocaleString('en-GB', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Lisbon',
@@ -222,9 +227,10 @@ export default function PlanPage() {
         <div className="stack">
           <section className="panel" aria-labelledby="plans-heading">
             <div className="panel-head"><h2 id="plans-heading">My plans</h2><span>{plans.length}</span></div>
-            {plans.length === 0 ? (
+            {!loading && !error && plans.length === 0 && (
               <p className="empty">You have no plan.</p>
-            ) : (
+            )}
+            {plans.length > 0 && (
               <div className="table-wrap">
                 <table aria-labelledby="plans-heading">
                   <thead>
@@ -254,7 +260,7 @@ export default function PlanPage() {
                               Pay {money(plan.price)} and {money(plan.depositAmount)} deposit
                             </button>
                           )}
-                          {plan.status === 'ACTIVE' && new Date(plan.endDate) < new Date() && (
+                          {plan.status === 'ACTIVE' && plan.endDate < campusToday() && (
                             <button className="btn btn-ghost" type="button" disabled={busy === `close-${plan.id}`}
                               onClick={() => closePlan(plan)}>
                               Close and refund the deposit
@@ -271,9 +277,10 @@ export default function PlanPage() {
 
           <section className="panel" aria-labelledby="waiting-heading">
             <div className="panel-head"><h2 id="waiting-heading">My waiting lists</h2><span>{waiting.length}</span></div>
-            {waiting.length === 0 ? (
+            {!loading && !error && waiting.length === 0 && (
               <p className="empty">You are not on a waiting list.</p>
-            ) : (
+            )}
+            {waiting.length > 0 && (
               <div className="table-wrap">
                 <table aria-labelledby="waiting-heading">
                   <thead>
