@@ -23,4 +23,7 @@ public interface TicketRepository extends JpaRepository<MaintenanceTicket, Strin
 
     /** The tickets of a bike, the latest first. */
     List<MaintenanceTicket> findByBikeIdOrderByOpenedAtDescIdAsc(String bikeId);
+
+    /** Whether the bike ever had a ticket, open or closed (the demo activity of SCRUM-24 opens one only once). */
+    boolean existsByBikeId(String bikeId);
 }
