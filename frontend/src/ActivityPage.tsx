@@ -44,6 +44,11 @@ interface PastRide {
   fine: number | null
 }
 
+interface NoShows {
+  noShowsInWindow: number
+  warned: boolean
+}
+
 interface RideTerminal {
   id: string
   name: string
@@ -102,6 +107,10 @@ export default function ActivityPage() {
   const [ending, setEnding] = useState(false)
   const [terminals, setTerminals] = useState<RideTerminal[]>([])
   const [dockAt, setDockAt] = useState('')
+  const [payingFine, setPayingFine] = useState<string | null>(null)
+  const [cardToken, setCardToken] = useState('')
+  const [paying, setPaying] = useState(false)
+  const [noShows, setNoShows] = useState<NoShows | null>(null)
   const current = activity?.current ?? null
   const alive = useRef(true)
 
@@ -137,6 +146,35 @@ export default function ActivityPage() {
       window.clearInterval(timer)
     }
   }, [load, signedIn])
+
+  useEffect(() => {
+    if (!signedIn) {
+      return
+    }
+    api<NoShows>('/api/fines/no-shows')
+      .then((result) => {
+        if (alive.current) {
+          setNoShows(result)
+        }
+      })
+      .catch(() => undefined)
+  }, [signedIn])
+
+  async function payFine(id: string) {
+    setPaying(true)
+    setError(null)
+    try {
+      await api('/api/me/payment-card', { method: 'PUT', body: JSON.stringify({ cardToken }) })
+      await api(`/api/fines/${id}/payment`, { method: 'POST' })
+      setPayingFine(null)
+      setCardToken('')
+      await load()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setPaying(false)
+    }
+  }
 
   useEffect(() => {
     if (!signedIn || current?.kind !== 'RIDE') {
@@ -328,6 +366,11 @@ export default function ActivityPage() {
 
           <section className="panel" aria-labelledby="money-heading">
             <div className="panel-head"><h2 id="money-heading">Fines</h2><span>{activity.money.length}</span></div>
+            {noShows?.warned && (
+              <p className="notice" role="status">
+                {noShows.noShowsInWindow} no-shows in the fine window — you have been warned.
+              </p>
+            )}
             {activity.money.length === 0 ? (
               <p className="empty">You have no fines.</p>
             ) : (
@@ -340,6 +383,7 @@ export default function ActivityPage() {
                       <th scope="col">Amount</th>
                       <th scope="col">Reason</th>
                       <th scope="col">Status</th>
+                      <th scope="col">Pay</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -350,11 +394,41 @@ export default function ActivityPage() {
                         <td>{money(movement.amount)}</td>
                         <td>{movement.reason}</td>
                         <td><span className={movement.status === 'UNPAID' ? 'state state-danger' : 'state'}>{movement.status}</span></td>
+                        <td>
+                          {movement.status === 'UNPAID' && (
+                            <button className="btn btn-ghost" type="button" onClick={() => {
+                              setPayingFine(movement.id)
+                              setCardToken('')
+                              setError(null)
+                            }}>
+                              Pay fine
+                            </button>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+            )}
+            {payingFine && (
+              <form className="fine-payment form-grid" onSubmit={(event) => {
+                event.preventDefault()
+                void payFine(payingFine)
+              }}>
+                <div className="field">
+                  <label htmlFor="card-token">Payment card token</label>
+                  <input id="card-token" autoComplete="off" required value={cardToken}
+                    onChange={(e) => setCardToken(e.target.value)} />
+                </div>
+                <p className="fine">Use the gateway token, never a card number. It is stored for the next payment.</p>
+                <div className="actions">
+                  <button className="btn btn-primary" type="submit" disabled={paying}>
+                    {paying ? 'Paying…' : 'Confirm payment'}
+                  </button>
+                  <button className="btn btn-ghost" type="button" onClick={() => setPayingFine(null)}>Cancel</button>
+                </div>
+              </form>
             )}
           </section>
         </div>

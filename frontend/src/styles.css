@@ -1010,6 +1010,12 @@ tbody tr:hover {
   gap: 7px;
 }
 
+.fine-payment {
+  padding: 14px 15px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
 .use-side .btn {
   padding: 7px 10px;
   font-size: 12px;
