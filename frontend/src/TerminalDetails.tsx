@@ -51,13 +51,16 @@ function typeText(type: string): string {
  */
 export default function TerminalDetails() {
   const session = getSession()
+  // getSession() parses the stored session on every render, so the effect depends on whether there is one, not on
+  // the object: depending on the object reloaded the details after every render, for ever.
+  const signedIn = session !== null
   const { id } = useParams()
   const [details, setDetails] = useState<Details | null>(null)
   const [error, setError] = useState<string | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
-    if (!session) {
+    if (!signedIn) {
       return
     }
     let active = true
@@ -69,7 +72,7 @@ export default function TerminalDetails() {
     return () => {
       active = false
     }
-  }, [id, session])
+  }, [id, signedIn])
 
   // A keyboard or screen-reader user lands on the terminal's name, not at the top of the previous page.
   useEffect(() => {

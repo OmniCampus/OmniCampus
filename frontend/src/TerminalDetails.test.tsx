@@ -103,4 +103,17 @@ describe('TerminalDetails', () => {
 
     expect(await screen.findByText('Login page')).toBeInTheDocument()
   })
+
+  it('loads the details once and keeps them, although every read of the session is a new object', async () => {
+    // As in the browser: getSession() parses sessionStorage on every call (SCRUM-26 found the page reloading forever).
+    mocks.getSession.mockImplementation(() => ({ token: 'token', email: 'rider@uvs.example', role: 'END_USER' }))
+    mocks.api.mockResolvedValue(LIBRARY)
+
+    renderDetails()
+
+    expect(await screen.findByText('4 of 12 docks free')).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.getByText('4 of 12 docks free')).toBeInTheDocument()
+    expect(mocks.api).toHaveBeenCalledTimes(1)
+  })
 })
