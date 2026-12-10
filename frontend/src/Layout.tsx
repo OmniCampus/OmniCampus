@@ -18,7 +18,15 @@ function navigation(role: string): NavItem[] {
       { label: 'Profile', to: '/profile' },
     ]
   }
+  const staff = role === 'OPERATOR'
+    ? [{ label: 'Fleet', to: '/operator/fleet' }]
+    : role === 'TECHNICIAN'
+      ? [{ label: 'Work list', to: '/technician/work-list' }]
+      : role === 'CLIENT_MANAGER'
+        ? [{ label: 'Rules', to: '/client/rules' }, { label: 'Claims', to: '/client/claims' }]
+        : []
   return [
+    ...staff,
     { label: 'Map', to: '/map' },
     { label: 'Home', to: homePath(role) },
   ]

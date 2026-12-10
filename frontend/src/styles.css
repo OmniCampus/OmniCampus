@@ -1061,6 +1061,20 @@ dl.kv dd {
   color: var(--cur, var(--ink));
 }
 
+/* ---------- fleet ---------- */
+.fleet-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(360px, .95fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.fleet-bike-form {
+  margin-top: 13px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line-soft);
+}
+
 /* ---------- plans ---------- */
 .plans-layout {
   display: grid;
@@ -1214,6 +1228,7 @@ dl.kv dd {
   .activity-grid,
   .plans-layout,
   .profile-layout,
+  .fleet-layout,
   .auth {
     grid-template-columns: 1fr;
   }
