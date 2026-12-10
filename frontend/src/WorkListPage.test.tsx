@@ -57,6 +57,15 @@ describe('WorkListPage', () => {
     await waitFor(() => expect(mocks.api.mock.calls.filter(([p]) => p === '/api/tickets/work-list')).toHaveLength(2))
   })
 
+  it('shows a forbidden error without claiming the list is empty', async () => {
+    mocks.api.mockRejectedValue(new Error('Access Denied'))
+
+    renderPage()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Access Denied')
+    expect(screen.queryByText(/no ticket assigned/i)).not.toBeInTheDocument()
+  })
+
   it('says so when there is no assigned ticket', async () => {
     mocks.api.mockResolvedValue([])
 
