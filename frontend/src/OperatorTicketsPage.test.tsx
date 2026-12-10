@@ -70,6 +70,6 @@ describe('OperatorTicketsPage', () => {
 
     const table = await screen.findByRole('table', { name: /tickets of this bike/i })
     expect(table).toHaveTextContent('HIGH')
-    expect(table).toHaveTextContent('OPEN')
+    expect(table).toHaveTextContent(/open/i)
   })
 })

@@ -19,7 +19,7 @@ function navigation(role: string): NavItem[] {
     ]
   }
   const staff = role === 'OPERATOR'
-    ? [{ label: 'Fleet', to: '/operator/fleet' }]
+    ? [{ label: 'Fleet', to: '/operator/fleet' }, { label: 'Tickets', to: '/operator/tickets' }]
     : role === 'TECHNICIAN'
       ? [{ label: 'Work list', to: '/technician/work-list' }]
       : role === 'CLIENT_MANAGER'
