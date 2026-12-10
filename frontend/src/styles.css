@@ -1146,6 +1146,23 @@ dl.kv dd {
   font-size: 13px;
 }
 
+/* ---------- claims ---------- */
+.claimant-email {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.claim-reason {
+  width: 100%;
+  min-width: 150px;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 12px;
+}
+
 /* ---------- plans ---------- */
 .plans-layout {
   display: grid;
