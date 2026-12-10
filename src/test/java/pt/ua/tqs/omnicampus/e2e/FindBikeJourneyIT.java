@@ -156,7 +156,7 @@ class FindBikeJourneyIT {
     void testFindBikeFromHome() {
         logInAsEndUser();
 
-        page.locator("#main").getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Find a bike")).click();
+        page.locator("#main").getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Find a bike")).click();
         assertThat(page).hasURL(url("/map"));
         // The list repeats the map in text (US-02): the charging bike is not offered, both bikes take a dock.
         assertThat(page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions()
