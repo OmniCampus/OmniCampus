@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api'
 import Layout from './Layout'
 
@@ -56,6 +56,7 @@ export default function OperatorFleetPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const selectedRef = useRef('')
 
   const loadTerminals = useCallback(async () => {
     try {
@@ -71,14 +72,22 @@ export default function OperatorFleetPage() {
   }, [])
 
   const loadDetails = useCallback(async () => {
+    selectedRef.current = selected
+    setDetails(null)
     if (!selected) {
-      setDetails(null)
       return
     }
+    const requested = selected
     try {
-      setDetails(await api<TerminalDetails>(`/api/terminals/${selected}`))
+      const loaded = await api<TerminalDetails>(`/api/terminals/${requested}`)
+      if (selectedRef.current === requested) {
+        setDetails(loaded)
+        setError(null)
+      }
     } catch (e) {
-      setError((e as Error).message)
+      if (selectedRef.current === requested) {
+        setError((e as Error).message)
+      }
     }
   }, [selected])
 
@@ -137,6 +146,9 @@ export default function OperatorFleetPage() {
   }
 
   async function lifecycle(bike: Bike, action: 'activate' | 'deactivate' | 'retire') {
+    if (action === 'retire' && !window.confirm(`Retire bike ${bike.frameNumber}? This cannot be undone.`)) {
+      return
+    }
     await run(async () => {
       await api(`/api/bikes/${bike.id}/${action}`, { method: 'PATCH' })
       await Promise.all([loadDetails(), loadTerminals()])
@@ -174,9 +186,10 @@ export default function OperatorFleetPage() {
 
           <section className="panel" aria-labelledby="terminals-heading">
             <div className="panel-head"><h2 id="terminals-heading">Terminals</h2><span>{terminals.length}</span></div>
-            {terminals.length === 0 ? (
+            {!loading && !error && terminals.length === 0 && (
               <p className="empty">No terminal is registered.</p>
-            ) : (
+            )}
+            {terminals.length > 0 && (
               <div className="table-wrap">
                 <table aria-labelledby="terminals-heading">
                   <thead>
@@ -250,7 +263,7 @@ export default function OperatorFleetPage() {
                   <tbody>
                     {details.bikes.map((bike) => (
                       <tr key={bike.id}>
-                        <td className="frame">{bike.frameNumber}</td>
+                        <td className="frame">{bike.frameNumber}<span className="bike-id">{bike.id}</span></td>
                         <td>{typeText(bike.type)}</td>
                         <td><span className="state state-empty">{bike.offer.toLowerCase().replace(/_/g, ' ')}</span></td>
                         <td className="row-actions">

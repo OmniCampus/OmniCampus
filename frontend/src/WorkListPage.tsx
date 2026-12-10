@@ -69,9 +69,10 @@ export default function WorkListPage() {
       {error && <p className="alert" role="alert">Error: {error}</p>}
       {loading && <p className="status" role="status">Loading your work list…</p>}
 
-      {!loading && tickets.length === 0 ? (
+      {!loading && !error && tickets.length === 0 && (
         <p className="panel empty">No ticket assigned.</p>
-      ) : (
+      )}
+      {tickets.length > 0 && (
         <div className="stack">
           {tickets.map((ticket) => (
             <section className="panel ticket-card" key={ticket.id} aria-labelledby={`ticket-${ticket.id}`}>

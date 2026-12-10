@@ -1122,6 +1122,14 @@ dl.kv dd {
   align-items: start;
 }
 
+.bike-id {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
 .row-actions .btn {
   padding: 7px 9px;
   font-size: 11px;
