@@ -142,7 +142,7 @@ class FindBikeJourneyIT {
         page.navigate(url("/login"));
         page.getByLabel("Email").fill(email);
         page.getByLabel("Password").fill(PASSWORD);
-        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Log in")).click();
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sign in")).click();
         // The end user's home is the activity dashboard (SCRUM-68)
         assertThat(page).hasURL(url("/activity"));
     }
@@ -156,7 +156,7 @@ class FindBikeJourneyIT {
     void testFindBikeFromHome() {
         logInAsEndUser();
 
-        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Show the terminals on the map")).click();
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Find a bike")).click();
         assertThat(page).hasURL(url("/map"));
         // The list repeats the map in text (US-02): the charging bike is not offered, both bikes take a dock.
         assertThat(page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions()
