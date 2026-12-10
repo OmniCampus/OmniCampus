@@ -108,12 +108,26 @@ class RentalPlanTest {
         RentalPlan plan = plan(new BigDecimal("60.00"), new BigDecimal("50.00"));
         plan.activate();
 
-        assertThat(plan.inRenewalWindow(today)).isEqualTo(renewable);
+        assertThat(plan.inRenewalWindow(today, 7)).isEqualTo(renewable);
         if (renewable) {
-            plan.requireRenewable(today);
+            plan.requireRenewable(today, 7);
         } else {
-            assertThatThrownBy(() -> plan.requireRenewable(today)).isInstanceOf(BusinessRuleViolationException.class)
+            assertThatThrownBy(() -> plan.requireRenewable(today, 7)).isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessage("plan can be renewed only in its last 7 days");
+        }
+    }
+
+    @ParameterizedTest(name = "{0}: {1}")
+    @DisplayName("With the window changed to 3 days, the same plan is renewed only from 2027-02-03 (BR-15, BR-33)")
+    @CsvSource({"2027-02-02, false", "2027-02-03, true", "2027-02-05, true"})
+    void testChangedRenewalWindow(LocalDate today, boolean renewable) {
+        RentalPlan plan = plan(new BigDecimal("60.00"), new BigDecimal("50.00"));
+        plan.activate();
+
+        assertThat(plan.inRenewalWindow(today, 3)).isEqualTo(renewable);
+        if (!renewable) {
+            assertThatThrownBy(() -> plan.requireRenewable(today, 3)).isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessage("plan can be renewed only in its last 3 days");
         }
     }
 
@@ -122,7 +136,7 @@ class RentalPlanTest {
     void testRenewNotActive() {
         RentalPlan plan = plan(new BigDecimal("60.00"), new BigDecimal("50.00"));
 
-        assertThatThrownBy(() -> plan.requireRenewable(LocalDate.parse("2027-02-01")))
+        assertThatThrownBy(() -> plan.requireRenewable(LocalDate.parse("2027-02-01"), 7))
             .isInstanceOf(BusinessRuleViolationException.class).hasMessage("plan is not active");
     }
 

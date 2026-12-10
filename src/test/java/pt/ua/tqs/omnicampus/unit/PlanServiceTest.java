@@ -97,6 +97,7 @@ class PlanServiceTest {
         when(policy.timeZone()).thenReturn(CAMPUS);
         when(policy.paymentValidity()).thenReturn(Duration.ofHours(48));
         when(policy.offerValidity()).thenReturn(Duration.ofHours(48));
+        when(policy.renewalWindowDays()).thenReturn(7);
     }
 
     @Test
@@ -486,10 +487,10 @@ class PlanServiceTest {
     }
 
     private ChargeStep renewalCharged(ChargeOutcome outcome) {
-        when(checkout.renewable(EMAIL, "p-1")).thenReturn(paidMonthPlan());
+        when(checkout.renewable(EMAIL, "p-1", 7)).thenReturn(paidMonthPlan());
         when(bikes.get("b-1")).thenReturn(bike);
         ChargeStep step = new ChargeStep("pay-3", "tok_visa", new BigDecimal("15.00"), "renewal-plan-p-1-0", true);
-        when(checkout.beginRenewal(EMAIL, "p-1", new BigDecimal("15.00"))).thenReturn(step);
+        when(checkout.beginRenewal(EMAIL, "p-1", new BigDecimal("15.00"), 7)).thenReturn(step);
         when(payments.send(step)).thenReturn(outcome);
         RentalPlan settled = paidMonthPlan();
         if (outcome == ChargeOutcome.AUTHORISED) {
@@ -514,14 +515,14 @@ class PlanServiceTest {
     @Test
     @DisplayName("An applicant with a higher priority waiting for the type stops the renewal before any charge (BR-15)")
     void testRenewHigherPriorityWaiting() {
-        when(checkout.renewable(EMAIL, "p-1")).thenReturn(paidMonthPlan());
+        when(checkout.renewable(EMAIL, "p-1", 7)).thenReturn(paidMonthPlan());
         when(bikes.get("b-1")).thenReturn(bike);
         when(waiting.existsByBikeTypeAndStatusAndPriorityTierLessThan(BikeType.E_BIKE, WaitingStatus.WAITING, 3))
             .thenReturn(true);
 
         assertThatThrownBy(() -> service.renew(EMAIL, "p-1")).isInstanceOf(BusinessRuleViolationException.class)
             .hasMessage("an applicant with a higher priority is waiting for this bike type");
-        verify(checkout, never()).beginRenewal(any(), any(), any());
+        verify(checkout, never()).beginRenewal(any(), any(), any(), anyInt());
     }
 
     @Test

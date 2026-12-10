@@ -26,10 +26,6 @@ public class RentalPlan {
     public static final String NOT_ACTIVE = "plan is not active";
     /** A deposit that is not held cannot be returned. */
     public static final String DEPOSIT_NOT_HELD = "deposit is not held";
-    /** BR-15: a plan is renewed only in its last 7 days. */
-    public static final String NOT_IN_RENEWAL_WINDOW = "plan can be renewed only in its last 7 days";
-    /** BR-15: how many days before its end, counting its last day, a plan can be renewed. */
-    public static final int RENEWAL_WINDOW_DAYS = 7;
     /** Only a plan awaiting payment can expire (BR-14). */
     public static final String NOT_PENDING_EXPIRY = "plan is not awaiting payment";
 
@@ -133,19 +129,24 @@ public class RentalPlan {
         return endDate.isBefore(today);
     }
 
-    /** BR-15: from 6 days before the last day of the plan to that last day, so 7 days with the last one. */
-    public boolean inRenewalWindow(LocalDate today) {
-        return !today.isAfter(endDate) && today.isAfter(endDate.minusDays(RENEWAL_WINDOW_DAYS));
+    /** BR-15: the last {@code windowDays} days of the plan, its last day included (7 by default). */
+    public boolean inRenewalWindow(LocalDate today, int windowDays) {
+        return !today.isAfter(endDate) && today.isAfter(endDate.minusDays(windowDays));
     }
 
-    /** BR-15: only an active plan in its last 7 days can be renewed. */
-    public void requireRenewable(LocalDate today) {
+    /** BR-15: only an active plan in its last {@code windowDays} days can be renewed. */
+    public void requireRenewable(LocalDate today, int windowDays) {
         if (status != PlanStatus.ACTIVE) {
             throw new BusinessRuleViolationException(NOT_ACTIVE);
         }
-        if (!inRenewalWindow(today)) {
-            throw new BusinessRuleViolationException(NOT_IN_RENEWAL_WINDOW);
+        if (!inRenewalWindow(today, windowDays)) {
+            throw new BusinessRuleViolationException(notInRenewalWindow(windowDays));
         }
+    }
+
+    /** What the user is told when the plan is renewed too early. */
+    public static String notInRenewalWindow(int windowDays) {
+        return "plan can be renewed only in its last " + windowDays + " days";
     }
 
     /**

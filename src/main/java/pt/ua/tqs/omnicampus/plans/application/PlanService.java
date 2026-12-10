@@ -164,18 +164,20 @@ public class PlanService {
 
     /**
      * Renews the caller's plan for another period of its type, from the day after its last day (SCRUM-53, BR-15): only
-     * in its last 7 days and only if no applicant with a higher priority waits for the bike type. The price of the new
-     * period is charged once (BR-25); the deposit stays held. A decline leaves the plan ending on its day.
+     * in its last days (the renewal-window rule, 7 by default) and only if no applicant with a higher priority waits
+     * for the bike type. The price of the new period is charged once (BR-25); the deposit stays held. A decline leaves
+     * the plan ending on its day.
      */
     public PlanResponse renew(String email, String planId) {
-        RentalPlan plan = checkout.renewable(email, planId);
+        int windowDays = policy.renewalWindowDays();
+        RentalPlan plan = checkout.renewable(email, planId, windowDays);
         BikeType type = bikes.get(plan.getBikeId()).type();
         int holderTier = claims.tierOf(plan.getUserId()).rank();
         if (waitingList.existsByBikeTypeAndStatusAndPriorityTierLessThan(type, WaitingStatus.WAITING, holderTier)) {
             throw new BusinessRuleViolationException(HIGHER_PRIORITY_WAITING);
         }
         LocalDate newEnd = policy.calendar().endOf(plan.getPlanType(), plan.getEndDate().plusDays(1));
-        ChargeStep step = checkout.beginRenewal(email, planId, policy.planPrice(plan.getPlanType()));
+        ChargeStep step = checkout.beginRenewal(email, planId, policy.planPrice(plan.getPlanType()), windowDays);
         ChargeOutcome outcome = payments.send(step);
         RentalPlan renewed = checkout.settleRenewal(step.paymentId(), outcome, newEnd);
         return switch (outcome) {

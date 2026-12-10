@@ -181,7 +181,7 @@ class PlanCheckoutTest {
         ChargeStep step = new ChargeStep("pay-3", "tok_visa", new BigDecimal("15.00"), "renewal-plan-p-1-0", true);
         when(attempts.beginPlanRenewal("p-1", "u-1", new BigDecimal("15.00"))).thenReturn(step);
 
-        assertThat(checkout.beginRenewal(EMAIL, "p-1", new BigDecimal("15.00"))).isEqualTo(step);
+        assertThat(checkout.beginRenewal(EMAIL, "p-1", new BigDecimal("15.00"), 7)).isEqualTo(step);
     }
 
     @Test
@@ -189,7 +189,7 @@ class PlanCheckoutTest {
     void testRenewalTooEarly() {
         when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(activeSemesterPlan()));
 
-        assertThatThrownBy(() -> checkout.beginRenewal(EMAIL, "p-1", new BigDecimal("60.00")))
+        assertThatThrownBy(() -> checkout.beginRenewal(EMAIL, "p-1", new BigDecimal("60.00"), 7))
             .isInstanceOf(BusinessRuleViolationException.class)
             .hasMessage("plan can be renewed only in its last 7 days");
         verify(attempts, never()).beginPlanRenewal(any(), any(), any());
@@ -201,7 +201,7 @@ class PlanCheckoutTest {
         when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(planInItsLastDays()));
         doThrow(new BusinessRuleViolationException("unpaid fines")).when(fines).requireNoUnpaidFines("u-1");
 
-        assertThatThrownBy(() -> checkout.beginRenewal(EMAIL, "p-1", new BigDecimal("15.00")))
+        assertThatThrownBy(() -> checkout.beginRenewal(EMAIL, "p-1", new BigDecimal("15.00"), 7))
             .isInstanceOf(BusinessRuleViolationException.class).hasMessage("unpaid fines");
         verify(attempts, never()).beginPlanRenewal(any(), any(), any());
     }

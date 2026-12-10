@@ -139,6 +139,21 @@ class PlanRenewalIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("When the client manager widens the window to 10 days, a plan with 8 days left is renewed (BR-15, BR-33)")
+    void testChangedWindow() throws Exception {
+        AppUser holder = api.endUser();
+        String plan = paidPlan(holder, 8);
+        LocalDate end = endOf(plan);
+        try {
+            jdbc.update("INSERT INTO rule_overrides (rule_key, value) VALUES ('renewal-window', '10')");
+            renew(holder, plan).andExpect(status().isOk());
+            assertThat(endOf(plan)).isAfter(end);
+        } finally {
+            jdbc.update("DELETE FROM rule_overrides WHERE rule_key = 'renewal-window'");
+        }
+    }
+
+    @Test
     @DisplayName("A tier 1 applicant waiting for the type stops the renewal of a tier 3 holder; a tier 3 one does not")
     void testHigherPriorityWaiting() throws Exception {
         AppUser holder = api.endUser();

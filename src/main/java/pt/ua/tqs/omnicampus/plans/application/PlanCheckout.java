@@ -131,22 +131,23 @@ public class PlanCheckout {
     }
 
     /**
-     * The caller's plan, if it can be renewed now (SCRUM-53, BR-15): active, in its last 7 days, and with no unpaid
-     * fine (BR-23). Read before the priority of the waiting list is checked, and checked again under the lock.
+     * The caller's plan, if it can be renewed now (SCRUM-53, BR-15): active, in its last {@code windowDays} days, and
+     * with no unpaid fine (BR-23). Read before the priority of the waiting list is checked, and checked again under
+     * the lock.
      */
     @Transactional(readOnly = true)
-    public RentalPlan renewable(String email, String planId) {
+    public RentalPlan renewable(String email, String planId, int windowDays) {
         RentalPlan plan = plans.findById(planId).orElseThrow(() -> new ResourceNotFoundException(PLAN_NOT_FOUND));
         requireOwner(plan, email);
-        requireRenewable(plan);
+        requireRenewable(plan, windowDays);
         return plan;
     }
 
     /** Locks the caller's renewable plan and returns the attempt that charges the price of the next period (BR-15). */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public ChargeStep beginRenewal(String email, String planId, BigDecimal price) {
+    public ChargeStep beginRenewal(String email, String planId, BigDecimal price, int windowDays) {
         RentalPlan plan = lock(email, planId);
-        requireRenewable(plan);
+        requireRenewable(plan, windowDays);
         return attempts.beginPlanRenewal(plan.getId(), plan.getUserId(), price);
     }
 
@@ -166,8 +167,8 @@ public class PlanCheckout {
         return plan;
     }
 
-    private void requireRenewable(RentalPlan plan) {
-        plan.requireRenewable(LocalDate.ofInstant(clock.instant(), rules.timeZone()));
+    private void requireRenewable(RentalPlan plan, int windowDays) {
+        plan.requireRenewable(LocalDate.ofInstant(clock.instant(), rules.timeZone()), windowDays);
         fines.requireNoUnpaidFines(plan.getUserId());
     }
 
