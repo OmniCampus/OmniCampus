@@ -75,5 +75,6 @@ describe('ClientRulesPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/access denied/i)
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByText(/no rule is configured/i)).not.toBeInTheDocument()
   })
 })

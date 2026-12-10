@@ -75,6 +75,15 @@ describe('ClientClaimsPage', () => {
     expect(await screen.findByRole('button', { name: /reject/i })).toBeDisabled()
   })
 
+  it('shows a forbidden error without claiming no claim is waiting', async () => {
+    mocks.api.mockRejectedValue(new Error('Access Denied'))
+
+    renderPage()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Access Denied')
+    expect(screen.queryByText(/no claim is waiting/i)).not.toBeInTheDocument()
+  })
+
   it('says when no claim is waiting', async () => {
     mocks.api.mockResolvedValue([])
 
