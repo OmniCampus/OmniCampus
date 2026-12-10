@@ -82,6 +82,19 @@ describe('ActivityPage', () => {
     expect(screen.queryByText(/0 minutes left/i)).not.toBeInTheDocument()
   })
 
+  it('says when no terminal is open to dock the ride', async () => {
+    mocks.api.mockImplementation((path: string) => path === '/api/terminals'
+      ? Promise.resolve([])
+      : path === '/api/fines/no-shows'
+        ? Promise.resolve({ noShowsInWindow: 0, warned: false })
+        : Promise.resolve(activity()))
+
+    renderPage()
+    await screen.findByLabelText(/dock at/i)
+
+    expect(await screen.findByText(/no terminal is open to dock/i)).toBeInTheDocument()
+  })
+
   it('shows the plan with its end date and price', async () => {
     mocks.api.mockResolvedValue(activity({ pastRides: [], money: [] }))
 

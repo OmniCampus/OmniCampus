@@ -1,8 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PlanPage from './PlanPage'
+
+declare const process: { env: Record<string, string | undefined> }
 
 const mocks = vi.hoisted(() => ({
   api: vi.fn(),
@@ -138,6 +140,37 @@ describe('PlanPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: /close and refund/i }))
 
     await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/plans/e-1/close', { method: 'POST' }))
+  })
+
+  it('does not offer to close a plan on the campus end date just because another timezone is already past it', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-10T16:30:00Z'))
+    const originalTz = process.env.TZ
+    process.env.TZ = 'Asia/Tokyo'
+    try {
+      mocks.api.mockImplementation((path: string) => path === '/api/plans'
+        ? Promise.resolve([{ ...ENDED_PLAN, endDate: '2026-12-10' }])
+        : Promise.resolve([]))
+
+      renderPage()
+      await act(async () => undefined)
+
+      expect(screen.getByText('UVS-0001')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /close and refund/i })).not.toBeInTheDocument()
+    } finally {
+      process.env.TZ = originalTz
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows the error without claiming there is no plan or waiting list', async () => {
+    mocks.api.mockRejectedValue(new Error('Access Denied'))
+
+    renderPage()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Access Denied')
+    expect(screen.queryByText(/you have no plan/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/not on a waiting list/i)).not.toBeInTheDocument()
   })
 
   it('says when I have no plan or waiting list', async () => {
