@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -27,6 +27,14 @@ const PENDING_PLAN = {
 const WAITING = {
   id: 'w-1', planType: 'MONTH', bikeType: 'CARGO_BIKE', status: 'WAITING', requestedAt: '2026-12-09T10:00:00Z',
   priorityTier: 1, position: 3, offeredBikeId: null, offerExpiresAt: null,
+}
+
+const OFFERED = {
+  ...WAITING, status: 'OFFERED', offeredBikeId: 'b-2', offerExpiresAt: '2026-12-11T10:00:00Z',
+}
+
+const ENDED_PLAN = {
+  ...PENDING_PLAN, id: 'e-1', endDate: '2026-12-01', status: 'ACTIVE',
 }
 
 function renderPage() {
@@ -70,6 +78,66 @@ describe('PlanPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /subscribe/i }))
 
     expect(await screen.findByText(/position 3/i)).toBeInTheDocument()
+  })
+
+  it('pays a pending plan and shows it active', async () => {
+    mocks.api.mockImplementation((path: string) => path === '/api/plans/p-1/payment'
+      ? Promise.resolve({ ...PENDING_PLAN, status: 'ACTIVE' })
+      : path === '/api/plans' ? Promise.resolve([PENDING_PLAN]) : Promise.resolve([]))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /pay .*60\.00/i }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/plans/p-1/payment', { method: 'POST' }))
+    expect(await screen.findByText('active')).toBeInTheDocument()
+  })
+
+  it('keeps the pay button disabled while the charge is in flight', async () => {
+    let resolvePayment: (plan: unknown) => void = () => undefined
+    mocks.api.mockImplementation((path: string) => path === '/api/plans/p-1/payment'
+      ? new Promise((resolve) => { resolvePayment = resolve })
+      : path === '/api/plans' ? Promise.resolve([PENDING_PLAN]) : Promise.resolve([]))
+
+    renderPage()
+    const pay = await screen.findByRole('button', { name: /pay .*60\.00/i })
+    fireEvent.click(pay)
+
+    expect(pay).toBeDisabled()
+    resolvePayment({ ...PENDING_PLAN, status: 'ACTIVE' })
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/plans/p-1/payment', { method: 'POST' }))
+  })
+
+  it('accepts an offered bike', async () => {
+    mocks.api.mockImplementation((path: string) => path === '/api/offers/w-1/accept'
+      ? Promise.resolve({ ...PENDING_PLAN, status: 'ACTIVE' })
+      : path === '/api/waiting-list-requests' ? Promise.resolve([OFFERED]) : Promise.resolve([]))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /accept/i }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/offers/w-1/accept', { method: 'POST' }))
+  })
+
+  it('declines an offered bike', async () => {
+    mocks.api.mockImplementation((path: string) => path === '/api/offers/w-1/decline'
+      ? Promise.resolve(undefined)
+      : path === '/api/waiting-list-requests' ? Promise.resolve([OFFERED]) : Promise.resolve([]))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /decline/i }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/offers/w-1/decline', { method: 'POST' }))
+  })
+
+  it('closes an active plan whose end date has passed', async () => {
+    mocks.api.mockImplementation((path: string) => path === '/api/plans/e-1/close'
+      ? Promise.resolve({ ...ENDED_PLAN, status: 'CLOSED' })
+      : path === '/api/plans' ? Promise.resolve([ENDED_PLAN]) : Promise.resolve([]))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /close and refund/i }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/plans/e-1/close', { method: 'POST' }))
   })
 
   it('says when I have no plan or waiting list', async () => {
