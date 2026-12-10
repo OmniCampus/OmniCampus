@@ -144,6 +144,34 @@ describe('ActivityPage', () => {
     }
   })
 
+  it('starts the ride of the current reservation', async () => {
+    mocks.api.mockResolvedValue(activity({ current: { ...RIDE, kind: 'RESERVATION' } }))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /start ride/i }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/rides', {
+      method: 'POST',
+      body: JSON.stringify({ bikeId: 'b-1' }),
+    }))
+  })
+
+  it('ends the ride at the chosen terminal', async () => {
+    mocks.api.mockImplementation((path: string) => path === '/api/terminals'
+      ? Promise.resolve([{ id: 'lib', name: 'Library', active: true }])
+      : Promise.resolve(activity()))
+
+    renderPage()
+    await screen.findByRole('option', { name: 'Library' })
+    fireEvent.change(screen.getByLabelText(/dock at/i), { target: { value: 'lib' } })
+    fireEvent.click(screen.getByRole('button', { name: /end ride/i }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/rides/r-1', {
+      method: 'PATCH',
+      body: JSON.stringify({ terminalId: 'lib' }),
+    }))
+  })
+
   it('cancels the current reservation and reloads the dashboard', async () => {
     mocks.api.mockResolvedValue(activity({ current: { ...RIDE, kind: 'RESERVATION' } }))
 
