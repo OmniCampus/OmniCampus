@@ -169,6 +169,11 @@ public class PolicyService {
         return Duration.ofDays(Long.parseLong(effective(RuleKey.NO_SHOW_WINDOW)));
     }
 
+    /** BR-15: in how many last days of a plan, its last day included, it can be renewed; read at the renewal. */
+    public int renewalWindowDays() {
+        return Integer.parseInt(effective(RuleKey.RENEWAL_WINDOW));
+    }
+
     /** BR-05: the most bikes a terminal may hold. */
     public int terminalAllowedCapacity() {
         return Integer.parseInt(effective(RuleKey.TERMINAL_ALLOWED_CAPACITY));
@@ -187,6 +192,7 @@ public class PolicyService {
             case NO_SHOW_FINE_FROM -> Integer.toString(defaults.noShowFineFrom());
             case NO_SHOW_WARN_FROM -> Integer.toString(defaults.noShowWarnFrom());
             case NO_SHOW_WINDOW -> Integer.toString(defaults.noShowWindowDays());
+            case RENEWAL_WINDOW -> Integer.toString(defaults.renewalWindowDays());
             case TERMINAL_ALLOWED_CAPACITY -> Integer.toString(defaults.terminalAllowedCapacity());
             case PLAN_PRICE_MONTH -> money(plans.priceOf(PlanType.MONTH));
             case PLAN_PRICE_SEMESTER -> money(plans.priceOf(PlanType.SEMESTER));

@@ -149,7 +149,13 @@ public class PaymentAttempts {
         return nextPlan(planId, userId, amount, PaymentKind.REFUND);
     }
 
-    /** Records the answer of the gateway to a plan's charge or refund; the caller applies it to the plan. */
+    /** The next step to charge the price of a plan's next period (SCRUM-53, BR-15), under a key of its own (BR-25). */
+    @Transactional
+    public ChargeStep beginPlanRenewal(String planId, String userId, BigDecimal amount) {
+        return nextPlan(planId, userId, amount, PaymentKind.RENEWAL);
+    }
+
+    /** Records the answer of the gateway to a plan's charge, refund or renewal; the caller applies it to the plan. */
     @Transactional
     public Payment settlePlan(String paymentId, ChargeOutcome outcome) {
         Payment payment = payments.findById(paymentId)
@@ -172,7 +178,11 @@ public class PaymentAttempts {
             return new ChargeStep(last.get().getId(), card.getCardToken(), last.get().getAmount(),
                 last.get().getIdempotencyKey(), false);
         }
-        String prefix = kind == PaymentKind.REFUND ? "refund-plan" : "plan";
+        String prefix = switch (kind) {
+            case CHARGE -> "plan";
+            case REFUND -> "refund-plan";
+            case RENEWAL -> "renewal-plan";
+        };
         String key = "%s-%s-%d".formatted(prefix, planId, payments.countByPlanIdAndKind(planId, kind));
         Payment payment = payments.save(Payment.forPlan(UUID.randomUUID().toString(), userId, planId, amount, kind,
             key, clock.instant()));

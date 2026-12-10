@@ -25,6 +25,8 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.BikeType;
@@ -95,6 +97,7 @@ class PlanServiceTest {
         when(policy.timeZone()).thenReturn(CAMPUS);
         when(policy.paymentValidity()).thenReturn(Duration.ofHours(48));
         when(policy.offerValidity()).thenReturn(Duration.ofHours(48));
+        when(policy.renewalWindowDays()).thenReturn(7);
     }
 
     @Test
@@ -473,6 +476,72 @@ class PlanServiceTest {
         assertThatThrownBy(() -> service.pay(EMAIL, "p-1"))
             .isInstanceOf(PaymentGatewayUnavailableException.class)
             .hasMessage("payment gateway did not answer, try again later");
+    }
+
+    /** A MONTH plan from 2026-11-20 to 2026-12-19, paid; its renewal runs to 2027-01-18. */
+    private RentalPlan paidMonthPlan() {
+        RentalPlan plan = RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.MONTH, LocalDate.parse("2026-11-20"),
+            rules.calendar(), new BigDecimal("15.00"), new BigDecimal("50.00"), Duration.ofHours(48), NOW);
+        plan.activate();
+        return plan;
+    }
+
+    private ChargeStep renewalCharged(ChargeOutcome outcome) {
+        when(checkout.renewable(EMAIL, "p-1", 7)).thenReturn(paidMonthPlan());
+        when(bikes.get("b-1")).thenReturn(bike);
+        ChargeStep step = new ChargeStep("pay-3", "tok_visa", new BigDecimal("15.00"), "renewal-plan-p-1-0", true);
+        when(checkout.beginRenewal(EMAIL, "p-1", new BigDecimal("15.00"), 7)).thenReturn(step);
+        when(payments.send(step)).thenReturn(outcome);
+        RentalPlan settled = paidMonthPlan();
+        if (outcome == ChargeOutcome.AUTHORISED) {
+            settled.renew(LocalDate.parse("2027-01-18"), new BigDecimal("15.00"));
+        }
+        when(checkout.settleRenewal("pay-3", outcome, LocalDate.parse("2027-01-18"))).thenReturn(settled);
+        return step;
+    }
+
+    @Test
+    @DisplayName("A renewal charges the price of another month and ends the plan a month later (BR-15)")
+    void testRenew() {
+        renewalCharged(ChargeOutcome.AUTHORISED);
+
+        PlanResponse renewed = service.renew(EMAIL, "p-1");
+
+        assertThat(renewed.endDate()).isEqualTo(LocalDate.parse("2027-01-18"));
+        assertThat(renewed.status()).isEqualTo(PlanStatus.ACTIVE);
+        verify(waiting).existsByBikeTypeAndStatusAndPriorityTierLessThan(BikeType.E_BIKE, WaitingStatus.WAITING, 3);
+    }
+
+    @Test
+    @DisplayName("An applicant with a higher priority waiting for the type stops the renewal before any charge (BR-15)")
+    void testRenewHigherPriorityWaiting() {
+        when(checkout.renewable(EMAIL, "p-1", 7)).thenReturn(paidMonthPlan());
+        when(bikes.get("b-1")).thenReturn(bike);
+        when(waiting.existsByBikeTypeAndStatusAndPriorityTierLessThan(BikeType.E_BIKE, WaitingStatus.WAITING, 3))
+            .thenReturn(true);
+
+        assertThatThrownBy(() -> service.renew(EMAIL, "p-1")).isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("an applicant with a higher priority is waiting for this bike type");
+        verify(checkout, never()).beginRenewal(any(), any(), any(), anyInt());
+    }
+
+    @Test
+    @DisplayName("A declined renewal tells the user \"payment declined\"")
+    void testRenewDeclined() {
+        renewalCharged(ChargeOutcome.DECLINED);
+
+        assertThatThrownBy(() -> service.renew(EMAIL, "p-1")).isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("payment declined");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("With no answer or no gateway the user is told to try again later, and the plan is not renewed")
+    @EnumSource(value = ChargeOutcome.class, names = {"PENDING", "FAILED"})
+    void testRenewGatewayUnavailable(ChargeOutcome outcome) {
+        renewalCharged(outcome);
+
+        assertThatThrownBy(() -> service.renew(EMAIL, "p-1")).isInstanceOf(PaymentGatewayUnavailableException.class)
+            .hasMessageContaining("try again later");
     }
 
     @Test

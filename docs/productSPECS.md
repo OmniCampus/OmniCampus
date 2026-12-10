@@ -301,7 +301,8 @@ stateDiagram-v2
     MAINTENANCE --> AVAILABLE : activate, no open ticket
     AVAILABLE --> MAINTENANCE : deactivate or ticket opened
     AVAILABLE --> RESERVED : short reservation, offer or plan
-    RESERVED --> AVAILABLE : cancelled, no-show, offer expired or plan ended
+    RESERVED --> AVAILABLE : cancelled, no-show or offer expired
+    RESERVED --> MAINTENANCE : plan ended, waiting for the operator's inspection
     RESERVED --> IN_USE : ride started
     IN_USE --> AVAILABLE : ride ended at a terminal
     IN_USE --> RESERVED : plan holder docks the bike

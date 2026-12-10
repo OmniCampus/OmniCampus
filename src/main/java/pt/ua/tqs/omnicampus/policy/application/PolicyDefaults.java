@@ -14,6 +14,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param noShowFineFrom the no-show in the window from which each one is fined (BR-21, default the third)
  * @param noShowWarnFrom the no-show in the window from which the user is warned (BR-21, default the second)
  * @param noShowWindowDays how far back the no-shows are counted (BR-21, default 30 days)
+ * @param renewalWindowDays the last days of a plan, its last day included, in which it can be renewed (BR-15, default 7)
  */
 @ConfigurationProperties("app.policy")
 public record PolicyDefaults(@DefaultValue("50.00") BigDecimal deposit,
@@ -21,5 +22,6 @@ public record PolicyDefaults(@DefaultValue("50.00") BigDecimal deposit,
                              @DefaultValue("2.00") BigDecimal noShowAmount,
                              @DefaultValue("3") int noShowFineFrom,
                              @DefaultValue("2") int noShowWarnFrom,
-                             @DefaultValue("30") int noShowWindowDays) {
+                             @DefaultValue("30") int noShowWindowDays,
+                             @DefaultValue("7") int renewalWindowDays) {
 }

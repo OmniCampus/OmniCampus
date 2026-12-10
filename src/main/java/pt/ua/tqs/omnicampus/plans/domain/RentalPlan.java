@@ -129,7 +129,45 @@ public class RentalPlan {
         return endDate.isBefore(today);
     }
 
-    /** The plan ended with its bike returned: it is closed, and its deposit is returned if one is held (BR-14). */
+    /** BR-15: the last {@code windowDays} days of the plan, its last day included (7 by default). */
+    public boolean inRenewalWindow(LocalDate today, int windowDays) {
+        return !today.isAfter(endDate) && today.isAfter(endDate.minusDays(windowDays));
+    }
+
+    /** BR-15: only an active plan in its last {@code windowDays} days can be renewed. */
+    public void requireRenewable(LocalDate today, int windowDays) {
+        if (status != PlanStatus.ACTIVE) {
+            throw new BusinessRuleViolationException(NOT_ACTIVE);
+        }
+        if (!inRenewalWindow(today, windowDays)) {
+            throw new BusinessRuleViolationException(notInRenewalWindow(windowDays));
+        }
+    }
+
+    /** What the user is told when the plan is renewed too early. */
+    public static String notInRenewalWindow(int windowDays) {
+        return "plan can be renewed only in its last " + windowDays + " days";
+    }
+
+    /**
+     * BR-15: the renewal was paid, so the plan continues to its new last day at the price of the new period; the bike
+     * and the deposit stay held.
+     */
+    public void renew(LocalDate newEndDate, BigDecimal newPrice) {
+        if (status != PlanStatus.ACTIVE) {
+            throw new BusinessRuleViolationException(NOT_ACTIVE);
+        }
+        if (!newEndDate.isAfter(endDate)) {
+            throw new IllegalArgumentException("a renewal moves the end of the plan later");
+        }
+        endDate = newEndDate;
+        price = newPrice;
+    }
+
+    /**
+     * The plan ended with its bike returned, at its end or early (SCRUM-53): it is closed, and its deposit is returned
+     * if one is held (BR-14, BR-15).
+     */
     public void close() {
         if (status != PlanStatus.ACTIVE) {
             throw new BusinessRuleViolationException(NOT_ACTIVE);
