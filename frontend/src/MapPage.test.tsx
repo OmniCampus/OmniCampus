@@ -125,8 +125,8 @@ describe('MapPage', () => {
 
     renderMap()
 
-    expect(await screen.findByRole('button', { name: /^Library — 2 bikes available/ })).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: /bikes available/ })).toHaveLength(TERMINALS.length)
+    expect(await screen.findByRole('button', { name: /^Library available 2 bikes · 10 free docks/ })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /free docks/ })).toHaveLength(TERMINALS.length)
   })
 
   it('fetches the terminals on mount and again 20 seconds later', async () => {

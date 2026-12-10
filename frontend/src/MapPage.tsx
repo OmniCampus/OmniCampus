@@ -53,6 +53,11 @@ function markerText(terminal: Terminal): string {
   return `${terminal.name} — ${terminal.availableBikes} bikes available, ${terminal.freeDocks} free docks, ${stateText(terminal)}`
 }
 
+/** The button's visible text is its accessible name, so a label never contradicts what a sighted user reads. */
+function rowLabel(terminal: Terminal): string {
+  return `${terminal.name} ${stateWord(terminal)} ${terminal.availableBikes} bikes · ${terminal.freeDocks} free docks`
+}
+
 /** Empty and full terminals get a bigger circle; the word on the marker carries the state, never the size alone. */
 const RADIUS = { AVAILABLE: 8, EMPTY: 14, FULL: 14 }
 
@@ -205,7 +210,7 @@ export default function MapPage() {
                 <button
                   className="terminal-row"
                   type="button"
-                  aria-label={markerText(terminal)}
+                  aria-label={rowLabel(terminal)}
                   onClick={() => map.current?.setView([terminal.latitude, terminal.longitude], 17)}
                 >
                   <span className="terminal-name">{terminal.name}</span>
