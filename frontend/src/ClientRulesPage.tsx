@@ -75,7 +75,7 @@ export default function ClientRulesPage() {
       {error && <p className="alert" role="alert">Error: {error}</p>}
       {loading && <p className="status" role="status">Loading the rules…</p>}
 
-      {!loading && (
+      {!loading && !error && (
         <div className="stack">
           <section className="panel" aria-labelledby="rules-heading">
             <div className="panel-head"><h2 id="rules-heading">Rules</h2><span>{rules.length}</span></div>

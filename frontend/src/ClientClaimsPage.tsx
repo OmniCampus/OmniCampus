@@ -76,9 +76,10 @@ export default function ClientClaimsPage() {
 
       <section className="panel" aria-labelledby="claims-heading">
         <div className="panel-head"><h2 id="claims-heading">Pending claims</h2><span>{claims.length}</span></div>
-        {!loading && claims.length === 0 ? (
+        {!loading && !error && claims.length === 0 && (
           <p className="empty">No claim is waiting for a decision.</p>
-        ) : (
+        )}
+        {claims.length > 0 && (
           <div className="table-wrap">
             <table aria-labelledby="claims-heading">
               <thead>
