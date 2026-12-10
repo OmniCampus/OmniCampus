@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -105,6 +105,38 @@ describe('TerminalDetails', () => {
     renderDetails('nope')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Error: terminal not found')
+  })
+
+  it('reserves an available bike for the chosen period', async () => {
+    mocks.api.mockImplementation((path: string) =>
+      path === '/api/terminals/lib' ? Promise.resolve(LIBRARY) : Promise.resolve({ id: 'r1', status: 'CONFIRMED' }))
+
+    renderDetails()
+    fireEvent.click(await screen.findByRole('button', { name: /reserve uvs-0001/i }))
+    fireEvent.change(screen.getByLabelText(/start/i), { target: { value: '2026-12-09T14:00' } })
+    fireEvent.change(screen.getByLabelText(/end/i), { target: { value: '2026-12-09T15:30' } })
+    fireEvent.click(screen.getByRole('button', { name: /confirm/i }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/reservations', {
+      method: 'POST',
+      body: JSON.stringify({
+        bikeId: 'b1',
+        start: new Date('2026-12-09T14:00').toISOString(),
+        end: new Date('2026-12-09T15:30').toISOString(),
+      }),
+    }))
+    expect(await screen.findByRole('status')).toHaveTextContent(/reservation confirmed/i)
+  })
+
+  it('shows the server message when the reservation is rejected', async () => {
+    mocks.api.mockImplementation((path: string) =>
+      path === '/api/terminals/lib' ? Promise.resolve(LIBRARY) : Promise.reject(new Error('maximum duration exceeded')))
+
+    renderDetails()
+    fireEvent.click(await screen.findByRole('button', { name: /reserve uvs-0001/i }))
+    fireEvent.click(screen.getByRole('button', { name: /confirm/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('maximum duration exceeded')
   })
 
   it('sends a visitor without a session to the login', async () => {
