@@ -1083,6 +1083,37 @@ dl.kv dd {
   align-items: start;
 }
 
+/* ---------- work list ---------- */
+.ticket-card {
+  display: grid;
+}
+
+.ticket-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 15px;
+}
+
+.ticket-head h2 {
+  font-size: 15px;
+  letter-spacing: -.01em;
+}
+
+.ticket-head p {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ticket-close {
+  padding: 14px 15px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
 /* ---------- plans ---------- */
 .plans-layout {
   display: grid;
