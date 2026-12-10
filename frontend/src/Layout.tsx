@@ -13,6 +13,7 @@ function navigation(role: string): NavItem[] {
   if (role === 'END_USER') {
     return [
       { label: 'Find a bike', to: '/map' },
+      { label: 'Plans', to: '/plans' },
       { label: 'My activity', to: '/activity' },
     ]
   }
