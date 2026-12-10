@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -142,6 +142,16 @@ describe('ActivityPage', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('cancels the current reservation and reloads the dashboard', async () => {
+    mocks.api.mockResolvedValue(activity({ current: { ...RIDE, kind: 'RESERVATION' } }))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /cancel reservation/i }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/reservations/r-1/cancel', { method: 'POST' }))
+    await waitFor(() => expect(mocks.api.mock.calls.filter(([p]) => p === '/api/me/activity')).toHaveLength(2))
   })
 
   it('logs out through the shared session module', async () => {
