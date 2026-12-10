@@ -156,16 +156,16 @@ class FindBikeJourneyIT {
     void testFindBikeFromHome() {
         logInAsEndUser();
 
-        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Find a bike")).click();
+        page.locator("#main").getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Find a bike")).click();
         assertThat(page).hasURL(url("/map"));
         // The list repeats the map in text (US-02): the charging bike is not offered, both bikes take a dock.
         assertThat(page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions()
-            .setName(terminalName + " — 1 bikes available, 2 free docks, available"))).isVisible();
+            .setName(terminalName + " available 1 bikes · 2 free docks"))).isVisible();
 
         bikesLink().click();
 
         assertThat(page).hasURL(url("/terminals/" + terminalId));
-        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName(terminalName))).isVisible();
+        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setLevel(1).setName(terminalName))).isVisible();
         assertThat(page.getByText("2 of 4 docks free")).isVisible();
         Locator rows = page.getByRole(AriaRole.TABLE, new Page.GetByRoleOptions().setName("Bikes at " + terminalName))
             .getByRole(AriaRole.ROW);
@@ -188,7 +188,7 @@ class FindBikeJourneyIT {
         page.keyboard().press("Enter");
 
         // The details page moves the focus to the terminal's name, so a screen reader starts there (QA Manual 3.4).
-        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName(terminalName))).isFocused();
+        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setLevel(1).setName(terminalName))).isFocused();
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Back to the map")).focus();
         page.keyboard().press("Enter");
         assertThat(page).hasURL(url("/map"));
@@ -201,7 +201,7 @@ class FindBikeJourneyIT {
 
         page.navigate(url("/terminals/" + terminalId));
 
-        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName(terminalName))).isVisible();
+        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setLevel(1).setName(terminalName))).isVisible();
         assertThat(page.getByText("2 of 4 docks free")).isVisible();
     }
 
