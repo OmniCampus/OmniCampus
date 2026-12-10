@@ -10,6 +10,11 @@ COPY src ./src
 RUN mvn -B -DskipTests package
 
 FROM eclipse-temurin:21-jre
+# Takes the Ubuntu security fixes published after the base image was built, so the image scan (Trivy, QA Manual 3.4)
+# finds no HIGH or CRITICAL with a fix in it.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10001 simulator
 WORKDIR /app
 COPY --from=build /build/target/fleet-simulator.jar app.jar
