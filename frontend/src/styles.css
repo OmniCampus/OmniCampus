@@ -1004,6 +1004,17 @@ tbody tr:hover {
   color: var(--ink);
 }
 
+.use-side {
+  display: grid;
+  justify-items: end;
+  gap: 7px;
+}
+
+.use-side .btn {
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
 .section-body {
   padding: 14px 15px;
 }

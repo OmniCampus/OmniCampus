@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { api, getSession } from './api'
 import Layout from './Layout'
@@ -88,40 +88,63 @@ function countdown(minutes: number): string {
 /** US-28: the end user's own dashboard, read from GET /api/me/activity. */
 export default function ActivityPage() {
   const session = getSession()
+  const signedIn = Boolean(session)
   const [activity, setActivity] = useState<Activity | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [cancelling, setCancelling] = useState(false)
+  const alive = useRef(true)
 
   useEffect(() => {
-    if (!session) {
-      return
+    alive.current = true
+    return () => {
+      alive.current = false
     }
-    let active = true
-    const load = () => {
-      api<Activity>('/api/me/activity')
-        .then((loaded) => {
-          if (active) {
-            setActivity(loaded)
-            setError(null)
-          }
-        })
-        .catch((e: Error) => {
-          if (active) {
-            setError(e.message)
-          }
-        })
+  }, [])
+
+  const load = useCallback(() => {
+    api<Activity>('/api/me/activity')
+      .then((loaded) => {
+        if (alive.current) {
+          setActivity(loaded)
+          setError(null)
+        }
+      })
+      .catch((e: Error) => {
+        if (alive.current) {
+          setError(e.message)
+        }
+      })
+  }, [])
+
+  useEffect(() => {
+    if (!signedIn) {
+      return
     }
     load()
     const timer = window.setInterval(load, REFRESH_MS)
     return () => {
-      active = false
       window.clearInterval(timer)
     }
-    // Runs once: getSession() returns a new object on every render.
-  }, [])
+  }, [load, signedIn])
+
+  async function cancelReservation(id: string) {
+    setCancelling(true)
+    setError(null)
+    try {
+      await api(`/api/reservations/${id}/cancel`, { method: 'POST' })
+      await load()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setCancelling(false)
+    }
+  }
 
   if (!session) {
     return <Navigate to="/login" replace />
   }
+
+  const current = activity?.current ?? null
 
   return (
     <Layout title="My activity">
@@ -141,16 +164,23 @@ export default function ActivityPage() {
           <section className="panel" aria-labelledby="now-heading">
             <div className="panel-head"><h2 id="now-heading">Now</h2><span>Live from the dock</span></div>
             <div className="activity-now">
-              {activity.current ? (
+              {current ? (
                 <div className="use">
                   <div>
-                    <h3>{activity.current.kind === 'RIDE' ? 'Ride in progress' : 'Reservation'}</h3>
+                    <h3>{current.kind === 'RIDE' ? 'Ride in progress' : 'Reservation'}</h3>
                     <p>
-                      Bike {activity.current.bikeId}, from {when(activity.current.start)} to{' '}
-                      {when(activity.current.end)}
+                      Bike {current.bikeId}, from {when(current.start)} to {when(current.end)}
                     </p>
                   </div>
-                  <b>{countdown(activity.current.minutesLeft)}</b>
+                  <div className="use-side">
+                    <b>{countdown(current.minutesLeft)}</b>
+                    {current.kind === 'RESERVATION' && (
+                      <button className="btn btn-ghost" type="button" disabled={cancelling}
+                        onClick={() => cancelReservation(current.id)}>
+                        {cancelling ? 'Cancelling…' : 'Cancel reservation'}
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <p className="empty">You have no ride or reservation in progress.</p>
