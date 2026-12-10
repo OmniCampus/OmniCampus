@@ -50,6 +50,8 @@ interface MoneyMovement {
   reason: string
   status: string
   at: string
+  /** Whether the user can pay it with their card: an unpaid fine that is not taken from the plan deposit. */
+  payable: boolean
 }
 
 interface Activity {
@@ -65,6 +67,15 @@ const KIND: Record<MoneyMovement['kind'], string> = { FINE: 'Fine' }
 const CAMPUS = 'Europe/Lisbon'
 /** The server counts the minutes left (BR-19); reading it again this often keeps the countdown within a minute. */
 const REFRESH_MS = 30_000
+
+function fetchActivity(): Promise<Activity> {
+  return api<Activity>('/api/me/activity')
+}
+
+/** What the user can do about one fine, in words when there is no action. */
+function payNote(movement: MoneyMovement): string {
+  return movement.status === 'UNPAID' ? 'taken from the deposit when the plan closes' : 'nothing to pay'
+}
 
 function when(instant: string): string {
   return new Date(instant).toLocaleString('en-GB', {
@@ -90,6 +101,9 @@ export default function ActivityPage() {
   const session = getSession()
   const [activity, setActivity] = useState<Activity | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [paying, setPaying] = useState<string | null>(null)
+  const [paid, setPaid] = useState<string | null>(null)
+  const [payError, setPayError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!session) {
@@ -97,7 +111,7 @@ export default function ActivityPage() {
     }
     let active = true
     const load = () => {
-      api<Activity>('/api/me/activity')
+      fetchActivity()
         .then((loaded) => {
           if (active) {
             setActivity(loaded)
@@ -121,6 +135,22 @@ export default function ActivityPage() {
 
   if (!session) {
     return <Navigate to="/login" replace />
+  }
+
+  /** SCRUM-61: pays one fine with the registered card, then reads the activity again to show it paid. */
+  async function pay(movement: MoneyMovement) {
+    setPaying(movement.id)
+    setPaid(null)
+    setPayError(null)
+    try {
+      await api(`/api/fines/${movement.id}/payment`, { method: 'POST' })
+      setPaid(`Fine paid: ${money(movement.amount)}`)
+      setActivity(await fetchActivity())
+    } catch (e) {
+      setPayError((e as Error).message)
+    } finally {
+      setPaying(null)
+    }
   }
 
   function logOut() {
@@ -203,6 +233,8 @@ export default function ActivityPage() {
 
           <section aria-labelledby="money-heading">
             <h2 id="money-heading">Fines</h2>
+            {paid && <p role="status">{paid}</p>}
+            {payError && <p role="alert">The fine was not paid: {payError}</p>}
             {activity.money.length === 0 ? (
               <p>You have no fines.</p>
             ) : (
@@ -214,6 +246,7 @@ export default function ActivityPage() {
                     <th scope="col">Amount</th>
                     <th scope="col">Reason</th>
                     <th scope="col">Status</th>
+                    <th scope="col">Payment</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -224,6 +257,20 @@ export default function ActivityPage() {
                       <td>{money(movement.amount)}</td>
                       <td>{movement.reason}</td>
                       <td>{movement.status}</td>
+                      <td>
+                        {movement.payable ? (
+                          <button
+                            type="button"
+                            aria-label={`Pay the fine of ${money(movement.amount)} for ${movement.reason}`}
+                            disabled={paying === movement.id}
+                            onClick={() => pay(movement)}
+                          >
+                            Pay
+                          </button>
+                        ) : (
+                          payNote(movement)
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

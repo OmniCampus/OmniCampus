@@ -107,6 +107,14 @@ public class Fine {
         return amount;
     }
 
+    /**
+     * Whether the user can pay this fine with their card (SCRUM-61): it is unpaid and not a late return, which is
+     * taken from the plan deposit when the plan closes (BR-20).
+     */
+    public boolean isPayableByCard() {
+        return status == FineStatus.UNPAID && type != FineType.LATE_RETURN;
+    }
+
     /** The fine was paid through the payment gateway (SCRUM-61). */
     public void markPaid() {
         if (status == FineStatus.PAID) {
