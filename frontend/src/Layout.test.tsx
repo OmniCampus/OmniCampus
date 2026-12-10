@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Layout from './Layout'
 
@@ -85,10 +85,14 @@ describe('Layout', () => {
 
     render(
       <MemoryRouter initialEntries={['/map']}>
-        <Layout title="Map"><p>page content</p></Layout>
+        <Routes>
+          <Route path="/map" element={<Layout title="Map"><p>page content</p></Layout>} />
+          <Route path="/login" element={<p>Login page</p>} />
+        </Routes>
       </MemoryRouter>,
     )
 
     expect(screen.queryByText('page content')).not.toBeInTheDocument()
+    expect(screen.getByText('Login page')).toBeInTheDocument()
   })
 })

@@ -8,12 +8,15 @@ const mocks = vi.hoisted(() => ({
   api: vi.fn(),
   getSession: vi.fn(),
   logout: vi.fn(),
+  homePath: vi.fn((role: string) =>
+    role === 'END_USER' ? '/activity' : `/home/${role.toLowerCase().replace(/_/g, '-')}`),
 }))
 
 vi.mock('./api', () => ({
   api: mocks.api,
   getSession: mocks.getSession,
   logout: mocks.logout,
+  homePath: mocks.homePath,
 }))
 
 const RIDE = {

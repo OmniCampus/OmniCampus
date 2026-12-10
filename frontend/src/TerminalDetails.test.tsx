@@ -4,9 +4,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import TerminalDetails from './TerminalDetails'
 
-const mocks = vi.hoisted(() => ({ api: vi.fn(), getSession: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  api: vi.fn(),
+  getSession: vi.fn(),
+  logout: vi.fn(),
+  homePath: vi.fn((role: string) =>
+    role === 'END_USER' ? '/activity' : `/home/${role.toLowerCase().replace(/_/g, '-')}`),
+}))
 
-vi.mock('./api', () => ({ api: mocks.api, getSession: mocks.getSession }))
+vi.mock('./api', () => ({
+  api: mocks.api,
+  getSession: mocks.getSession,
+  logout: mocks.logout,
+  homePath: mocks.homePath,
+}))
 
 /** US-03: the bikes of the Library, one of each offer the server reports. */
 const LIBRARY = {

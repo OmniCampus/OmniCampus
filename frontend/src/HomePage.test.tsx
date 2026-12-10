@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import HomePage from './HomePage'
 
@@ -21,7 +21,7 @@ function renderHome(role = 'OPERATOR') {
   mocks.getSession.mockReturnValue({ token: 't', email: 'op@uvs.example', role })
   return render(
     <MemoryRouter initialEntries={['/home/operator']}>
-      <HomePage />
+      <Routes><Route path="/home/:role" element={<HomePage />} /></Routes>
     </MemoryRouter>,
   )
 }
@@ -47,7 +47,10 @@ describe('HomePage', () => {
 
     render(
       <MemoryRouter initialEntries={['/home/end-user']}>
-        <HomePage />
+        <Routes>
+          <Route path="/home/:role" element={<HomePage />} />
+          <Route path="/activity" element={<p>Activity</p>} />
+        </Routes>
       </MemoryRouter>,
     )
 

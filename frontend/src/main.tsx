@@ -7,6 +7,7 @@ import LoginPage from './LoginPage'
 import MapPage from './MapPage'
 import RegisterPage from './RegisterPage'
 import TerminalDetails from './TerminalDetails'
+import './styles.css'
 
 // Spring forwards these paths to index.html (SpaController); keep both lists in sync.
 ReactDOM.createRoot(document.getElementById('root')!).render(

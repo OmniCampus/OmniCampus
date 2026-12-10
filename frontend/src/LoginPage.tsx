@@ -1,6 +1,24 @@
 import { FormEvent, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { api, getSession, homePath, saveSession, Session } from './api'
+import ThemeToggle from './ThemeToggle'
+
+const FIELD = Array.from({ length: 44 }, (_, index) => (
+  <i className={[2, 5, 8, 11, 14, 17, 20, 23, 26, 29, 32, 35, 38, 41].includes(index) ? 'on' : ''} key={index} />
+))
+
+function AuthAside() {
+  return (
+    <aside className="auth-aside" aria-label="OmniCampus campus fleet">
+      <div>
+        <h2>Your campus, one fleet.</h2>
+        <p>Find a bike, reserve it for the ride, or keep one on a semester plan. The rules are the Mobility Office's; you see them in words.</p>
+      </div>
+      <div className="auth-field" aria-hidden="true">{FIELD}</div>
+      <p className="aside-foot">Campus de Santiago · Aveiro · OmniCampus</p>
+    </aside>
+  )
+}
 
 export default function LoginPage() {
   const navigate = useNavigate()
@@ -29,25 +47,34 @@ export default function LoginPage() {
   }
 
   return (
-    <main style={{ fontFamily: 'sans-serif', padding: '2rem', maxWidth: '24rem' }}>
-      <h1>Log in to OmniCampus</h1>
-      <form onSubmit={submit}>
-        <p>
-          <label htmlFor="email">Email</label>
-          <br />
-          <input id="email" type="email" autoComplete="username" required
-            value={email} onChange={(e) => setEmail(e.target.value)} />
-        </p>
-        <p>
-          <label htmlFor="password">Password</label>
-          <br />
-          <input id="password" type="password" autoComplete="current-password" required
-            value={password} onChange={(e) => setPassword(e.target.value)} />
-        </p>
-        {error && <p role="alert">Error: {error}</p>}
-        <button type="submit">Log in</button>
-      </form>
-      <p>No account yet? <Link to="/register">Register</Link></p>
+    <main className="auth">
+      <section className="auth-card" aria-labelledby="login-heading">
+        <div className="auth-top">
+          <Link className="brand" to="/login">
+            <span className="brand-mark" aria-hidden="true"><i /><i /><i /><i /></span>
+            <span className="brand-name">OmniCampus<span>Universidade de Aveiro</span></span>
+          </Link>
+          <ThemeToggle />
+        </div>
+        <h1 id="login-heading">Sign in and find your bike.</h1>
+        <p className="lede">One account for the campus fleet: a short ride, a semester plan, your fines and your record.</p>
+        <form className="form-grid" onSubmit={submit}>
+          <div className="field">
+            <label htmlFor="email">University email</label>
+            <input id="email" type="email" autoComplete="username" required
+              value={email} onChange={(e) => setEmail(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="password">Password</label>
+            <input id="password" type="password" autoComplete="current-password" required
+              value={password} onChange={(e) => setPassword(e.target.value)} />
+          </div>
+          {error && <p className="alert" role="alert">Error: {error}</p>}
+          <button className="btn btn-primary" type="submit">Sign in</button>
+        </form>
+        <p className="after">No account yet? <Link to="/register">Create one with your university email</Link>.</p>
+      </section>
+      <AuthAside />
     </main>
   )
 }

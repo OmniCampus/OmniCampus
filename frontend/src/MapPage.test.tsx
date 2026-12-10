@@ -7,10 +7,18 @@ import MapPage from './MapPage'
 const mocks = vi.hoisted(() => ({
   api: vi.fn(),
   getSession: vi.fn(),
+  logout: vi.fn(),
+  homePath: vi.fn((role: string) =>
+    role === 'END_USER' ? '/activity' : `/home/${role.toLowerCase().replace(/_/g, '-')}`),
   markers: [] as { radius: number; tooltip: string; permanent: boolean; click?: () => void }[],
 }))
 
-vi.mock('./api', () => ({ api: mocks.api, getSession: mocks.getSession }))
+vi.mock('./api', () => ({
+  api: mocks.api,
+  getSession: mocks.getSession,
+  logout: mocks.logout,
+  homePath: mocks.homePath,
+}))
 
 // Leaflet needs a real browser geometry; the page is tested through its own DOM and the calls it makes on the map.
 vi.mock('leaflet', () => {

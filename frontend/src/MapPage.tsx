@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { api, getSession } from './api'
+import Layout from './Layout'
 import NearestSearch from './NearestSearch'
 
 interface Terminal {
@@ -37,6 +38,10 @@ function stateWord(terminal: Terminal): string {
   return terminal.availability.toLowerCase()
 }
 
+function stateClass(terminal: Terminal): string {
+  return terminal.availability === 'FULL' ? 'state state-full' : terminal.availability === 'EMPTY' ? 'state state-empty' : 'state'
+}
+
 /** What the permanent label reads: the counts of AC 1 plus the state word, never the state by shape or colour alone. */
 function markerLabel(terminal: Terminal): string {
   const bikes = terminal.availableBikes === 1 ? 'bike' : 'bikes'
@@ -51,9 +56,17 @@ function markerText(terminal: Terminal): string {
 /** Empty and full terminals get a bigger circle; the word on the marker carries the state, never the size alone. */
 const RADIUS = { AVAILABLE: 8, EMPTY: 14, FULL: 14 }
 
+function cells(terminal: Terminal) {
+  return [
+    ...Array.from({ length: terminal.availableBikes }, (_, i) => <i key={`bike-${i}`} />),
+    ...Array.from({ length: terminal.freeDocks }, (_, i) => <i className="free" key={`free-${i}`} />),
+  ]
+}
+
 /** US-02: the campus terminals on a map, with the bikes to take and the docks to return to. */
 export default function MapPage() {
   const session = getSession()
+  const signedIn = Boolean(session)
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const markers = useRef(new Map<string, L.CircleMarker>())
@@ -81,6 +94,9 @@ export default function MapPage() {
   }, [])
 
   useEffect(() => {
+    if (!signedIn) {
+      return
+    }
     let active = true
     const load = () => {
       api<Terminal[]>('/api/terminals')
@@ -103,7 +119,7 @@ export default function MapPage() {
       active = false
       window.clearInterval(timer)
     }
-  }, [])
+  }, [signedIn])
 
   useEffect(() => {
     const current = map.current
@@ -139,31 +155,64 @@ export default function MapPage() {
   }
 
   return (
-    <main style={{ fontFamily: 'sans-serif', padding: '2rem' }}>
-      <h1>Campus terminals</h1>
-      {error && <p role="alert">Error: {error}</p>}
-      <div
-        ref={container}
-        role="region"
-        aria-label="Map of the campus terminals, with the same information in the list below"
-        style={{ height: '60vh', minHeight: '320px' }}
-      />
-      {/* The list is the accessible copy of the map: text, keyboard reachable, never colour alone. */}
-      <h2>Terminals</h2>
-      <ul>
-        {terminals.map((terminal) => (
-          <li key={terminal.id}>
-            <button
-              type="button"
-              onClick={() => map.current?.setView([terminal.latitude, terminal.longitude], 17)}
-            >
-              {markerText(terminal)}
-            </button>{' '}
-            <Link to={`/terminals/${terminal.id}`}>Bikes at {terminal.name}</Link>
-          </li>
-        ))}
-      </ul>
-      <NearestSearch terminals={terminals} />
-    </main>
+    <Layout title="Find a bike">
+      <header className="page-head">
+        <div>
+          <h1>Find a bike</h1>
+          <p className="lede">Every terminal on campus, with the bikes to take and the docks to return to.</p>
+        </div>
+        <span className="live"><span className="live-dot" aria-hidden="true" />Updated every 20 seconds</span>
+      </header>
+
+      {error && <p className="alert" role="alert">Error: {error}</p>}
+
+      <div className="map-layout">
+        <section className="panel map-panel" aria-labelledby="campus-map-heading">
+          <div className="panel-head">
+            <h2 id="campus-map-heading">Campus de Santiago</h2>
+            <span>{terminals.length} terminals</span>
+          </div>
+          <div
+            ref={container}
+            className="map-canvas"
+            role="region"
+            aria-label="Map of the campus terminals, with the same information in the list below"
+          />
+          <div className="map-foot">
+            <span><b>Marker size</b> = empty or full; the label always carries the state.</span>
+            <span>OpenStreetMap contributors</span>
+          </div>
+        </section>
+
+        <section className="panel terminal-panel" aria-labelledby="terminals-heading">
+          <div className="panel-head">
+            <h2 id="terminals-heading">Terminals</h2>
+            <span>Bikes · free docks</span>
+          </div>
+          <ul className="terminal-list">
+            {terminals.map((terminal) => (
+              <li key={terminal.id}>
+                <button
+                  className="terminal-row"
+                  type="button"
+                  aria-label={markerText(terminal)}
+                  onClick={() => map.current?.setView([terminal.latitude, terminal.longitude], 17)}
+                >
+                  <span className="terminal-name">{terminal.name}</span>
+                  <span className={stateClass(terminal)}>{stateWord(terminal)}</span>
+                  <span className="terminal-meta">
+                    {terminal.availableBikes} bikes · {terminal.freeDocks} free docks
+                    <span className="mini-cells" aria-hidden="true">{cells(terminal)}</span>
+                  </span>
+                </button>
+                <span className="sr-only">{markerText(terminal)}</span>
+                <Link className="terminal-open" to={`/terminals/${terminal.id}`}>Bikes at {terminal.name}</Link>
+              </li>
+            ))}
+          </ul>
+          <NearestSearch terminals={terminals} />
+        </section>
+      </div>
+    </Layout>
   )
 }
