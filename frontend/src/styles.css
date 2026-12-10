@@ -1015,6 +1015,18 @@ tbody tr:hover {
   font-size: 12px;
 }
 
+.ride-end {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 0 15px 14px;
+}
+
+.ride-end .field {
+  flex: 1 1 220px;
+}
+
 .section-body {
   padding: 14px 15px;
 }

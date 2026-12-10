@@ -126,7 +126,14 @@ describe('ActivityPage', () => {
   it('refreshes the activity every 30 seconds, so the countdown keeps counting', async () => {
     vi.useFakeTimers()
     try {
-      mocks.api.mockResolvedValueOnce(activity()).mockResolvedValue(activity({ current: { ...RIDE, minutesLeft: 24 } }))
+      let activityCalls = 0
+      mocks.api.mockImplementation((path: string) => {
+        if (path === '/api/terminals') {
+          return Promise.resolve([])
+        }
+        activityCalls += 1
+        return Promise.resolve(activityCalls === 1 ? activity() : activity({ current: { ...RIDE, minutesLeft: 24 } }))
+      })
 
       renderPage()
       await act(async () => {
@@ -137,7 +144,7 @@ describe('ActivityPage', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(30_000)
       })
-      expect(mocks.api).toHaveBeenCalledTimes(2)
+      expect(mocks.api.mock.calls.filter(([p]) => p === '/api/me/activity')).toHaveLength(2)
       expect(screen.getByText(/24 minutes left before overtime/i)).toBeInTheDocument()
     } finally {
       vi.useRealTimers()

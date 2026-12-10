@@ -44,6 +44,12 @@ interface PastRide {
   fine: number | null
 }
 
+interface RideTerminal {
+  id: string
+  name: string
+  active?: boolean
+}
+
 interface MoneyMovement {
   kind: 'FINE'
   id: string
@@ -92,6 +98,11 @@ export default function ActivityPage() {
   const [activity, setActivity] = useState<Activity | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const [ending, setEnding] = useState(false)
+  const [terminals, setTerminals] = useState<RideTerminal[]>([])
+  const [dockAt, setDockAt] = useState('')
+  const current = activity?.current ?? null
   const alive = useRef(true)
 
   useEffect(() => {
@@ -127,6 +138,57 @@ export default function ActivityPage() {
     }
   }, [load, signedIn])
 
+  useEffect(() => {
+    if (!signedIn || current?.kind !== 'RIDE') {
+      setTerminals([])
+      return
+    }
+    setDockAt('')
+    api<RideTerminal[]>('/api/terminals')
+      .then((list) => {
+        if (alive.current) {
+          setTerminals(list.filter((terminal) => terminal.active !== false))
+        }
+      })
+      .catch((e: Error) => {
+        if (alive.current) {
+          setError(e.message)
+        }
+      })
+  }, [signedIn, current?.kind])
+
+  async function startRide() {
+    if (!current) {
+      return
+    }
+    setStarting(true)
+    setError(null)
+    try {
+      await api('/api/rides', { method: 'POST', body: JSON.stringify({ bikeId: current.bikeId }) })
+      await load()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  async function endRide() {
+    if (!current || !dockAt) {
+      return
+    }
+    setEnding(true)
+    setError(null)
+    try {
+      await api(`/api/rides/${current.id}`, { method: 'PATCH', body: JSON.stringify({ terminalId: dockAt }) })
+      await load()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setEnding(false)
+    }
+  }
+
   async function cancelReservation(id: string) {
     setCancelling(true)
     setError(null)
@@ -143,8 +205,6 @@ export default function ActivityPage() {
   if (!session) {
     return <Navigate to="/login" replace />
   }
-
-  const current = activity?.current ?? null
 
   return (
     <Layout title="My activity">
@@ -175,15 +235,36 @@ export default function ActivityPage() {
                   <div className="use-side">
                     <b>{countdown(current.minutesLeft)}</b>
                     {current.kind === 'RESERVATION' && (
-                      <button className="btn btn-ghost" type="button" disabled={cancelling}
-                        onClick={() => cancelReservation(current.id)}>
-                        {cancelling ? 'Cancelling…' : 'Cancel reservation'}
-                      </button>
+                      <div className="actions">
+                        <button className="btn btn-primary" type="button" disabled={starting} onClick={startRide}>
+                          {starting ? 'Starting…' : 'Start ride'}
+                        </button>
+                        <button className="btn btn-ghost" type="button" disabled={cancelling}
+                          onClick={() => cancelReservation(current.id)}>
+                          {cancelling ? 'Cancelling…' : 'Cancel reservation'}
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
               ) : (
                 <p className="empty">You have no ride or reservation in progress.</p>
+              )}
+              {current?.kind === 'RIDE' && (
+                <div className="ride-end">
+                  <div className="field">
+                    <label htmlFor="dock-at">Dock at</label>
+                    <select id="dock-at" value={dockAt} onChange={(e) => setDockAt(e.target.value)}>
+                      <option value="">Choose a terminal</option>
+                      {terminals.map((terminal) => (
+                        <option key={terminal.id} value={terminal.id}>{terminal.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <button className="btn btn-primary" type="button" disabled={!dockAt || ending} onClick={endRide}>
+                    {ending ? 'Ending…' : 'End ride'}
+                  </button>
+                </div>
               )}
             </div>
           </section>
