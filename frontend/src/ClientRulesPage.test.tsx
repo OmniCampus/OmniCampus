@@ -47,7 +47,7 @@ describe('ClientRulesPage', () => {
       ? Promise.resolve(RULES) : Promise.resolve(HISTORY))
 
     renderPage()
-    fireEvent.change(await screen.findByLabelText(/max-reservation-minutes/i), { target: { value: '90' } })
+    fireEvent.change(await screen.findByLabelText(/max-reservation-minutes/i, { selector: 'input' }), { target: { value: '90' } })
     fireEvent.click(screen.getByRole('button', { name: /save max-reservation-minutes/i }))
 
     await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/rules/max-reservation-minutes', {
@@ -61,7 +61,7 @@ describe('ClientRulesPage', () => {
       ? Promise.resolve(RULES) : Promise.resolve(HISTORY))
 
     renderPage()
-    fireEvent.change(await screen.findByLabelText(/max-reservation-minutes/i), { target: { value: '-5' } })
+    fireEvent.change(await screen.findByLabelText(/max-reservation-minutes/i, { selector: 'input' }), { target: { value: '-5' } })
     mocks.api.mockRejectedValueOnce(new Error('must be positive'))
     fireEvent.click(screen.getByRole('button', { name: /save max-reservation-minutes/i }))
 
