@@ -115,6 +115,16 @@ public class Fine {
         return status == FineStatus.UNPAID && type != FineType.LATE_RETURN;
     }
 
+    /** The same rule for the payment endpoint, which says why a fine cannot be paid with the card (SCRUM-61). */
+    public void requirePayableByCard() {
+        if (status == FineStatus.PAID) {
+            throw new BusinessRuleViolationException(ALREADY_PAID);
+        }
+        if (!isPayableByCard()) {
+            throw new BusinessRuleViolationException(LATE_RETURN_FROM_DEPOSIT);
+        }
+    }
+
     /** The fine was paid through the payment gateway (SCRUM-61). */
     public void markPaid() {
         if (status == FineStatus.PAID) {

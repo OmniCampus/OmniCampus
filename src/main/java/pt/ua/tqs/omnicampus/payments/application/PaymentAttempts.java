@@ -74,12 +74,7 @@ public class PaymentAttempts {
         if (!fine.getUserId().equals(users.idOf(email))) {
             throw new FineAccessDeniedException();
         }
-        if (fine.getStatus() == FineStatus.PAID) {
-            throw new BusinessRuleViolationException(Fine.ALREADY_PAID);
-        }
-        if (fine.getType() == FineType.LATE_RETURN) {
-            throw new BusinessRuleViolationException(Fine.LATE_RETURN_FROM_DEPOSIT);
-        }
+        fine.requirePayableByCard();
         PaymentCard card = cards.findById(fine.getUserId())
             .orElseThrow(() -> new BusinessRuleViolationException(NO_CARD));
         return next(fine, card);

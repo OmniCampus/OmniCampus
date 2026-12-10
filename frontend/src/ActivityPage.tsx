@@ -72,9 +72,15 @@ function fetchActivity(): Promise<Activity> {
   return api<Activity>('/api/me/activity')
 }
 
-/** What the user can do about one fine, in words when there is no action. */
+/** What the payment endpoint answers: the fine as it is now. */
+interface PaidFine {
+  status: string
+  payable: boolean
+}
+
+/** What the user can do about one fine, in words when there is no action (a late return, BR-20). */
 function payNote(movement: MoneyMovement): string {
-  return movement.status === 'UNPAID' ? 'taken from the deposit when the plan closes' : 'nothing to pay'
+  return movement.status === 'UNPAID' ? 'taken from the plan deposit' : 'nothing to pay'
 }
 
 function when(instant: string): string {
@@ -137,20 +143,29 @@ export default function ActivityPage() {
     return <Navigate to="/login" replace />
   }
 
-  /** SCRUM-61: pays one fine with the registered card, then reads the activity again to show it paid. */
+  /**
+   * SCRUM-61: pays one fine with the registered card. The row follows the payment's answer at once; reading the whole
+   * activity again is only a refresh, so its failure never reports a paid fine as unpaid (the 30 s refresh retries).
+   */
   async function pay(movement: MoneyMovement) {
     setPaying(movement.id)
     setPaid(null)
     setPayError(null)
+    let fine: PaidFine
     try {
-      await api(`/api/fines/${movement.id}/payment`, { method: 'POST' })
-      setPaid(`Fine paid: ${money(movement.amount)}`)
-      setActivity(await fetchActivity())
+      fine = await api<PaidFine>(`/api/fines/${movement.id}/payment`, { method: 'POST' })
     } catch (e) {
       setPayError((e as Error).message)
-    } finally {
       setPaying(null)
+      return
     }
+    setPaid(`Fine paid: ${money(movement.amount)}`)
+    setActivity((current) => current && {
+      ...current,
+      money: current.money.map((m) => (m.id === movement.id ? { ...m, status: fine.status, payable: fine.payable } : m)),
+    })
+    setPaying(null)
+    fetchActivity().then(setActivity).catch(() => undefined)
   }
 
   function logOut() {
