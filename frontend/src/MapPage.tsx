@@ -72,6 +72,7 @@ export default function MapPage() {
   const markers = useRef(new Map<string, L.CircleMarker>())
   const [terminals, setTerminals] = useState<Terminal[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
   /** A marker opens the terminal's details page (US-03); the list links to the same page. */
   const navigate = useNavigate()
 
@@ -110,6 +111,11 @@ export default function MapPage() {
         .catch((e: Error) => {
           if (active) {
             setError(e.message)
+          }
+        })
+        .finally(() => {
+          if (active) {
+            setLoading(false)
           }
         })
     }
@@ -165,6 +171,7 @@ export default function MapPage() {
       </header>
 
       {error && <p className="alert" role="alert">Error: {error}</p>}
+      {loading && <p className="status" role="status">Loading the terminals…</p>}
 
       <div className="map-layout">
         <section className="panel map-panel" aria-labelledby="campus-map-heading">
@@ -189,6 +196,9 @@ export default function MapPage() {
             <h2 id="terminals-heading">Terminals</h2>
             <span>Bikes · free docks</span>
           </div>
+          {!loading && !error && terminals.length === 0 && (
+            <p className="empty">No terminal is registered.</p>
+          )}
           <ul className="terminal-list">
             {terminals.map((terminal) => (
               <li key={terminal.id}>
