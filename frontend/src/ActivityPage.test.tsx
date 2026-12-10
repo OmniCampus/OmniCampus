@@ -189,6 +189,55 @@ describe('ActivityPage', () => {
     await waitFor(() => expect(mocks.api.mock.calls.filter(([p]) => p === '/api/me/activity')).toHaveLength(2))
   })
 
+  it('saves the card token and pays the fine', async () => {
+    mocks.api.mockImplementation((path: string) => path === '/api/fines/no-shows'
+      ? Promise.resolve({ noShowsInWindow: 0, warned: false })
+      : Promise.resolve(activity()))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /pay fine/i }))
+    fireEvent.change(screen.getByLabelText(/card token/i), { target: { value: 'tok_visa' } })
+    fireEvent.click(screen.getByRole('button', { name: /confirm payment/i }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/me/payment-card', {
+      method: 'PUT',
+      body: JSON.stringify({ cardToken: 'tok_visa' }),
+    }))
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/fines/f-1/payment', { method: 'POST' }))
+  })
+
+  it('shows the gateway message when the charge is declined', async () => {
+    mocks.api.mockImplementation((path: string) => {
+      if (path === '/api/fines/no-shows') {
+        return Promise.resolve({ noShowsInWindow: 0, warned: false })
+      }
+      if (path === '/api/me/payment-card') {
+        return Promise.resolve(undefined)
+      }
+      if (path === '/api/fines/f-1/payment') {
+        return Promise.reject(new Error('charge declined'))
+      }
+      return Promise.resolve(activity())
+    })
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /pay fine/i }))
+    fireEvent.change(screen.getByLabelText(/card token/i), { target: { value: 'tok_declined' } })
+    fireEvent.click(screen.getByRole('button', { name: /confirm payment/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('charge declined')
+  })
+
+  it('shows the no-show warning', async () => {
+    mocks.api.mockImplementation((path: string) => path === '/api/fines/no-shows'
+      ? Promise.resolve({ noShowsInWindow: 2, warned: true })
+      : Promise.resolve(activity({ money: [] })))
+
+    renderPage()
+
+    expect(await screen.findByText(/2 no-shows/i)).toBeInTheDocument()
+  })
+
   it('logs out through the shared session module', async () => {
     mocks.api.mockResolvedValue(activity())
 
