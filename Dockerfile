@@ -25,7 +25,7 @@ RUN mvn -B -DskipTests package
 # ---------------------------------------------------------------------------
 # 3) Runtime image
 # ---------------------------------------------------------------------------
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:24-jre
 # Takes the Ubuntu security fixes published after the base image was built, so the image scan (Trivy, QA Manual 3.4)
 # finds no HIGH or CRITICAL with a fix in it.
 RUN apt-get update \
