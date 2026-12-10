@@ -82,12 +82,19 @@ public class PayFineSteps {
     }
 
     /**
-     * The unpaid fine is what the dashboard lists, and the pay action is the endpoint the dashboard calls; the SPA
-     * page itself is SCRUM-68.
+     * The dashboard lists the unpaid fine as payable, which is what shows its Pay button (ActivityPage), and paying it
+     * through the endpoint that button calls marks it PAID.
      */
     @Then("it appears in my dashboard with a pay action")
     public void itAppearsInMyDashboardWithAPayAction() {
         assertThat(myFine().get("status").asString()).isEqualTo("UNPAID");
+        api.token(fleet.myToken());
+        api.send("GET", "/api/me/activity", null);
+        assertThat(api.status()).isEqualTo(200);
+        JsonNode movement = api.json().get("money").get(0);
+        assertThat(movement.get("id").asString()).isEqualTo(fineId);
+        assertThat(movement.get("status").asString()).isEqualTo("UNPAID");
+        assertThat(movement.get("payable").asBoolean()).isTrue();
         registerCard("tok_visa");
         pay();
         assertThat(api.status()).isEqualTo(200);
