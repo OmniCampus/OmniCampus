@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -40,8 +40,18 @@ const PAST_RIDE = {
 }
 
 const MONEY = [
-  { kind: 'FINE', id: 'f-1', amount: 0.5, reason: 'overtime of 10 minutes', status: 'UNPAID', at: '2026-12-06T12:10:00Z' },
+  {
+    kind: 'FINE', id: 'f-1', amount: 0.5, reason: 'overtime of 10 minutes', status: 'UNPAID',
+    at: '2026-12-06T12:10:00Z', payable: true,
+  },
 ]
+
+const PAID = { ...MONEY[0], id: 'f-2', status: 'PAID', payable: false }
+const LATE_RETURN = {
+  ...MONEY[0], id: 'f-3', amount: 2, reason: 'late return of 1 days', payable: false,
+}
+
+const PAY_NAME = 'Pay the fine of 0.50 EUR for overtime of 10 minutes'
 
 function activity(overrides: Record<string, unknown> = {}) {
   return { current: RIDE, plan: PLAN, waitingRequest: null, pastRides: [PAST_RIDE], money: MONEY, ...overrides }
@@ -121,6 +131,67 @@ describe('ActivityPage', () => {
     expect(money).toHaveTextContent('0.50 EUR')
     expect(money).toHaveTextContent('overtime of 10 minutes')
     expect(money).toHaveTextContent('UNPAID')
+  })
+
+  it('offers to pay only the fines the card can pay, by name', async () => {
+    mocks.api.mockResolvedValue(activity({ money: [MONEY[0], PAID, LATE_RETURN] }))
+
+    renderPage()
+
+    const money = await screen.findByRole('table', { name: /fines/i })
+    expect(within(money).getAllByRole('button')).toHaveLength(1)
+    expect(within(money).getByRole('button', { name: PAY_NAME })).toBeInTheDocument()
+    // A late return is taken from the deposit, and the user is told so in words.
+    expect(money).toHaveTextContent('taken from the plan deposit')
+    expect(money).not.toHaveTextContent('when the plan closes')
+  })
+
+  it('pays the fine with the registered card and shows it paid', async () => {
+    mocks.api
+      .mockResolvedValueOnce(activity())
+      .mockResolvedValueOnce({ id: 'f-1', status: 'PAID', payable: false })
+      .mockResolvedValue(activity({ money: [{ ...MONEY[0], status: 'PAID', payable: false }] }))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: PAY_NAME }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Fine paid: 0.50 EUR')
+    expect(mocks.api).toHaveBeenCalledWith('/api/fines/f-1/payment', { method: 'POST' })
+    const money = screen.getByRole('table', { name: /fines/i })
+    expect(money).toHaveTextContent('PAID')
+    expect(within(money).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('shows a paid fine as paid even when reading the activity again fails', async () => {
+    mocks.api
+      .mockResolvedValueOnce(activity())
+      .mockResolvedValueOnce({ id: 'f-1', status: 'PAID', payable: false })
+      .mockRejectedValueOnce(new Error('backend is down'))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: PAY_NAME }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Fine paid: 0.50 EUR')
+    // The row follows the payment's answer, so there is no second Pay button and no "not paid" alert.
+    const money = screen.getByRole('table', { name: /fines/i })
+    expect(money).toHaveTextContent('PAID')
+    expect(within(money).queryByRole('button')).not.toBeInTheDocument()
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says why a payment failed and keeps the fine payable', async () => {
+    mocks.api
+      .mockResolvedValueOnce(activity())
+      .mockRejectedValueOnce(new Error('no payment card registered'))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: PAY_NAME }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The fine was not paid: no payment card registered')
+    expect(screen.getByRole('button', { name: PAY_NAME })).toBeEnabled()
   })
 
   it('refreshes the activity every 30 seconds, so the countdown keeps counting', async () => {
