@@ -62,6 +62,8 @@ interface MoneyMovement {
   reason: string
   status: string
   at: string
+  /** Whether the user can pay it with their card: an unpaid fine that is not taken from the plan deposit. */
+  payable: boolean
 }
 
 interface Activity {
@@ -77,6 +79,11 @@ const KIND: Record<MoneyMovement['kind'], string> = { FINE: 'Fine' }
 const CAMPUS = 'Europe/Lisbon'
 /** The server counts the minutes left (BR-19); reading it again this often keeps the countdown within a minute. */
 const REFRESH_MS = 30_000
+
+/** What the user can do about one fine, in words when there is no action (a late return, BR-20). */
+function payNote(movement: MoneyMovement): string {
+  return movement.status === 'UNPAID' ? 'taken from the plan deposit' : 'nothing to pay'
+}
 
 function when(instant: string): string {
   return new Date(instant).toLocaleString('en-GB', {
@@ -395,7 +402,7 @@ export default function ActivityPage() {
                       <th scope="col">Amount</th>
                       <th scope="col">Reason</th>
                       <th scope="col">Status</th>
-                      <th scope="col">Pay</th>
+                      <th scope="col">Payment</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -407,7 +414,7 @@ export default function ActivityPage() {
                         <td>{movement.reason}</td>
                         <td><span className={movement.status === 'UNPAID' ? 'state state-danger' : 'state'}>{movement.status}</span></td>
                         <td>
-                          {movement.status === 'UNPAID' && (
+                          {movement.payable ? (
                             <button className="btn btn-ghost" type="button" onClick={() => {
                               setPayingFine(movement.id)
                               setCardToken('')
@@ -415,6 +422,8 @@ export default function ActivityPage() {
                             }}>
                               Pay fine
                             </button>
+                          ) : (
+                            payNote(movement)
                           )}
                         </td>
                       </tr>
