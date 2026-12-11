@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -40,8 +40,17 @@ const PAST_RIDE = {
 }
 
 const MONEY = [
-  { kind: 'FINE', id: 'f-1', amount: 0.5, reason: 'overtime of 10 minutes', status: 'UNPAID', at: '2026-12-06T12:10:00Z' },
+  {
+    kind: 'FINE', id: 'f-1', amount: 0.5, reason: 'overtime of 10 minutes', status: 'UNPAID',
+    at: '2026-12-06T12:10:00Z', payable: true,
+  },
 ]
+
+const PAID = { ...MONEY[0], id: 'f-2', status: 'PAID', payable: false }
+const LATE_RETURN = {
+  ...MONEY[0], id: 'f-3', amount: 2, reason: 'late return of 1 days', payable: false,
+}
+
 
 function activity(overrides: Record<string, unknown> = {}) {
   return { current: RIDE, plan: PLAN, waitingRequest: null, pastRides: [PAST_RIDE], money: MONEY, ...overrides }
@@ -134,6 +143,18 @@ describe('ActivityPage', () => {
     expect(money).toHaveTextContent('0.50 EUR')
     expect(money).toHaveTextContent('overtime of 10 minutes')
     expect(money).toHaveTextContent('UNPAID')
+  })
+
+  it('offers to pay only the fines the card can pay, by name', async () => {
+    mocks.api.mockResolvedValue(activity({ money: [MONEY[0], PAID, LATE_RETURN] }))
+
+    renderPage()
+
+    const money = await screen.findByRole('table', { name: /fines/i })
+    expect(within(money).getAllByRole('button')).toHaveLength(1)
+    expect(within(money).getByRole('button', { name: /pay fine/i })).toBeInTheDocument()
+    // A late return is taken from the deposit, and the user is told so in words.
+    expect(money).toHaveTextContent('taken from the plan deposit')
   })
 
   it('refreshes the activity every 30 seconds, so the countdown keeps counting', async () => {
