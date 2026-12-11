@@ -306,7 +306,9 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
         String plan = subscribe(holder, "tok_visa");
         jdbc.update("UPDATE rental_plans SET payment_expires_at = now() - interval '1 minute' WHERE id = ?", plan);
 
-        assertThat(expiryJob.expireUnpaidPlans()).isEqualTo(1);
+        // The sweep is global over the shared database, so its count also includes plans other classes left behind;
+        // the status assertions below are what this test owns.
+        assertThat(expiryJob.expireUnpaidPlans()).isPositive();
 
         assertThat(jdbc.queryForObject("SELECT status FROM rental_plans WHERE id = ?", String.class, plan))
             .isEqualTo("EXPIRED");
@@ -320,7 +322,9 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
         AppUser holder = api.endUser();
         String plan = subscribe(holder, "tok_visa");
 
-        assertThat(expiryJob.expireUnpaidPlans()).isZero();
+        // The database is shared and the sweep is global: a count of zero would depend on every other class having
+        // cleaned up. Sweeping and then reading this plan asserts the rule (BR-14) without that coupling.
+        expiryJob.expireUnpaidPlans();
 
         assertThat(jdbc.queryForObject("SELECT status FROM rental_plans WHERE id = ?", String.class, plan))
             .isEqualTo("PENDING_PAYMENT");
