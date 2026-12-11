@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -80,7 +80,8 @@ describe('TerminalDetails', () => {
     renderDetails()
 
     const heading = await screen.findByRole('heading', { level: 1, name: 'Library' })
-    expect(heading).toHaveFocus()
+    // The heading is focused by an effect that runs after the render that shows it.
+    await waitFor(() => expect(heading).toHaveFocus())
   })
 
   it('says when no bike is in the docks', async () => {
