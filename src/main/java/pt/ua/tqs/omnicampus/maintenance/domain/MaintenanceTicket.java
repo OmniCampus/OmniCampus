@@ -56,6 +56,17 @@ public class MaintenanceTicket {
     @Column(name = "closed_at")
     private Instant closedAt;
 
+    // Who reported the problem and its category (SCRUM-75); empty for a ticket of the operator or of a fault.
+    @Column(name = "reporter_id")
+    private String reporterId;
+
+    @Enumerated(EnumType.STRING)
+    private ProblemCategory category;
+
+    // Whether the ticket keeps the bike out of service (BR-26): all do, except a report that is not about safety.
+    @Column(name = "holds_bike", nullable = false)
+    private boolean holdsBike = true;
+
     protected MaintenanceTicket() {
     }
 
@@ -91,6 +102,20 @@ public class MaintenanceTicket {
         }
         MaintenanceTicket ticket = open(id, bikeId, severity, null, now, sla);
         ticket.faultCode = faultCode;
+        return ticket;
+    }
+
+    /**
+     * An open ticket for a problem an end user reported (SCRUM-75, BR-29). Only a safety report holds the bike out of
+     * service; the others leave it in service while the operator triages them.
+     */
+    public static MaintenanceTicket reported(String id, String bikeId, String reporterId, ProblemCategory category,
+                                             String description, TicketSeverity severity, Instant now, Duration sla,
+                                             boolean holdsBike) {
+        MaintenanceTicket ticket = open(id, bikeId, severity, description, now, sla);
+        ticket.reporterId = reporterId;
+        ticket.category = category;
+        ticket.holdsBike = holdsBike;
         return ticket;
     }
 
@@ -170,5 +195,17 @@ public class MaintenanceTicket {
 
     public Instant getClosedAt() {
         return closedAt;
+    }
+
+    public String getReporterId() {
+        return reporterId;
+    }
+
+    public ProblemCategory getCategory() {
+        return category;
+    }
+
+    public boolean holdsBike() {
+        return holdsBike;
     }
 }
