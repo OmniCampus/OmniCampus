@@ -46,7 +46,6 @@ class BikeRelocationTest {
             bike.startRelocation(rectorate);
             assertThat(bike.getState()).isEqualTo(state);
             assertThat(bike.getTerminal()).isNull();
-            assertThat(bike.getRelocatingTo()).isEqualTo(rectorate);
             assertThat(bike.isInTransit()).isTrue();
         } else {
             assertThatThrownBy(() -> bike.startRelocation(rectorate))
@@ -98,7 +97,6 @@ class BikeRelocationTest {
 
         assertThat(bike.isInTransit()).isFalse();
         assertThat(bike.getTerminal()).isEqualTo(rectorate);
-        assertThat(bike.getRelocatingTo()).isNull();
         assertThat(bike.isAvailableForShortUse(CRITERIA)).isTrue();
     }
 

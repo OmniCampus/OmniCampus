@@ -8,6 +8,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.ua.tqs.omnicampus.integration.ApiFixture.inMinutes;
 
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,8 +31,11 @@ import org.springframework.test.web.servlet.ResultActions;
 import com.jayway.jsonpath.JsonPath;
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Role;
+import pt.ua.tqs.omnicampus.domain.TelemetryOutcome;
+import pt.ua.tqs.omnicampus.domain.TelemetryReading;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
+import pt.ua.tqs.omnicampus.service.TelemetryPort;
 
 /** SCRUM-74, BR-28, BR-05: the operator relocates bikes between terminals through the API, against PostgreSQL. */
 class RelocationIT extends AbstractOmniCampusIT {
@@ -39,6 +51,9 @@ class RelocationIT extends AbstractOmniCampusIT {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TelemetryPort telemetry;
 
     private ApiFixture api;
     private AppUser operator;
@@ -124,6 +139,109 @@ class RelocationIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("The terminal list, like the details, counts the dock kept for a bike in transit as taken")
+    void testListCountsTheKeptDock() throws Exception {
+        String to = api.terminal(2);
+        api.bike(to, "SHORT");
+        String from = api.terminal(4);
+        relocate(api.availableBike(from), to).andExpect(status().isCreated());
+
+        assertThat(listed(to, "freeDocks")).isZero();
+        assertThat(listed(to, "availableBikes")).isZero();
+        assertThat(listed(from, "freeDocks")).isEqualTo(4);
+        mvc.perform(get("/api/terminals/" + to).header("Authorization", api.operator()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.freeDocks").value(0));
+    }
+
+    private int listed(String terminal, String field) throws Exception {
+        String body = mvc.perform(get("/api/terminals").header("Authorization", api.operator()))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return JsonPath.<List<Integer>>read(body, "$[?(@.id == '" + terminal + "')]." + field).getFirst();
+    }
+
+    @Test
+    @DisplayName("A bike in transit that still reports the terminal it left is not docked there again")
+    void testTelemetryInTransit() throws Exception {
+        String from = api.terminal(1);
+        String to = api.terminal(1);
+        String bike = api.availableBike(from);
+        relocate(bike, to).andExpect(status().isCreated());
+        // The freed dock is taken by another bike.
+        api.bike(from, "SHORT");
+
+        report(bike, from, 71);
+
+        mvc.perform(get("/api/bikes/" + bike).header("Authorization", api.operator()))
+            .andExpect(jsonPath("$.terminalId").isEmpty()).andExpect(jsonPath("$.batteryPct").value(71));
+        assertThat(listed(from, "freeDocks")).isZero();
+        assertThat(listed(to, "freeDocks")).isZero();
+
+        arrival(bike).andExpect(status().isOk());
+        report(bike, to, 72);
+        mvc.perform(get("/api/bikes/" + bike).header("Authorization", api.operator()))
+            .andExpect(jsonPath("$.terminalId").value(to)).andExpect(jsonPath("$.batteryPct").value(72));
+    }
+
+    private void report(String bike, String terminal, int battery) {
+        String frame = jdbc.queryForObject("SELECT frame_number FROM bikes WHERE id = ?", String.class, bike);
+        assertThat(telemetry.accept(new TelemetryReading(frame, Instant.now().plusSeconds(battery - 70L), battery, true,
+            40.63, -8.65, terminal, true))).isEqualTo(TelemetryOutcome.APPLIED);
+    }
+
+    /** Starts every relocation at the same time, one request each, and returns the response statuses. */
+    private List<Integer> concurrently(List<Callable<ResultActions>> requests) throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(requests.size());
+        try {
+            List<Future<Integer>> results = new ArrayList<>();
+            for (Callable<ResultActions> request : requests) {
+                results.add(pool.submit(() -> {
+                    start.await();
+                    return request.call().andReturn().getResponse().getStatus();
+                }));
+            }
+            start.countDown();
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> result : results) {
+                statuses.add(result.get());
+            }
+            return statuses;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("Concurrent relocations to the last free dock: exactly one wins, the others get 409")
+    void testConcurrentRelocationsToTheLastDock() throws Exception {
+        String to = api.terminal(1);
+        List<Callable<ResultActions>> requests = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            String bike = api.bike(api.terminal(1), "SHORT");
+            requests.add(() -> relocate(bike, to));
+        }
+
+        assertThat(concurrently(requests)).containsOnly(201, 409).containsOnlyOnce(201);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM bikes WHERE relocating_to_terminal_id = ?", Integer.class,
+            to)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Concurrent relocations of one bike: exactly one starts, the others get 409")
+    void testConcurrentRelocationsOfOneBike() throws Exception {
+        String bike = api.bike(api.terminal(1), "SHORT");
+        List<Callable<ResultActions>> requests = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            String to = api.terminal(1);
+            requests.add(() -> relocate(bike, to));
+        }
+
+        assertThat(concurrently(requests)).containsOnly(201, 409).containsOnlyOnce(201);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM bike_relocations WHERE bike_id = ?", Integer.class, bike))
+            .isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("Each relocation is recorded in the bike history, the latest first, with the operator who started it")
     void testHistory() throws Exception {
         String a = api.terminal(4);
@@ -174,19 +292,27 @@ class RelocationIT extends AbstractOmniCampusIT {
     }
 
     @Test
-    @DisplayName("Relocating without a token is 401")
+    @DisplayName("Relocating, confirming an arrival or reading the history without a token is 401")
     void testAnonymous() throws Exception {
+        mvc.perform(patch("/api/bikes/b-1/arrival")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/bikes/b-1/relocations")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/bikes/b-1/relocations").contentType(MediaType.APPLICATION_JSON)
             .content("{\"toTerminalId\":\"t-1\"}")).andExpect(status().isUnauthorized());
     }
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("End users, technicians and client managers cannot relocate bikes")
+    @DisplayName("End users, technicians and client managers cannot relocate bikes, confirm arrivals or read the history")
     @EnumSource(value = Role.class, names = {"END_USER", "TECHNICIAN", "CLIENT_MANAGER"})
     void testForbidden(Role role) throws Exception {
         String bike = api.bike(api.terminal(4), "SHORT");
 
-        relocate(bike, api.terminal(4), api.bearer(api.user(role))).andExpect(status().isForbidden());
+        String token = api.bearer(api.user(role));
+
+        relocate(bike, api.terminal(4), token).andExpect(status().isForbidden());
+        mvc.perform(patch("/api/bikes/" + bike + "/arrival").header("Authorization", token))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/bikes/" + bike + "/relocations").header("Authorization", token))
+            .andExpect(status().isForbidden());
     }
 
     @Test
@@ -199,5 +325,9 @@ class RelocationIT extends AbstractOmniCampusIT {
             .andReturn().getResponse().getContentAsString();
 
         assertThat((String) JsonPath.read(body, "$.startedBy")).isEqualTo(admin.getId());
+        mvc.perform(patch("/api/bikes/" + bike + "/arrival").header("Authorization", api.bearer(admin)))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/bikes/" + bike + "/relocations").header("Authorization", api.bearer(admin)))
+            .andExpect(status().isOk());
     }
 }
