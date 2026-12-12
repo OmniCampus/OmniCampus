@@ -1,13 +1,20 @@
 package pt.ua.tqs.omnicampus.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -108,6 +116,124 @@ class ProblemReportIT extends AbstractOmniCampusIT {
         List<String> statuses = JsonPath.read(body, "$[*].status");
         assertThat(categories).containsExactly("LIGHTS");
         assertThat(statuses).containsExactly("OPEN");
+    }
+
+    @Test
+    @DisplayName("My reports are listed the latest first")
+    void testLatestFirst() throws Exception {
+        String older = JsonPath.read(report(rider, bike, "TYRE").andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.ticketId");
+        report(rider, bike, "LIGHTS").andExpect(status().isCreated());
+        jdbc.update("UPDATE maintenance_tickets SET opened_at = opened_at - interval '1 hour' WHERE id = ?", older);
+
+        String body = mvc.perform(get(REPORTS).header("Authorization", api.bearer(rider)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        List<String> categories = JsonPath.read(body, "$[*].category");
+        assertThat(categories).containsExactly("LIGHTS", "TYRE");
+    }
+
+    @Test
+    @DisplayName("A bike another user rides, or reserved, is 409; its own user may report it")
+    void testBikeOfAnotherUser() throws Exception {
+        api.startRide(rider, bike).andExpect(status().isCreated());
+        AppUser holder = api.endUser();
+        String reserved = api.availableBike();
+        api.reserve(holder, reserved, ApiFixture.inMinutes(5), ApiFixture.inMinutes(35)).andExpect(status().isCreated());
+
+        for (String held : List.of(bike, reserved)) {
+            report(api.endUser(), held, "BRAKES").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("bike is in use or reserved by another user"));
+        }
+        report(rider, bike, "BRAKES").andExpect(status().isCreated());
+        report(holder, reserved, "BRAKES").andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("The holder of a plan reports a problem with its bike; nobody else does")
+    void testPlanBike() throws Exception {
+        String planBike = api.freePlanBike("E_BIKE");
+        jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE bike_usage = 'PLAN' AND type = 'E_BIKE'"
+            + " AND state = 'AVAILABLE' AND id <> ?", planBike);
+        mvc.perform(put("/api/me/payment-card").header("Authorization", api.bearer(rider))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"cardToken\":\"tok_visa\"}"))
+            .andExpect(status().isNoContent());
+        api.subscribe(rider, "MONTH", "E_BIKE").andExpect(status().isCreated());
+
+        report(api.endUser(), planBike, "LOCK").andExpect(status().isConflict());
+        report(rider, planBike, "LOCK").andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("The same problem is reported again only once its ticket is closed: 409 meanwhile")
+    void testRepeatedReport() throws Exception {
+        String ticket = JsonPath.read(report(rider, bike, "BRAKES").andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.ticketId");
+
+        report(rider, bike, "BRAKES").andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("this problem is already reported"));
+
+        AppUser technician = api.user(Role.TECHNICIAN);
+        mvc.perform(patch("/api/tickets/" + ticket + "/assignee").header("Authorization", api.operator())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"technicianId\":\"%s\"}".formatted(technician.getId())))
+            .andExpect(status().isOk());
+        mvc.perform(patch("/api/tickets/" + ticket + "/close").header("Authorization", api.bearer(technician))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"resolution\":\"brakes adjusted\"}"))
+            .andExpect(status().isOk());
+        assertThat(api.bikeState(bike)).isEqualTo("AVAILABLE");
+        report(rider, bike, "BRAKES").andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("Concurrent reports of the same problem open one ticket")
+    void testConcurrentReports() throws Exception {
+        int attempts = 6;
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(attempts);
+        try {
+            List<Future<Integer>> results = new ArrayList<>();
+            for (int i = 0; i < attempts; i++) {
+                AppUser reporter = api.endUser();
+                results.add(pool.submit(() -> {
+                    start.await();
+                    return report(reporter, bike, "BRAKES").andReturn().getResponse().getStatus();
+                }));
+            }
+            start.countDown();
+
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> result : results) {
+                statuses.add(result.get());
+            }
+            assertThat(statuses).containsOnly(201, 409).containsOnlyOnce(201);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(jdbc.queryForObject("SELECT open_tickets FROM bikes WHERE id = ?", Integer.class, bike)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("The database refuses a second open report of the same problem")
+    void testOpenReportIndex() throws Exception {
+        report(rider, bike, "LOCK").andExpect(status().isCreated());
+
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO maintenance_tickets (id, bike_id, severity, status, opened_at,"
+            + " deadline, reporter_id, category) VALUES (?, ?, 'HIGH', 'OPEN', now(), now() + interval '8 hours', ?, 'LOCK')",
+            ApiFixture.unique("k"), bike, rider.getId()))
+            .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("uq_tickets_open_report");
+    }
+
+    @Test
+    @DisplayName("A user with 3 open safety reports opens no fourth one: 409")
+    void testSafetyReportLimit() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            report(rider, api.availableBike(), "BRAKES").andExpect(status().isCreated());
+        }
+
+        report(rider, bike, "BRAKES").andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("you have too many open safety reports"));
+        assertThat(api.bikeState(bike)).isEqualTo("AVAILABLE");
+        report(rider, bike, "TYRE").andExpect(status().isCreated());
     }
 
     @Test

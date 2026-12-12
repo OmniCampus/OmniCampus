@@ -41,3 +41,22 @@ Feature: SCRUM-75 Report a problem with a bike
     And another user reported a problem
     When I list my problem reports
     Then I see "TYRE" as "ASSIGNED" and "LIGHTS" as "OPEN", and no other report
+
+  Scenario: A bike another user is riding is not mine to report
+    Given an available bike at a terminal
+    And another user is riding it
+    When I try to report a "BRAKES" problem with it
+    Then my report is refused with "bike is in use or reserved by another user"
+
+  Scenario: A problem already reported opens no second ticket
+    Given an available bike at a terminal
+    And another user reported a "BRAKES" problem with it
+    When I try to report a "BRAKES" problem with it
+    Then my report is refused with "this problem is already reported"
+
+  Scenario: One user cannot take the whole fleet out of service
+    Given I have 3 open safety reports
+    And an available bike at a terminal
+    When I try to report a "LOCK" problem with it
+    Then my report is refused with "you have too many open safety reports"
+    And the bike state is "AVAILABLE"

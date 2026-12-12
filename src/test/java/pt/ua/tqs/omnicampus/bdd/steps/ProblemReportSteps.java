@@ -98,10 +98,44 @@ public class ProblemReportSteps {
         assertThat(seen).containsExactlyInAnyOrderEntriesOf(Map.of(first, firstStatus, second, secondStatus));
     }
 
-    private JsonNode report(String token, String bikeId, String category) {
+    @Given("another user is riding it")
+    public void anotherUserIsRidingIt() {
+        api.token(fleet.tokenFor(fleet.newEndUser(), Role.END_USER));
+        api.send("POST", "/api/rides", Map.of("bikeId", fleet.bike()));
+        assertThat(api.status()).as("ride started").isEqualTo(201);
+    }
+
+    @Given("another user reported a {string} problem with it")
+    public void anotherUserReportedAProblemWithIt(String category) {
+        report(fleet.tokenFor(fleet.newEndUser(), Role.END_USER), fleet.bike(), category);
+    }
+
+    @Given("I have {int} open safety reports")
+    public void iHaveOpenSafetyReports(int count) {
+        for (int i = 0; i < count; i++) {
+            report(fleet.myToken(), fleet.availableBike(TERMINAL), "BRAKES");
+        }
+    }
+
+    @When("I try to report a {string} problem with it")
+    public void iTryToReportAProblemWithIt(String category) {
+        send(fleet.myToken(), fleet.bike(), category);
+    }
+
+    @Then("my report is refused with {string}")
+    public void myReportIsRefusedWith(String reason) {
+        assertThat(api.status()).isEqualTo(409);
+        assertThat(api.json().get("detail").asString()).isEqualTo(reason);
+    }
+
+    private void send(String token, String bikeId, String category) {
         api.token(token);
         api.send("POST", "/api/me/problem-reports", Map.of("bikeId", bikeId, "category", category,
             "description", "noticed in the scenario"));
+    }
+
+    private JsonNode report(String token, String bikeId, String category) {
+        send(token, bikeId, category);
         assertThat(api.status()).as("problem reported").isEqualTo(201);
         return api.json();
     }

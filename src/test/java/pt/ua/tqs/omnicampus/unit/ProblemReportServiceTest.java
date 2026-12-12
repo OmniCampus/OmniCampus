@@ -29,6 +29,7 @@ import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.dto.BikeResponse;
 import pt.ua.tqs.omnicampus.maintenance.api.ProblemReportRequest;
 import pt.ua.tqs.omnicampus.maintenance.api.ProblemReportResponse;
+import pt.ua.tqs.omnicampus.maintenance.application.BikeHolders;
 import pt.ua.tqs.omnicampus.maintenance.application.ProblemReportService;
 import pt.ua.tqs.omnicampus.maintenance.application.ReportRules;
 import pt.ua.tqs.omnicampus.maintenance.application.SlaRules;
@@ -48,14 +49,16 @@ class ProblemReportServiceTest {
 
     private final TicketRepository tickets = mock(TicketRepository.class);
     private final BikeService bikes = mock(BikeService.class);
+    private final BikeHolders holders = mock(BikeHolders.class);
     private final UserService users = mock(UserService.class);
-    private final ProblemReportService service = new ProblemReportService(tickets, bikes, users,
-        new SlaRules(Duration.ofHours(8), Duration.ofHours(48)), new ReportRules(List.of("BRAKES", "LOCK")),
+    private final ProblemReportService service = new ProblemReportService(tickets, bikes, holders, users,
+        new SlaRules(Duration.ofHours(8), Duration.ofHours(48)),
+        new ReportRules(List.of(ProblemCategory.BRAKES, ProblemCategory.LOCK), 3),
         Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void setUp() {
-        when(users.idOf(RIDER)).thenReturn("u-1");
+        when(users.lockedIdOf(RIDER)).thenReturn("u-1");
         when(tickets.save(any(MaintenanceTicket.class))).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
@@ -75,7 +78,7 @@ class ProblemReportServiceTest {
         "OTHER, NORMAL, false, 48"
     })
     void testSeverityOfCategory(ProblemCategory category, TicketSeverity severity, boolean outOfService, int hours) {
-        when(bikes.get("b-1")).thenReturn(bike(BikeState.AVAILABLE));
+        when(bikes.lock("b-1")).thenReturn(bike(BikeState.AVAILABLE));
 
         ProblemReportResponse report = service.report(RIDER, new ProblemReportRequest("b-1", category, "seen at 10:00"));
 
@@ -100,17 +103,73 @@ class ProblemReportServiceTest {
     @Test
     @DisplayName("A retired bike takes no report: it never returns to service (BR-26)")
     void testRetiredBike() {
-        when(bikes.get("b-1")).thenReturn(bike(BikeState.RETIRED));
+        when(bikes.lock("b-1")).thenReturn(bike(BikeState.RETIRED));
 
         assertThatThrownBy(() -> service.report(RIDER, new ProblemReportRequest("b-1", ProblemCategory.TYRE, null)))
             .isInstanceOf(BusinessRuleViolationException.class).hasMessage("bike is retired");
         verify(tickets, never()).save(any(MaintenanceTicket.class));
     }
 
+    @ParameterizedTest(name = "{0}, held by the reporter: {1} -> accepted: {2}")
+    @DisplayName("A bike in use or reserved is reported only by its holder; any other bike by whoever found it")
+    @CsvSource({
+        "AVAILABLE, false, true",
+        "MAINTENANCE, false, true",
+        "IN_USE, true, true",
+        "IN_USE, false, false",
+        "RESERVED, true, true",
+        "RESERVED, false, false"
+    })
+    void testWhoReports(BikeState state, boolean held, boolean accepted) {
+        when(bikes.lock("b-1")).thenReturn(bike(state));
+        when(holders.isHeldBy("b-1", "u-1")).thenReturn(held);
+        ProblemReportRequest request = new ProblemReportRequest("b-1", ProblemCategory.BRAKES, null);
+
+        if (accepted) {
+            assertThat(service.report(RIDER, request).status()).isEqualTo(TicketStatus.OPEN);
+        } else {
+            assertThatThrownBy(() -> service.report(RIDER, request)).isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessage("bike is in use or reserved by another user");
+            verify(bikes, never()).ticketOpened(any());
+            verify(tickets, never()).save(any(MaintenanceTicket.class));
+        }
+    }
+
+    @Test
+    @DisplayName("A problem of the bike that still has an open report opens no second ticket")
+    void testAlreadyReported() {
+        when(bikes.lock("b-1")).thenReturn(bike(BikeState.AVAILABLE));
+        when(tickets.existsByBikeIdAndCategoryAndStatusNot("b-1", ProblemCategory.BRAKES, TicketStatus.CLOSED))
+            .thenReturn(true);
+
+        assertThatThrownBy(() -> service.report(RIDER, new ProblemReportRequest("b-1", ProblemCategory.BRAKES, null)))
+            .isInstanceOf(BusinessRuleViolationException.class).hasMessage("this problem is already reported");
+        verify(bikes, never()).ticketOpened(any());
+        verify(tickets, never()).save(any(MaintenanceTicket.class));
+    }
+
+    @ParameterizedTest(name = "{0} with {1} open safety reports -> accepted: {2}")
+    @DisplayName("A user has at most 3 open safety reports; other problems are not limited")
+    @CsvSource({"BRAKES, 2, true", "BRAKES, 3, false", "TYRE, 3, true"})
+    void testSafetyReportLimit(ProblemCategory category, long open, boolean accepted) {
+        when(bikes.lock("b-1")).thenReturn(bike(BikeState.AVAILABLE));
+        when(tickets.countByReporterIdAndSeverityAndStatusNot("u-1", TicketSeverity.HIGH, TicketStatus.CLOSED))
+            .thenReturn(open);
+        ProblemReportRequest request = new ProblemReportRequest("b-1", category, null);
+
+        if (accepted) {
+            assertThat(service.report(RIDER, request).status()).isEqualTo(TicketStatus.OPEN);
+        } else {
+            assertThatThrownBy(() -> service.report(RIDER, request)).isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessage("you have too many open safety reports");
+            verify(bikes, never()).ticketOpened(any());
+        }
+    }
+
     @Test
     @DisplayName("A blank description is not kept")
     void testBlankDescription() {
-        when(bikes.get("b-1")).thenReturn(bike(BikeState.AVAILABLE));
+        when(bikes.lock("b-1")).thenReturn(bike(BikeState.AVAILABLE));
 
         assertThat(service.report(RIDER, new ProblemReportRequest("b-1", ProblemCategory.OTHER, "  ")).description())
             .isNull();
@@ -121,6 +180,7 @@ class ProblemReportServiceTest {
     void testMine() {
         MaintenanceTicket ticket = MaintenanceTicket.reported("k-1", "b-1", "u-1", ProblemCategory.LIGHTS, null,
             TicketSeverity.NORMAL, NOW, Duration.ofHours(48), false);
+        when(users.idOf(RIDER)).thenReturn("u-1");
         when(tickets.findByReporterIdOrderByOpenedAtDescIdAsc("u-1")).thenReturn(List.of(ticket));
 
         assertThat(service.mine(RIDER)).extracting(ProblemReportResponse::ticketId, ProblemReportResponse::category,
