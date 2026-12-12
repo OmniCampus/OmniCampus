@@ -79,7 +79,7 @@ public class OpenApiConfig {
                     + "past rides and money movements (BR-02)"),
                 tag(ACCOUNTS, "The platform admin searches accounts, changes their role and enables or disables them; "
                     + "every change is recorded (BR-02)"),
-                tag(KPIS, "The client manager follows the technology metrics against the SLOs; computed from what "
+                tag(KPIS, "The client manager follows the business KPIs and the technology metrics; computed from what "
                     + "the platform recorded (BR-34)")));
     }
 
