@@ -23,6 +23,12 @@ public interface FineRepository extends JpaRepository<Fine, String> {
 
     Optional<Fine> findByPlanIdAndType(String planId, FineType type);
 
+    /** The damage fines of a plan, as they were recorded at the inspection (SCRUM-60). */
+    List<Fine> findByPlanIdAndTypeOrderByCreatedAtAscIdAsc(String planId, FineType type);
+
+    /** Whether the ride has a fine of this type: its damage is recorded once (SCRUM-60). */
+    boolean existsByRideIdAndType(String rideId, FineType type);
+
     boolean existsByUserIdAndStatus(String userId, FineStatus status);
 
     /** A user's fines of one type still to be paid: the late-return ones are taken from the deposit (BR-20). */

@@ -2,6 +2,7 @@ package pt.ua.tqs.omnicampus.payments.application;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,6 +20,7 @@ import pt.ua.tqs.omnicampus.domain.NoShowRecorded;
 import pt.ua.tqs.omnicampus.domain.RideEnded;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
 import pt.ua.tqs.omnicampus.payments.api.NoShowStanding;
+import pt.ua.tqs.omnicampus.payments.domain.DamageSplit;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.FineCreated;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
@@ -129,6 +131,44 @@ public class FineService {
         fineRepository.save(Fine.lateReturn(UUID.randomUUID().toString(), userId, planId, daysLate, amount,
             clock.instant()));
         LOG.info("late-return fine of {} EUR for plan {} after {} days", amount, planId, daysLate);
+    }
+
+    /**
+     * Records a damage found at an inspection (SCRUM-60, BR-22): the part paid from the plan's deposit, already paid,
+     * and the part charged to the user, unpaid. Returns the fines recorded, one or two.
+     */
+    @Transactional
+    public List<Fine> recordDamage(String userId, String rideId, String planId, String item, DamageSplit split) {
+        List<Fine> recorded = new ArrayList<>();
+        if (split.fromDeposit().signum() > 0) {
+            recorded.add(fineRepository.save(Fine.damage(UUID.randomUUID().toString(), userId, rideId, planId, item,
+                split.fromDeposit(), true, clock.instant())));
+        }
+        if (split.charged().signum() > 0) {
+            recorded.add(fineRepository.save(Fine.damage(UUID.randomUUID().toString(), userId, rideId, planId, item,
+                split.charged(), false, clock.instant())));
+        }
+        LOG.info("damage fine of {} EUR for user {}", split.fromDeposit().add(split.charged()), userId);
+        return recorded;
+    }
+
+    /** What the late-return fine of the plan took from its deposit when the plan closed (BR-20). */
+    @Transactional(readOnly = true)
+    public BigDecimal lateReturnTakenFrom(String planId) {
+        return fineRepository.findByPlanIdAndType(planId, FineType.LATE_RETURN)
+            .filter(fine -> fine.getStatus() == FineStatus.PAID).map(Fine::getAmount).orElse(BigDecimal.ZERO);
+    }
+
+    /** The damage fines recorded for the plan (SCRUM-60). */
+    @Transactional(readOnly = true)
+    public List<Fine> damageOf(String planId) {
+        return fineRepository.findByPlanIdAndTypeOrderByCreatedAtAscIdAsc(planId, FineType.DAMAGE);
+    }
+
+    /** Whether a damage of the ride was already fined (SCRUM-60). */
+    @Transactional(readOnly = true)
+    public boolean hasDamageOfRide(String rideId) {
+        return fineRepository.existsByRideIdAndType(rideId, FineType.DAMAGE);
     }
 
     /** BR-21: the caller's no-shows in the window, and whether they have been warned already. */

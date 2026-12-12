@@ -240,7 +240,7 @@ export default function PlanPage() {
                   {BIKE_TYPES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               </div>
-              <p className="fine">A refundable deposit is held when the plan is paid. An active plan or a waiting-list request is allowed one at a time.</p>
+              <p className="fine">A refundable deposit is held when the plan is paid; what is left of it goes back after the operator inspects the returned bike. An active plan or a waiting-list request is allowed one at a time.</p>
               <button className="btn btn-primary" type="submit" disabled={subscribing}>
                 {subscribing ? 'Subscribing…' : 'Subscribe'}
               </button>
@@ -293,7 +293,7 @@ export default function PlanPage() {
                           {plan.status === 'ACTIVE' && plan.endDate < campusToday() && (
                             <button className="btn btn-ghost" type="button" disabled={busy === `close-${plan.id}`}
                               onClick={() => closePlan(plan)}>
-                              Close and refund the deposit
+                              Close the plan
                             </button>
                           )}
                         </td>

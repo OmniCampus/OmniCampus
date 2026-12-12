@@ -33,6 +33,7 @@ import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
 import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts;
 import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts.ChargeStep;
+import pt.ua.tqs.omnicampus.payments.domain.DamageSplit;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.Payment;
 import pt.ua.tqs.omnicampus.payments.domain.PaymentKind;
@@ -146,15 +147,133 @@ class PlanCheckoutTest {
     }
 
     @Test
-    @DisplayName("A plan ended early refunds its whole deposit and none of its price (SCRUM-53, BR-15)")
+    @DisplayName("A plan ended early is closed with its deposit held for the inspection; none of its price goes back")
     void testCloseBeforeTheEnd() {
         RentalPlan plan = activeSemesterPlan();
         when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
-        ChargeStep refund = new ChargeStep("pay-1", "tok_visa", new BigDecimal("50.00"), "refund-plan-p-1-0", true);
-        when(attempts.beginPlanRefund("p-1", "u-1", new BigDecimal("50.00"))).thenReturn(refund);
 
-        assertThat(checkout.beginRefund(EMAIL, "p-1").refund()).contains(refund);
-        verify(attempts).beginPlanRefund("p-1", "u-1", new BigDecimal("50.00"));
+        RentalPlan closed = checkout.closeReturned(EMAIL, "p-1");
+
+        assertThat(closed.getStatus()).isEqualTo(PlanStatus.CLOSED);
+        assertThat(closed.getDepositStatus()).isEqualTo(DepositStatus.HELD);
+        verify(attempts, never()).beginPlanRefund(any(), any(), any());
+        // The returned bike waits for the operator's inspection (SCRUM-53, SCRUM-60).
+        verify(bikes).returnFromPlan("b-1");
+    }
+
+    /** The plan closed and waiting for the inspection of its bike (SCRUM-60). */
+    private RentalPlan closedAwaitingInspection() {
+        RentalPlan plan = activeSemesterPlan();
+        plan.close();
+        when(plans.findReturnToInspect("b-1")).thenReturn(Optional.of(plan));
+        return plan;
+    }
+
+    private ChargeStep refundOf(String amount) {
+        ChargeStep refund = new ChargeStep("pay-1", "tok_visa", new BigDecimal(amount), "refund-plan-p-1-0", true);
+        when(attempts.beginPlanRefund("p-1", "u-1", new BigDecimal(amount))).thenReturn(refund);
+        return refund;
+    }
+
+    @Test
+    @DisplayName("Without damage the inspection refunds the deposit left after the late-return fine (BR-20, BR-22)")
+    void testInspectionWithoutDamage() {
+        closedAwaitingInspection();
+        when(fines.lateReturnTakenFrom("p-1")).thenReturn(new BigDecimal("10.00"));
+        ChargeStep refund = refundOf("40.00");
+
+        PlanCheckout.Inspection inspection = checkout.beginInspection("b-1", List.of()).orElseThrow();
+
+        assertThat(inspection.refund()).contains(refund);
+        assertThat(inspection.plan().getDepositRefund()).isEqualByComparingTo("40.00");
+        // The bike can be activated again.
+        verify(bikes).inspected("b-1");
+        verify(fines, never()).recordDamage(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("A damage is taken from the deposit first, and what is left of it is refunded (BR-22)")
+    void testInspectionDamageFromDeposit() {
+        closedAwaitingInspection();
+        when(fines.lateReturnTakenFrom("p-1")).thenReturn(BigDecimal.ZERO);
+        ChargeStep refund = refundOf("25.00");
+
+        PlanCheckout.Inspection inspection = checkout
+            .beginInspection("b-1", List.of(new PlanCheckout.Damage("BRAKES", new BigDecimal("25.00")))).orElseThrow();
+
+        assertThat(inspection.refund()).contains(refund);
+        verify(fines).recordDamage("u-1", null, "p-1", "BRAKES",
+            new DamageSplit(new BigDecimal("25.00"), new BigDecimal("0.00")));
+    }
+
+    @Test
+    @DisplayName("A damage above the deposit takes all of it and the rest is charged; nothing is refunded (BR-22)")
+    void testInspectionDamageAboveDeposit() {
+        RentalPlan plan = closedAwaitingInspection();
+        when(fines.lateReturnTakenFrom("p-1")).thenReturn(BigDecimal.ZERO);
+
+        PlanCheckout.Inspection inspection = checkout
+            .beginInspection("b-1", List.of(new PlanCheckout.Damage("FRAME", new BigDecimal("120.00")))).orElseThrow();
+
+        assertThat(inspection.refund()).isEmpty();
+        assertThat(plan.getDepositStatus()).isEqualTo(DepositStatus.FORFEITED);
+        verify(fines).recordDamage("u-1", null, "p-1", "FRAME",
+            new DamageSplit(new BigDecimal("50.00"), new BigDecimal("70.00")));
+        verify(attempts, never()).beginPlanRefund(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("A plan with no deposit charges the damage in full, and there is nothing to refund (BR-22)")
+    void testInspectionWithoutDeposit() {
+        RentalPlan plan = RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.SEMESTER, LocalDate.parse("2026-11-20"),
+            CALENDAR, new BigDecimal("60.00"), new BigDecimal("0.00"), Duration.ofHours(48), NOW);
+        plan.activate();
+        plan.close();
+        when(plans.findReturnToInspect("b-1")).thenReturn(Optional.of(plan));
+
+        PlanCheckout.Inspection inspection = checkout
+            .beginInspection("b-1", List.of(new PlanCheckout.Damage("BRAKES", new BigDecimal("25.00")))).orElseThrow();
+
+        assertThat(inspection.refund()).isEmpty();
+        assertThat(plan.getDepositStatus()).isNull();
+        assertThat(plan.awaitsInspection()).isFalse();
+        verify(fines).recordDamage("u-1", null, "p-1", "BRAKES",
+            DamageSplit.of(new BigDecimal("25.00"), BigDecimal.ZERO));
+        verify(attempts, never()).beginPlanRefund(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("New damage on a return already inspected is refused, not lost, while its refund is retried")
+    void testInspectionRetryWithDamage() {
+        RentalPlan plan = closedAwaitingInspection();
+        plan.inspect(NOW, new BigDecimal("25.00"));
+        List<PlanCheckout.Damage> damage = List.of(new PlanCheckout.Damage("WHEEL", new BigDecimal("40.00")));
+
+        assertThatThrownBy(() -> checkout.beginInspection("b-1", damage))
+            .isInstanceOf(BusinessRuleViolationException.class).hasMessage("the return was already inspected");
+        verify(fines, never()).recordDamage(any(), any(), any(), any(), any());
+        verify(attempts, never()).beginPlanRefund(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Inspecting again after a declined refund retries the refund and does not fine twice")
+    void testInspectionRetriesRefund() {
+        RentalPlan plan = closedAwaitingInspection();
+        plan.inspect(NOW, new BigDecimal("25.00"));
+        ChargeStep refund = refundOf("25.00");
+
+        PlanCheckout.Inspection inspection = checkout.beginInspection("b-1", List.of()).orElseThrow();
+
+        assertThat(inspection.refund()).contains(refund);
+        verify(fines, never()).recordDamage(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("A bike with no closed plan waiting for its inspection is not a plan return")
+    void testNoPlanToInspect() {
+        when(plans.findReturnToInspect("b-9")).thenReturn(Optional.empty());
+
+        assertThat(checkout.beginInspection("b-9", List.of())).isEmpty();
     }
 
     /** A SEMESTER plan from 2026-11-20 to 2027-02-05, paid: the test clock (2026-12-07) is well before its end. */
@@ -239,7 +358,7 @@ class PlanCheckoutTest {
         when(bikes.get("b-1")).thenReturn(new BikeResponse("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.PLAN,
             BikeState.IN_USE, "t-1", 80, true, 40.6, -8.6, true, NOW));
 
-        assertThatThrownBy(() -> checkout.beginRefund(EMAIL, "p-1"))
+        assertThatThrownBy(() -> checkout.closeReturned(EMAIL, "p-1"))
             .isInstanceOf(BusinessRuleViolationException.class).hasMessage("bike was not returned");
     }
 
@@ -251,12 +370,12 @@ class PlanCheckoutTest {
         when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
         when(fines.hasOtherUnpaidFines("u-1")).thenReturn(true);
 
-        assertThatThrownBy(() -> checkout.beginRefund(EMAIL, "p-1"))
+        assertThatThrownBy(() -> checkout.closeReturned(EMAIL, "p-1"))
             .isInstanceOf(BusinessRuleViolationException.class).hasMessage("unpaid fines");
     }
 
     @Test
-    @DisplayName("A 10.00 EUR late-return fine is taken from the 50.00 EUR deposit, so 40.00 EUR goes back (BR-20)")
+    @DisplayName("A 10.00 EUR late-return fine is taken from the 50.00 EUR deposit at the close, never charged (BR-20)")
     void testLateReturnTakenFromDeposit() {
         RentalPlan plan = endedPlan();
         plan.activate();
@@ -264,13 +383,11 @@ class PlanCheckoutTest {
         when(fine.getAmount()).thenReturn(new BigDecimal("10.00"));
         when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
         when(fines.unpaidLateReturns("u-1")).thenReturn(List.of(fine));
-        ChargeStep refund = new ChargeStep("pay-1", "tok_visa", new BigDecimal("40.00"), "refund-plan-p-1-0", true);
-        when(attempts.beginPlanRefund("p-1", "u-1", new BigDecimal("40.00"))).thenReturn(refund);
 
-        PlanCheckout.Closing closing = checkout.beginRefund(EMAIL, "p-1");
+        RentalPlan closed = checkout.closeReturned(EMAIL, "p-1");
 
-        assertThat(closing.refund()).contains(refund);
-        verify(attempts).beginPlanRefund("p-1", "u-1", new BigDecimal("40.00"));
+        verify(fine).markPaid();
+        assertThat(closed.getDepositStatus()).isEqualTo(DepositStatus.HELD);
     }
 
     @Test
@@ -283,33 +400,36 @@ class PlanCheckoutTest {
         when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
         when(fines.unpaidLateReturns("u-1")).thenReturn(List.of(fine));
 
-        PlanCheckout.Closing closing = checkout.beginRefund(EMAIL, "p-1");
+        RentalPlan closed = checkout.closeReturned(EMAIL, "p-1");
 
-        assertThat(closing.refund()).isEmpty();
         verify(attempts, never()).beginPlanRefund(any(), any(), any());
         verify(fine).markPaid();
-        assertThat(closing.plan().getStatus()).isEqualTo(PlanStatus.CLOSED);
-        assertThat(closing.plan().getDepositStatus()).isEqualTo(DepositStatus.FORFEITED);
+        assertThat(closed.getStatus()).isEqualTo(PlanStatus.CLOSED);
+        assertThat(closed.getDepositStatus()).isEqualTo(DepositStatus.FORFEITED);
         // The returned bike waits for the operator's inspection (SCRUM-53).
         verify(bikes).returnFromPlan("b-1");
     }
 
     @Test
-    @DisplayName("An authorised refund marks the late-return fine paid, so it is never charged to the card too (BR-20)")
-    void testSettleRefundSettlesTheFine() {
+    @DisplayName("An authorised refund after the inspection returns the deposit once; a decline keeps it held")
+    void testSettleRefund() {
         RentalPlan plan = endedPlan();
         plan.activate();
-        Fine fine = mock(Fine.class);
-        when(fine.getAmount()).thenReturn(new BigDecimal("10.00"));
+        plan.close();
+        plan.inspect(NOW, new BigDecimal("40.00"));
         when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
-        when(fines.unpaidLateReturns("u-1")).thenReturn(List.of(fine));
+        when(attempts.settlePlan("pay-1", ChargeOutcome.DECLINED)).thenReturn(planPayment("p-1", PaymentKind.REFUND));
         when(attempts.settlePlan("pay-1", ChargeOutcome.AUTHORISED)).thenReturn(planPayment("p-1", PaymentKind.REFUND));
 
-        RentalPlan closed = checkout.settleRefund("pay-1", ChargeOutcome.AUTHORISED);
+        assertThat(checkout.settleRefund("pay-1", ChargeOutcome.DECLINED).getDepositStatus())
+            .isEqualTo(DepositStatus.HELD);
+        RentalPlan refunded = checkout.settleRefund("pay-1", ChargeOutcome.AUTHORISED);
 
-        verify(fine).markPaid();
-        assertThat(closed.getStatus()).isEqualTo(PlanStatus.CLOSED);
-        assertThat(closed.getDepositStatus()).isEqualTo(DepositStatus.REFUNDED);
+        assertThat(refunded.getStatus()).isEqualTo(PlanStatus.CLOSED);
+        assertThat(refunded.getDepositStatus()).isEqualTo(DepositStatus.REFUNDED);
+        // The same answer settled again (a concurrent confirmation) does not refund twice.
+        assertThat(checkout.settleRefund("pay-1", ChargeOutcome.AUTHORISED).getDepositStatus())
+            .isEqualTo(DepositStatus.REFUNDED);
     }
 
     @Test
@@ -330,43 +450,16 @@ class PlanCheckoutTest {
     }
 
     @Test
-    @DisplayName("An ended plan whose bike was returned is refunded the held deposit (BR-14)")
-    void testBeginRefund() {
+    @DisplayName("An ended plan whose bike was returned is closed, its deposit held until the inspection (BR-14)")
+    void testCloseEnded() {
         RentalPlan plan = endedPlan();
         plan.activate();
         when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
-        ChargeStep refund = new ChargeStep("pay-1", "tok_visa", new BigDecimal("50.00"), "refund-plan-p-1-0", true);
-        when(attempts.beginPlanRefund("p-1", "u-1", new BigDecimal("50.00"))).thenReturn(refund);
 
-        PlanCheckout.Closing closing = checkout.beginRefund(EMAIL, "p-1");
-
-        assertThat(closing.refund()).contains(refund);
-        assertThat(closing.plan().getStatus()).isEqualTo(PlanStatus.ACTIVE);
-    }
-
-    @Test
-    @DisplayName("An authorised refund closes the plan and marks the deposit REFUNDED; a decline keeps it held")
-    void testSettleRefund() {
-        RentalPlan plan = endedPlan();
-        plan.activate();
-        when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
-        when(attempts.settlePlan("pay-1", ChargeOutcome.AUTHORISED)).thenReturn(planPayment("p-1", PaymentKind.REFUND));
-
-        RentalPlan closed = checkout.settleRefund("pay-1", ChargeOutcome.AUTHORISED);
+        RentalPlan closed = checkout.closeReturned(EMAIL, "p-1");
 
         assertThat(closed.getStatus()).isEqualTo(PlanStatus.CLOSED);
-        assertThat(closed.getDepositStatus()).isEqualTo(DepositStatus.REFUNDED);
-        // The returned bike waits for the operator's inspection (SCRUM-53).
-        verify(bikes).returnFromPlan("b-1");
-
-        RentalPlan declined = endedPlan();
-        declined.activate();
-        when(plans.findByIdForUpdate("p-2")).thenReturn(Optional.of(declined));
-        when(attempts.settlePlan("pay-2", ChargeOutcome.DECLINED)).thenReturn(planPayment("p-2", PaymentKind.REFUND));
-
-        assertThat(checkout.settleRefund("pay-2", ChargeOutcome.DECLINED).getStatus()).isEqualTo(PlanStatus.ACTIVE);
-        assertThat(declined.getDepositStatus()).isEqualTo(DepositStatus.HELD);
-        // Still the one return of the authorised refund: a declined refund keeps the bike with its holder.
+        assertThat(closed.awaitsInspection()).isTrue();
         verify(bikes).returnFromPlan("b-1");
     }
 

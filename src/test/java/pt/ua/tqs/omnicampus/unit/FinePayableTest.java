@@ -24,12 +24,13 @@ class FinePayableTest {
     @ParameterizedTest(name = "{0}, paid {1} -> payable {2}")
     @DisplayName("An unpaid fine can be paid with the card, except a late return, which comes out of the deposit")
     @CsvSource({"OVERTIME, false, true", "OVERTIME, true, false", "NO_SHOW, false, true", "NO_SHOW, true, false",
-        "LATE_RETURN, false, false"})
+        "LATE_RETURN, false, false", "DAMAGE, false, true", "DAMAGE, true, false"})
     void testPayableByCard(FineType type, boolean paid, boolean payable) {
         Fine fine = switch (type) {
             case OVERTIME -> Fine.overtime("f-1", "u-1", "r-1", 10, AMOUNT, NOW);
             case NO_SHOW -> Fine.noShow("f-1", "u-1", "res-1", 3, AMOUNT, NOW);
             case LATE_RETURN -> Fine.lateReturn("f-1", "u-1", "p-1", 1, AMOUNT, NOW);
+            case DAMAGE -> Fine.damage("f-1", "u-1", "r-1", null, "WHEEL", AMOUNT, false, NOW);
         };
         if (paid) {
             fine.markPaid();

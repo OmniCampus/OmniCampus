@@ -545,48 +545,65 @@ class PlanServiceTest {
     }
 
     @Test
-    @DisplayName("Closing the plan returns its deposit (BR-14)")
-    void testCloseReturnsTheDeposit() {
-        ChargeStep refund = new ChargeStep("pay-2", "tok_visa", new BigDecimal("50.00"), "refund-plan-p-1-0", true);
-        RentalPlan held = paidPlan("p-1");
-        when(checkout.beginRefund(EMAIL, "p-1")).thenReturn(new PlanCheckout.Closing(held, Optional.of(refund)));
-        when(payments.refund(refund)).thenReturn(ChargeOutcome.AUTHORISED);
+    @DisplayName("Closing the plan holds its deposit for the inspection, with no call to the gateway (SCRUM-60)")
+    void testCloseHoldsTheDeposit() {
         RentalPlan closed = paidPlan("p-1");
         closed.close();
-        closed.refundDeposit();
-        when(checkout.settleRefund("pay-2", ChargeOutcome.AUTHORISED)).thenReturn(closed);
+        when(checkout.closeReturned(EMAIL, "p-1")).thenReturn(closed);
         when(bikes.get("b-1")).thenReturn(bike);
 
         PlanResponse closedPlan = service.close(EMAIL, "p-1");
 
         assertThat(closedPlan.status()).isEqualTo(PlanStatus.CLOSED);
-        assertThat(closedPlan.depositStatus()).isEqualTo(DepositStatus.REFUNDED);
+        assertThat(closedPlan.depositStatus()).isEqualTo(DepositStatus.HELD);
+        verify(payments, never()).refund(any());
+    }
+
+    /** An inspection that leaves 50.00 EUR of the deposit to refund. */
+    private ChargeStep inspectionWithRefund(String card) {
+        ChargeStep refund = new ChargeStep("pay-2", card, new BigDecimal("50.00"), "refund-plan-p-1-0", true);
+        RentalPlan inspected = paidPlan("p-1");
+        inspected.close();
+        inspected.inspect(NOW, new BigDecimal("50.00"));
+        when(checkout.beginInspection("b-1", List.of()))
+            .thenReturn(Optional.of(new PlanCheckout.Inspection(inspected, List.of(), Optional.of(refund))));
+        return refund;
     }
 
     @Test
-    @DisplayName("A refused refund leaves the deposit held, and the user is told the refund was declined")
-    void testCloseRefundDeclined() {
-        ChargeStep refund = new ChargeStep("pay-2", "tok_declined", new BigDecimal("50.00"), "refund-plan-p-1-0", true);
-        RentalPlan held = paidPlan("p-1");
-        when(checkout.beginRefund(EMAIL, "p-1")).thenReturn(new PlanCheckout.Closing(held, Optional.of(refund)));
-        when(payments.refund(refund)).thenReturn(ChargeOutcome.DECLINED);
-        when(checkout.settleRefund("pay-2", ChargeOutcome.DECLINED)).thenReturn(held);
+    @DisplayName("The inspection refunds what is left of the deposit (BR-14, BR-22)")
+    void testInspectionRefunds() {
+        ChargeStep refund = inspectionWithRefund("tok_visa");
+        when(payments.refund(refund)).thenReturn(ChargeOutcome.AUTHORISED);
+        RentalPlan refunded = paidPlan("p-1");
+        refunded.close();
+        refunded.inspect(NOW, new BigDecimal("50.00"));
+        refunded.refundDeposit();
+        when(checkout.settleRefund("pay-2", ChargeOutcome.AUTHORISED)).thenReturn(refunded);
 
-        assertThatThrownBy(() -> service.close(EMAIL, "p-1"))
+        PlanCheckout.Inspection inspection = service.inspectReturn("b-1", List.of()).orElseThrow();
+
+        assertThat(inspection.plan().getDepositStatus()).isEqualTo(DepositStatus.REFUNDED);
+        assertThat(inspection.refund()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A refused refund leaves the deposit held, and the operator is told the refund was declined")
+    void testInspectionRefundDeclined() {
+        ChargeStep refund = inspectionWithRefund("tok_declined");
+        when(payments.refund(refund)).thenReturn(ChargeOutcome.DECLINED);
+        when(checkout.settleRefund("pay-2", ChargeOutcome.DECLINED)).thenReturn(paidPlan("p-1"));
+
+        assertThatThrownBy(() -> service.inspectReturn("b-1", List.of()))
             .isInstanceOf(BusinessRuleViolationException.class).hasMessage("deposit refund declined");
     }
 
     @Test
-    @DisplayName("A plan without a deposit closes without a refund (boundary)")
-    void testCloseWithoutDeposit() {
-        RentalPlan plan = RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.MONTH, LocalDate.parse("2026-11-20"),
-            rules.calendar(), new BigDecimal("15.00"), BigDecimal.ZERO, Duration.ofHours(48), NOW);
-        plan.activate();
-        plan.close();
-        when(checkout.beginRefund(EMAIL, "p-1")).thenReturn(new PlanCheckout.Closing(plan, Optional.empty()));
-        when(bikes.get("b-1")).thenReturn(bike);
+    @DisplayName("A bike with no plan return to inspect makes no call to the gateway")
+    void testInspectionWithoutPlan() {
+        when(checkout.beginInspection("b-1", List.of())).thenReturn(Optional.empty());
 
-        assertThat(service.close(EMAIL, "p-1").status()).isEqualTo(PlanStatus.CLOSED);
+        assertThat(service.inspectReturn("b-1", List.of())).isEmpty();
         verify(payments, never()).refund(any());
     }
 }

@@ -148,7 +148,10 @@ public class PayPlanSteps {
 
     @Then("the deposit of {bigdecimal} EUR is refunded")
     public void theDepositIsRefunded(BigDecimal amount) {
-        assertThat(plan.get("depositStatus").asString()).isEqualTo("REFUNDED");
+        // Read again: the deposit goes back at the inspection of the returned bike, after the close (SCRUM-60).
+        api.token(fleet.myToken());
+        api.send("GET", "/api/plans", null);
+        assertThat(api.json().get(0).get("depositStatus").asString()).isEqualTo("REFUNDED");
         assertThat(gateway.refunds("refund-" + key())).singleElement()
             .satisfies(refund -> assertThat(refund.amount()).isEqualByComparingTo(amount));
     }

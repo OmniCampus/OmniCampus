@@ -134,18 +134,24 @@ public class PlanReturnSteps {
         assertThat(fleet.command(bikeId, "activate")).isEqualTo(200);
     }
 
-    @Then("my plan is {string} and the deposit of {bigdecimal} EUR is refunded")
-    public void myPlanIsAndTheDepositIsRefunded(String status, BigDecimal deposit) {
+    @Then("my plan is {string} and its deposit is held until the inspection")
+    public void myPlanIsAndItsDepositIsHeld(String status) {
         assertThat(api.status()).isEqualTo(200);
         assertThat(api.json().get("status").asString()).isEqualTo(status);
-        assertThat(api.json().get("depositStatus").asString()).isEqualTo("REFUNDED");
+        assertThat(api.json().get("depositStatus").asString()).isEqualTo("HELD");
+        assertThat(gateway.refunds("refund-plan-" + planId + "-0")).isEmpty();
+    }
+
+    @Then("my deposit of {bigdecimal} EUR is refunded")
+    public void myDepositIsRefunded(BigDecimal deposit) {
+        assertThat(myPlan().get("depositStatus").asString()).isEqualTo("REFUNDED");
         assertThat(gateway.refunds("refund-plan-" + planId + "-0")).singleElement()
             .satisfies(refund -> assertThat(refund.amount()).isEqualByComparingTo(deposit));
     }
 
     @Then("the plan price of {bigdecimal} EUR is not refunded")
     public void thePlanPriceIsNotRefunded(BigDecimal price) {
-        assertThat(api.json().get("price").decimalValue()).isEqualByComparingTo(price);
+        assertThat(myPlan().get("price").decimalValue()).isEqualByComparingTo(price);
         // The deposit is the only refund of the plan: nothing of its price goes back (BR-15).
         assertThat(jdbc.queryForObject("SELECT count(*) FROM payments WHERE plan_id = ? AND kind = 'REFUND'",
             Long.class, planId)).isEqualTo(1L);

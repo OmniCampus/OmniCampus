@@ -145,7 +145,9 @@ describe('PlanPage', () => {
       : path === '/api/plans' ? Promise.resolve([ENDED_PLAN]) : Promise.resolve([]))
 
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: /close and refund/i }))
+    const close = await screen.findByRole('button', { name: /close the plan/i })
+    expect(screen.getByText(/goes back after the operator inspects the returned bike/i)).toBeInTheDocument()
+    fireEvent.click(close)
 
     await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/plans/e-1/close', { method: 'POST' }))
   })
@@ -164,7 +166,7 @@ describe('PlanPage', () => {
       await act(async () => undefined)
 
       expect(screen.getByText('UVS-0001')).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: /close and refund/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /close the plan/i })).not.toBeInTheDocument()
     } finally {
       process.env.TZ = originalTz
       vi.useRealTimers()
