@@ -90,6 +90,21 @@ public class Fine {
             now);
     }
 
+    /**
+     * A damage found at the inspection of a returned bike, from the client's price list (SCRUM-60, BR-22), linked to
+     * the ride or plan of the user who had the bike last. The part taken from the plan's deposit is paid at once; the
+     * rest is charged to the user and blocks them until it is paid (BR-23).
+     */
+    public static Fine damage(String id, String userId, String rideId, String planId, String item, BigDecimal amount,
+                              boolean fromDeposit, Instant now) {
+        Fine fine = new Fine(id, userId, FineType.DAMAGE, positive(amount),
+            "damage: " + item + (fromDeposit ? ", taken from the deposit" : ""), rideId, planId, null, now);
+        if (fromDeposit) {
+            fine.status = FineStatus.PAID;
+        }
+        return fine;
+    }
+
     /** The daily job keeps the late-return fine of a plan up to date as the days go by (BR-20). */
     public void repriceLateReturn(long daysLate, BigDecimal amount) {
         this.amount = positive(amount);

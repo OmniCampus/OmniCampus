@@ -8,6 +8,6 @@ import org.springframework.context.annotation.Configuration;
  * scheduled through SchedulingConfig, so {@code app.scheduling.enabled} turns it off (as in the test profile).
  */
 @Configuration
-@EnableConfigurationProperties({FineRules.class, PaymentSettings.class})
+@EnableConfigurationProperties({FineRules.class, PaymentSettings.class, DamagePriceList.class})
 public class PaymentsConfig {
 }

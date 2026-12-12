@@ -81,6 +81,16 @@ app:
     overtime-cap: ${FINES_OVERTIME_CAP:10.00}
     late-return-per-day: ${FINES_LATE_RETURN_PER_DAY:2.00}
     late-return-forfeit-days: ${FINES_LATE_RETURN_FORFEIT_DAYS:30}
+    # SCRUM-60, BR-22: the client's price list of damage found at the inspection of a returned bike (EUR)
+    damage:
+      prices:
+        BRAKES: 25.00
+        LIGHTS: 10.00
+        LOCK: 30.00
+        WHEEL: 40.00
+        SADDLE: 15.00
+        FRAME: 120.00
+        BATTERY: 150.00
   # BR-33: defaults of the rules the policy module owns; the client manager changes them at runtime.
   policy:
     deposit: ${POLICY_DEPOSIT:50.00}

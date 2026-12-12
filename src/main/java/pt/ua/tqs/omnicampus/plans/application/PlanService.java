@@ -142,20 +142,30 @@ public class PlanService {
     }
 
     /**
-     * Closes the caller's plan with its bike returned, at its end or early, and returns its deposit but never its price
-     * (SCRUM-52, SCRUM-53, BR-14, BR-15); the bike waits for the operator's inspection. A plan with unpaid fines stays
-     * open, because they are taken from the deposit first (BR-20, BR-23).
+     * Closes the caller's plan with its bike returned, at its end or early (SCRUM-53, BR-15). The price is never
+     * refunded; the deposit, less its late-return fines (BR-20), is held until the operator inspects the bike
+     * (SCRUM-60, BR-22). A plan with other unpaid fines stays open (BR-23).
      */
     public PlanResponse close(String email, String planId) {
-        PlanCheckout.Closing closing = checkout.beginRefund(email, planId);
-        if (closing.refund().isEmpty()) {
-            return responseOf(closing.plan());
+        return responseOf(checkout.closeReturned(email, planId));
+    }
+
+    /**
+     * Inspects the return of the bike's latest closed plan (SCRUM-60, BR-22): damage is fined from the deposit first
+     * and what is left of it is refunded once (BR-25). Empty when no plan of the bike waits for an inspection. A
+     * declined refund leaves the deposit held; inspecting again retries the refund without fining twice.
+     */
+    public Optional<PlanCheckout.Inspection> inspectReturn(String bikeId, List<PlanCheckout.Damage> damage) {
+        Optional<PlanCheckout.Inspection> begun = checkout.beginInspection(bikeId, damage);
+        if (begun.isEmpty() || begun.get().refund().isEmpty()) {
+            return begun;
         }
-        ChargeStep refund = closing.refund().orElseThrow();
+        PlanCheckout.Inspection inspection = begun.get();
+        ChargeStep refund = inspection.refund().orElseThrow();
         ChargeOutcome outcome = payments.refund(refund);
         RentalPlan plan = checkout.settleRefund(refund.paymentId(), outcome);
         return switch (outcome) {
-            case AUTHORISED -> responseOf(plan);
+            case AUTHORISED -> Optional.of(new PlanCheckout.Inspection(plan, inspection.fines(), Optional.empty()));
             case DECLINED -> throw new BusinessRuleViolationException(REFUND_DECLINED);
             case PENDING -> throw new PaymentGatewayUnavailableException(PaymentService.NO_ANSWER);
             case FAILED -> throw new PaymentGatewayUnavailableException(PaymentService.UNAVAILABLE);

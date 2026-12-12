@@ -42,6 +42,17 @@ public interface RentalPlanRepository extends JpaRepository<RentalPlan, String> 
     @Query("select p from RentalPlan p where p.id = :id")
     Optional<RentalPlan> lockById(@Param("id") String id);
 
+    /**
+     * The latest closed plan of the bike whose return still waits for the inspection, or whose deposit still waits for
+     * its refund after it (SCRUM-60), locked until the transaction ends so it is inspected once.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        select p from RentalPlan p where p.bikeId = :bikeId and p.status = pt.ua.tqs.omnicampus.plans.domain.PlanStatus.CLOSED
+            and (p.inspectedAt is null or p.depositStatus = pt.ua.tqs.omnicampus.plans.domain.DepositStatus.HELD)
+        order by p.createdAt desc limit 1""")
+    Optional<RentalPlan> findReturnToInspect(@Param("bikeId") String bikeId);
+
     /** The plan, locked until the transaction ends, so it is paid or closed once (SCRUM-52, BR-14). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from RentalPlan p where p.id = :id")
