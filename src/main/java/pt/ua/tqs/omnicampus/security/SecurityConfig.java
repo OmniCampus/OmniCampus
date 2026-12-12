@@ -66,6 +66,8 @@ public class SecurityConfig {
                     "/operator/*", "/technician/*", "/client/*").permitAll()
                 // Role-based access control per area
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                // Account management (SCRUM-69): admins only
+                .requestMatchers("/api/users", "/api/users/**").hasRole("ADMIN")
                 .requestMatchers("/api/operator/**").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
                 // Priority claims are visible only to the user and the client manager (BR-03), never to an admin
                 .requestMatchers("/api/client/priority-claims/**").hasRole("CLIENT_MANAGER")
