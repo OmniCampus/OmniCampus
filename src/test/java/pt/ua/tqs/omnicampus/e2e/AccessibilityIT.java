@@ -139,7 +139,7 @@ class AccessibilityIT {
         page.navigate(url("/login"));
         page.getByLabel("Email").fill(email);
         page.getByLabel("Password").fill(PASSWORD);
-        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Log in")).click();
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sign in")).click();
         // The end user's home is the activity dashboard (SCRUM-68)
         assertThat(page).hasURL(url("/activity"));
     }
