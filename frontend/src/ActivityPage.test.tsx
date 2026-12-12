@@ -51,6 +51,7 @@ const LATE_RETURN = {
   ...MONEY[0], id: 'f-3', amount: 2, reason: 'late return of 1 days', payable: false,
 }
 
+const PAY_NAME = 'Pay the fine of 0.50 EUR for overtime of 10 minutes'
 
 function activity(overrides: Record<string, unknown> = {}) {
   return { current: RIDE, plan: PLAN, waitingRequest: null, pastRides: [PAST_RIDE], money: MONEY, ...overrides }
@@ -152,7 +153,7 @@ describe('ActivityPage', () => {
 
     const money = await screen.findByRole('table', { name: /fines/i })
     expect(within(money).getAllByRole('button')).toHaveLength(1)
-    expect(within(money).getByRole('button', { name: /pay fine/i })).toBeInTheDocument()
+    expect(within(money).getByRole('button', { name: PAY_NAME })).toBeInTheDocument()
     // A late return is taken from the deposit, and the user is told so in words.
     expect(money).toHaveTextContent('taken from the plan deposit')
   })
@@ -223,30 +224,74 @@ describe('ActivityPage', () => {
     await waitFor(() => expect(mocks.api.mock.calls.filter(([p]) => p === '/api/me/activity')).toHaveLength(2))
   })
 
-  it('saves the card token and pays the fine', async () => {
-    mocks.api.mockImplementation((path: string) => path === '/api/fines/no-shows'
-      ? Promise.resolve({ noShowsInWindow: 0, warned: false })
-      : Promise.resolve(activity()))
-
-    renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: /pay fine/i }))
-    fireEvent.change(screen.getByLabelText(/card token/i), { target: { value: 'tok_visa' } })
-    fireEvent.click(screen.getByRole('button', { name: /confirm payment/i }))
-
-    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/me/payment-card', {
-      method: 'PUT',
-      body: JSON.stringify({ cardToken: 'tok_visa' }),
-    }))
-    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/fines/f-1/payment', { method: 'POST' }))
-  })
-
-  it('shows the gateway message when the charge is declined', async () => {
+  it('pays the fine with the registered card and shows it paid', async () => {
+    let activityCalls = 0
     mocks.api.mockImplementation((path: string) => {
       if (path === '/api/fines/no-shows') {
         return Promise.resolve({ noShowsInWindow: 0, warned: false })
       }
-      if (path === '/api/me/payment-card') {
-        return Promise.resolve(undefined)
+      if (path === '/api/terminals') {
+        return Promise.resolve([])
+      }
+      if (path === '/api/fines/f-1/payment') {
+        return Promise.resolve({ id: 'f-1', status: 'PAID', payable: false })
+      }
+      activityCalls += 1
+      return Promise.resolve(activityCalls === 1
+        ? activity()
+        : activity({ money: [{ ...MONEY[0], status: 'PAID', payable: false }] }))
+    })
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: PAY_NAME }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Fine paid: 0.50 EUR')
+    expect(mocks.api).toHaveBeenCalledWith('/api/fines/f-1/payment', { method: 'POST' })
+    // A registered card is used as it is: a returning user is not asked for a token again.
+    expect(mocks.api).not.toHaveBeenCalledWith('/api/me/payment-card', expect.anything())
+    const money = screen.getByRole('table', { name: /fines/i })
+    expect(money).toHaveTextContent('PAID')
+    expect(within(money).queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('shows a paid fine as paid even when reading the activity again fails', async () => {
+    let activityCalls = 0
+    mocks.api.mockImplementation((path: string) => {
+      if (path === '/api/fines/no-shows') {
+        return Promise.resolve({ noShowsInWindow: 0, warned: false })
+      }
+      if (path === '/api/terminals') {
+        return Promise.resolve([])
+      }
+      if (path === '/api/fines/f-1/payment') {
+        return Promise.resolve({ id: 'f-1', status: 'PAID', payable: false })
+      }
+      activityCalls += 1
+      return activityCalls === 1 ? Promise.resolve(activity()) : Promise.reject(new Error('backend is down'))
+    })
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: PAY_NAME }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Fine paid: 0.50 EUR')
+    // The row follows the payment's answer, so there is no second Pay button and no "not paid" alert.
+    const money = screen.getByRole('table', { name: /fines/i })
+    expect(money).toHaveTextContent('PAID')
+    expect(within(money).queryByRole('button')).not.toBeInTheDocument()
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says why a payment failed and keeps the fine payable', async () => {
+    mocks.api.mockImplementation((path: string) => {
+      if (path === '/api/fines/no-shows') {
+        return Promise.resolve({ noShowsInWindow: 0, warned: false })
+      }
+      if (path === '/api/terminals') {
+        return Promise.resolve([])
       }
       if (path === '/api/fines/f-1/payment') {
         return Promise.reject(new Error('charge declined'))
@@ -255,11 +300,51 @@ describe('ActivityPage', () => {
     })
 
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: /pay fine/i }))
-    fireEvent.change(screen.getByLabelText(/card token/i), { target: { value: 'tok_declined' } })
+    fireEvent.click(await screen.findByRole('button', { name: PAY_NAME }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The fine was not paid: charge declined')
+    expect(screen.getByRole('button', { name: PAY_NAME })).toBeEnabled()
+  })
+
+  it('asks for a card token only when no card is registered, then pays', async () => {
+    let cardSaved = false
+    mocks.api.mockImplementation((path: string) => {
+      if (path === '/api/fines/no-shows') {
+        return Promise.resolve({ noShowsInWindow: 0, warned: false })
+      }
+      if (path === '/api/terminals') {
+        return Promise.resolve([])
+      }
+      if (path === '/api/me/payment-card') {
+        cardSaved = true
+        return Promise.resolve(undefined)
+      }
+      if (path === '/api/fines/f-1/payment') {
+        return cardSaved
+          ? Promise.resolve({ id: 'f-1', status: 'PAID', payable: false })
+          : Promise.reject(new Error('no payment card registered'))
+      }
+      return Promise.resolve(activity())
+    })
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: PAY_NAME }))
+
+    // The first payment is attempted straight away, with no token asked for.
+    expect(await screen.findByLabelText(/card token/i)).toBeInTheDocument()
+    expect(mocks.api).toHaveBeenCalledWith('/api/fines/f-1/payment', { method: 'POST' })
+    expect(mocks.api).not.toHaveBeenCalledWith('/api/me/payment-card', expect.anything())
+
+    fireEvent.change(screen.getByLabelText(/card token/i), { target: { value: 'tok_visa' } })
     fireEvent.click(screen.getByRole('button', { name: /confirm payment/i }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('charge declined')
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/me/payment-card', {
+      method: 'PUT',
+      body: JSON.stringify({ cardToken: 'tok_visa' }),
+    }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Fine paid: 0.50 EUR')
+    expect(screen.queryByLabelText(/card token/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('table', { name: /fines/i })).toHaveTextContent('PAID')
   })
 
   it('shows the no-show warning', async () => {
