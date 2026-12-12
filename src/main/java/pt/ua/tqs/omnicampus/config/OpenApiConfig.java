@@ -76,7 +76,7 @@ public class OpenApiConfig {
                     + "(BR-33)"),
                 tag(ACTIVITY, "The end user's own activity: current reservation or ride, plan or waiting request, "
                     + "past rides and money movements (BR-02)"),
-                tag(KPIS, "The client manager follows the technology metrics against the SLOs; computed from what "
+                tag(KPIS, "The client manager follows the business KPIs and the technology metrics; computed from what "
                     + "the platform recorded (BR-34)")));
     }
 
