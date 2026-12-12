@@ -4,7 +4,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import jakarta.persistence.LockModeType;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -27,6 +30,11 @@ public interface BikeRepository extends JpaRepository<Bike, String> {
      */
     @Query("select count(b) from Bike b left join b.terminal t left join b.relocatingTo r where t.id = :id or r.id = :id")
     long countDocksTaken(@Param("id") String terminalId);
+
+    /** The bike, locked until the transaction ends, so its state cannot change while it is checked (SCRUM-75). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select b from Bike b where b.id = :id")
+    Optional<Bike> findByIdForUpdate(@Param("id") String id);
 
     /**
      * Per terminal and type, the docks taken (as in {@link #countDocksTaken}: a bike in transit takes the dock kept for
@@ -93,4 +101,14 @@ public interface BikeRepository extends JpaRepository<Bike, String> {
                        @Param("latitude") Double latitude, @Param("longitude") Double longitude,
                        @Param("locked") boolean locked, @Param("terminal") Terminal terminal, @Param("at") Instant at,
                        @Param("batteryRoseAt") Instant batteryRoseAt);
+
+    /**
+     * The bikes not retired that never reported or whose last reading is not after {@code since} (SCRUM-85): the same
+     * boundary as {@link Bike#isAvailableForShortUse(AvailabilityCriteria)}, so a bike is either fresh or stale.
+     */
+    @Query("""
+        select count(b) from Bike b
+        where b.state <> pt.ua.tqs.omnicampus.domain.BikeState.RETIRED
+          and (b.lastTelemetryAt is null or b.lastTelemetryAt <= :since)""")
+    long countStaleTelemetry(@Param("since") Instant since);
 }

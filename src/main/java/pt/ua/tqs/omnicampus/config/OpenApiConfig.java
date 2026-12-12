@@ -37,6 +37,8 @@ public class OpenApiConfig {
     public static final String PRIORITY_CLAIMS = "Priority claims";
     public static final String RULES = "Rules of use";
     public static final String ACTIVITY = "Activity dashboard";
+    public static final String ACCOUNTS = "Accounts";
+    public static final String KPIS = "KPIs and metrics";
 
     @Bean
     public OpenAPI omniCampusOpenApi() {
@@ -68,13 +70,18 @@ public class OpenApiConfig {
                 tag(PAYMENTS, "End users register their card and pay a fine with it; each charge carries an "
                     + "idempotency key, so a retry is never charged twice (BR-25)"),
                 tag(TICKETS, "Operators open and assign maintenance tickets; technicians see their work list"),
-                tag(OPERATOR, "Docks that are not charging and telemetry counters, for operators and technicians"),
+                tag(OPERATOR, "The fleet dashboard, docks that are not charging and telemetry counters, for operators and "
+                    + "technicians"),
                 tag(PRIORITY_CLAIMS, "End users declare the criteria that give priority in the waiting list, and "
                     + "the client manager verifies or rejects them (BR-03)"),
                 tag(RULES, "The client manager reads and changes the rules of use, and reads their audit trail "
                     + "(BR-33)"),
                 tag(ACTIVITY, "The end user's own activity: current reservation or ride, plan or waiting request, "
-                    + "past rides and money movements (BR-02)")));
+                    + "past rides and money movements (BR-02)"),
+                tag(ACCOUNTS, "The platform admin searches accounts, changes their role and enables or disables them; "
+                    + "every change is recorded (BR-02)"),
+                tag(KPIS, "The client manager follows the business KPIs and the technology metrics; computed from what "
+                    + "the platform recorded (BR-34)")));
     }
 
     private static Tag tag(String name, String description) {

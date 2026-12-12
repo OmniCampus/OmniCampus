@@ -183,6 +183,14 @@ public class BikeService {
         change(bikeId, Bike::returnFromPlan);
     }
 
+    /** The bike, locked until the caller's transaction ends: it is not ridden, reserved or retired meanwhile. */
+    @Transactional
+    public BikeResponse lock(String id) {
+        return bikeRepository.findByIdForUpdate(id)
+            .map(BikeResponse::of)
+            .orElseThrow(() -> new ResourceNotFoundException("bike not found"));
+    }
+
     @Transactional(readOnly = true)
     public BikeResponse get(String id) {
         return bikeRepository.findById(id)
