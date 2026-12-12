@@ -32,6 +32,12 @@ Feature: SCRUM-69 Manage accounts and roles
     Then she cannot log in, with the message "invalid credentials"
     And the token she had is no longer accepted
 
+  Scenario: A new role ends the sessions of the old one
+    Given "Leonor Batista" registered an account and logged in
+    When I change her role to "OPERATOR"
+    Then the token she had is no longer accepted
+    And she logs in with the role "OPERATOR"
+
   Scenario: There is always at least one enabled admin
     Given I am the only enabled admin
     When I try to change my own role to "OPERATOR"

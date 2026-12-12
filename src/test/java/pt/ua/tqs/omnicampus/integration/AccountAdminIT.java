@@ -7,10 +7,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -22,7 +28,9 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
 import pt.ua.tqs.omnicampus.domain.AppUser;
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.Role;
+import pt.ua.tqs.omnicampus.identity.application.AccountService;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 
@@ -42,6 +50,9 @@ class AccountAdminIT extends AbstractOmniCampusIT {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private AccountService accounts;
 
     private ApiFixture api;
     private AppUser admin;
@@ -92,11 +103,110 @@ class AccountAdminIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("Filtering by role lists only accounts with that role")
     void testRoleFilter() throws Exception {
+        AppUser technician = api.user(Role.TECHNICIAN);
         String body = mvc.perform(get("/api/users").param("role", "TECHNICIAN").header("Authorization", api.bearer(admin)))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 
         List<String> roles = JsonPath.read(body, "$[*].role");
-        assertThat(roles).isNotEmpty().containsOnly("TECHNICIAN");
+        List<String> ids = JsonPath.read(body, "$[*].id");
+        assertThat(ids).contains(technician.getId()).doesNotContain(admin.getId());
+        assertThat(roles).containsOnly("TECHNICIAN");
+    }
+
+    @Test
+    @DisplayName("% and _ in a search are the characters themselves, not wildcards")
+    void testSearchIsLiteral() throws Exception {
+        String local = ApiFixture.unique("lit").toLowerCase();
+        String withUnderscore = registered(local + "_x@uvs.example");
+        registered(local + "ax@uvs.example");
+
+        String body = mvc.perform(get("/api/users").param("query", local + "_x").header("Authorization", api.bearer(admin)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        List<String> ids = JsonPath.read(body, "$[*].id");
+        assertThat(ids).containsExactly(withUnderscore);
+        mvc.perform(get("/api/users").param("query", local + "%").header("Authorization", api.bearer(admin)))
+            .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("A demoted admin's old token is refused at once, so they cannot promote themselves back: 401")
+    void testTokenOfADemotedAdmin() throws Exception {
+        AppUser second = api.user(Role.ADMIN);
+        String oldToken = api.bearer(second);
+        mvc.perform(get("/api/users").header("Authorization", oldToken)).andExpect(status().isOk());
+
+        changeRole(admin, second.getId(), "END_USER").andExpect(status().isOk());
+
+        mvc.perform(get("/api/users").header("Authorization", oldToken)).andExpect(status().isUnauthorized());
+        mvc.perform(patch("/api/users/" + second.getId() + "/role").header("Authorization", oldToken)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"ADMIN\"}")).andExpect(status().isUnauthorized());
+        assertThat(users.findById(second.getId())).hasValueSatisfying(user ->
+            assertThat(user.getRole()).isEqualTo(Role.END_USER));
+    }
+
+    /** Runs both changes at the same time and returns the message of each one refused. */
+    private List<String> concurrently(Runnable... changes) throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(changes.length);
+        try {
+            List<Future<String>> results = new ArrayList<>();
+            for (Runnable change : changes) {
+                results.add(pool.submit(() -> {
+                    start.await();
+                    try {
+                        change.run();
+                        return null;
+                    } catch (BusinessRuleViolationException e) {
+                        return e.getMessage();
+                    }
+                }));
+            }
+            start.countDown();
+            List<String> refused = new ArrayList<>();
+            for (Future<String> result : results) {
+                if (result.get() != null) {
+                    refused.add(result.get());
+                }
+            }
+            return refused;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @RepeatedTest(5)
+    @DisplayName("The last two admins removing each other at the same time: exactly one succeeds")
+    void testConcurrentRemovalOfTheLastAdmins() throws Exception {
+        AppUser second = api.user(Role.ADMIN);
+        List<String> others = jdbc.queryForList("SELECT id FROM app_users WHERE role = 'ADMIN' AND enabled"
+            + " AND id NOT IN (?, ?)", String.class, admin.getId(), second.getId());
+        others.forEach(id -> jdbc.update("UPDATE app_users SET enabled = false WHERE id = ?", id));
+        try {
+            List<String> refused = concurrently(
+                () -> accounts.changeRole(admin.getEmail(), second.getId(), Role.OPERATOR),
+                () -> accounts.setEnabled(second.getEmail(), admin.getId(), false));
+
+            assertThat(refused).containsExactly("there must be at least one enabled admin");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM app_users WHERE role = 'ADMIN' AND enabled",
+                Integer.class)).isEqualTo(1);
+        } finally {
+            others.forEach(id -> jdbc.update("UPDATE app_users SET enabled = true WHERE id = ?", id));
+        }
+    }
+
+    @RepeatedTest(5)
+    @DisplayName("Concurrent role and status changes of one account are both kept, as the history says")
+    void testConcurrentChangesOfOneAccount() throws Exception {
+        AppUser target = api.user(Role.OPERATOR);
+
+        assertThat(concurrently(
+            () -> accounts.changeRole(admin.getEmail(), target.getId(), Role.TECHNICIAN),
+            () -> accounts.setEnabled(admin.getEmail(), target.getId(), false))).isEmpty();
+
+        assertThat(users.findById(target.getId())).hasValueSatisfying(user -> {
+            assertThat(user.getRole()).isEqualTo(Role.TECHNICIAN);
+            assertThat(user.isEnabled()).isFalse();
+        });
     }
 
     @Test

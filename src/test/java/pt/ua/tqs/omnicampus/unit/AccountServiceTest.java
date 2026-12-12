@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -14,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
@@ -49,7 +52,7 @@ class AccountServiceTest {
     @BeforeEach
     void setUp() {
         when(users.findByEmail(ADMIN_EMAIL)).thenReturn(Optional.of(me));
-        when(users.findById("a-1")).thenReturn(Optional.of(me));
+        when(users.findByIdForUpdate("a-1")).thenReturn(Optional.of(me));
         when(users.save(any(AppUser.class))).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
@@ -64,7 +67,7 @@ class AccountServiceTest {
 
     private AppUser stored(String id, Role role) {
         AppUser user = new AppUser(id, id + "@uvs.example", "hash", "User", role);
-        when(users.findById(id)).thenReturn(Optional.of(user));
+        when(users.findByIdForUpdate(id)).thenReturn(Optional.of(user));
         return user;
     }
 
@@ -158,6 +161,7 @@ class AccountServiceTest {
     @Test
     @DisplayName("An unknown account is not found")
     void testUnknown() {
+        when(users.findByIdForUpdate("nope")).thenReturn(Optional.empty());
         when(users.findById("nope")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.changeRole(ADMIN_EMAIL, "nope", Role.OPERATOR))
@@ -167,13 +171,30 @@ class AccountServiceTest {
     }
 
     @Test
-    @DisplayName("The search keeps the accounts of the role asked for, if any")
+    @DisplayName("The search asks for the text anywhere, case ignored, and for the role, or every role if none is given")
     void testSearch() {
+        when(users.search("%uvs%", EnumSet.allOf(Role.class))).thenReturn(List.of(me));
         AppUser technician = new AppUser("t-1", "tech@uvs.example", "hash", "Tech", Role.TECHNICIAN);
-        when(users.findByEmailContainingIgnoreCaseOrFullNameContainingIgnoreCaseOrderByEmailAsc("uvs", "uvs"))
-            .thenReturn(List.of(me, technician));
+        when(users.search("%uvs%", EnumSet.of(Role.TECHNICIAN))).thenReturn(List.of(technician));
+        when(users.search("%%", EnumSet.allOf(Role.class))).thenReturn(List.of(me, technician));
 
-        assertThat(service.search("  uvs ", null)).extracting(AccountResponse::id).containsExactly("a-1", "t-1");
+        assertThat(service.search("  UVS ", null)).extracting(AccountResponse::id).containsExactly("a-1");
         assertThat(service.search("uvs", Role.TECHNICIAN)).extracting(AccountResponse::id).containsExactly("t-1");
+        assertThat(service.search(null, null)).extracting(AccountResponse::id).containsExactly("a-1", "t-1");
+    }
+
+    @Test
+    @DisplayName("The enabled admins are locked before the account, always in that order")
+    void testLockOrder() {
+        stored("u-1", Role.END_USER);
+
+        service.changeRole(ADMIN_EMAIL, "u-1", Role.TECHNICIAN);
+        service.setEnabled(ADMIN_EMAIL, "u-1", false);
+
+        InOrder order = inOrder(users);
+        order.verify(users).findEnabledAdminsForUpdate();
+        order.verify(users).findByIdForUpdate("u-1");
+        order.verify(users).findEnabledAdminsForUpdate();
+        order.verify(users).findByIdForUpdate("u-1");
     }
 }
