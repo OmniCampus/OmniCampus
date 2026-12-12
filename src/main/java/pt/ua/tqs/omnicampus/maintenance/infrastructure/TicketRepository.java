@@ -21,6 +21,9 @@ public interface TicketRepository extends JpaRepository<MaintenanceTicket, Strin
      */
     boolean existsByBikeIdAndFaultCodeAndStatusNot(String bikeId, String faultCode, TicketStatus status);
 
+    /** The tickets opened by a user's problem reports, the latest first (SCRUM-75). */
+    List<MaintenanceTicket> findByReporterIdOrderByOpenedAtDescIdAsc(String reporterId);
+
     /** The tickets of a bike, the latest first. */
     List<MaintenanceTicket> findByBikeIdOrderByOpenedAtDescIdAsc(String bikeId);
 
