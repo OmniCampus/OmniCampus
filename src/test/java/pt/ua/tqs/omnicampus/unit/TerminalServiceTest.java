@@ -122,7 +122,7 @@ class TerminalServiceTest {
         Terminal terminal = new Terminal("t-1", "Library", 12, 40.6, -8.6);
         when(repository.findByIdForUpdate("t-1")).thenReturn(Optional.of(terminal));
         when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        when(bikes.countByTerminalId("t-1")).thenReturn(docked);
+        when(bikes.countDocksTaken("t-1")).thenReturn(docked);
 
         if (deactivated) {
             assertThat(service.deactivate("t-1").active()).isFalse();
@@ -232,7 +232,7 @@ class TerminalServiceTest {
         closed.setActive(false);
         when(repository.findByIdForUpdate("t-2")).thenReturn(Optional.of(engineering));
         when(repository.findByIdForUpdate("t-3")).thenReturn(Optional.of(closed));
-        when(bikes.countByTerminalId("t-2")).thenReturn(1L);
+        when(bikes.countDocksTaken("t-2")).thenReturn(1L);
 
         assertThat(service.dockingTerminal("t-2", EMAIL)).isSameAs(engineering);
         assertDomainFailure(() -> service.dockingTerminal("t-3", EMAIL), BusinessRuleViolationException.class,
@@ -245,7 +245,7 @@ class TerminalServiceTest {
     void testFullTerminalOffersTheNearest() {
         Terminal full = new Terminal("t-0", "Engineering", 2, 40.6300, -8.6590);
         when(repository.findByIdForUpdate("t-0")).thenReturn(Optional.of(full));
-        when(bikes.countByTerminalId("t-0")).thenReturn(2L);
+        when(bikes.countDocksTaken("t-0")).thenReturn(2L);
         when(repository.findByActiveTrue()).thenReturn(List.of(full,
             new Terminal("t-far", "Far", 5, 40.6400, -8.6590),
             new Terminal("t-near", "Near", 5, 40.6310, -8.6590),
