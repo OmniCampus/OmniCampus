@@ -3,6 +3,8 @@ package pt.ua.tqs.omnicampus.analytics.infrastructure;
 import java.io.IOException;
 import java.time.Duration;
 
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerMapping;
@@ -15,9 +17,11 @@ import pt.ua.tqs.omnicampus.analytics.application.RequestMetrics;
 
 /**
  * Records every API request with its route, status and time taken (SCRUM-85). The route is the mapped pattern
- * ("GET /api/bikes/{id}"), so ids never reach the metrics.
+ * ("GET /api/bikes/{id}"), so ids never reach the metrics. It runs before every other filter, so the time includes the
+ * security checks, and the requests they refuse are counted too, as "unmapped": they never reach a route.
  */
 @Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
 public class RequestTimingFilter extends OncePerRequestFilter {
 
     private final RequestMetrics metrics;

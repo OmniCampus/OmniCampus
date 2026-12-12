@@ -17,7 +17,10 @@ public record TechnologyMetricsResponse(Instant generatedAt, WindowSummary lastH
                             long staleAfterMinutes) {
     }
 
-    /** One SLO of the Product Specification: its target, the figure of the last hour and whether it is met. */
-    public record SloStatus(String id, String target, Number value, String unit, Boolean met) {
+    /**
+     * One SLO of the Product Specification: its target, the figure of the last hour, from how many requests or readings
+     * it was computed, and whether it is met. A p95 of a few samples is the slowest of them, so read it with the count.
+     */
+    public record SloStatus(String id, String target, Number value, String unit, long samples, Boolean met) {
     }
 }

@@ -3,14 +3,13 @@ package pt.ua.tqs.omnicampus.analytics.application;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Deque;
 import java.util.List;
-import java.util.concurrent.ConcurrentLinkedDeque;
 
 import org.springframework.stereotype.Component;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import pt.ua.tqs.omnicampus.analytics.domain.Percentiles;
 
 /**
  * The lag between a reading's timestamp and the update of the bike's state (SCRUM-85, SLO5). Each lag goes to the
@@ -21,7 +20,8 @@ public class TelemetryLag {
 
     private final Clock clock;
     private final Timer timer;
-    private final Deque<Sample> samples = new ConcurrentLinkedDeque<>();
+    // In milliseconds. The cap holds the last hour, the only window read, up to 138 readings a second.
+    private final RecentSamples<Long> samples = new RecentSamples<>(RequestMetrics.MAX_SAMPLES);
 
     public TelemetryLag(Clock clock, MeterRegistry registry) {
         this.clock = clock;
@@ -35,9 +35,6 @@ public class TelemetryLag {
     public record LagSummary(long readings, Long p50Ms, Long p95Ms, Long maxMs) {
     }
 
-    private record Sample(Instant at, long millis) {
-    }
-
     /** A reading taken at {@code readingTime} was applied now; a bike clock ahead of ours counts as no lag. */
     public void record(Instant readingTime) {
         Instant now = clock.instant();
@@ -46,18 +43,11 @@ public class TelemetryLag {
             lag = Duration.ZERO;
         }
         timer.record(lag);
-        samples.addLast(new Sample(now, lag.toMillis()));
-        Instant oldest = now.minus(RequestMetrics.KEPT);
-        while (!samples.isEmpty() && (samples.peekFirst().at().isBefore(oldest)
-            || samples.size() > RequestMetrics.MAX_SAMPLES)) {
-            samples.pollFirst();
-        }
+        samples.add(now, lag.toMillis());
     }
 
     public LagSummary summary(Duration window) {
-        Instant since = clock.instant().minus(window);
-        List<Long> millis = samples.stream().filter(sample -> !sample.at().isBefore(since)).map(Sample::millis)
-            .sorted().toList();
+        List<Long> millis = samples.since(clock.instant().minus(window)).sorted().toList();
         if (millis.isEmpty()) {
             return new LagSummary(0, null, null, null);
         }
