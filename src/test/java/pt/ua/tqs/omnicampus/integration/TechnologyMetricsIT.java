@@ -5,7 +5,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -18,10 +21,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.jayway.jsonpath.JsonPath;
+import pt.ua.tqs.omnicampus.analytics.application.RequestMetrics;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.TelemetryOutcome;
 import pt.ua.tqs.omnicampus.domain.TelemetryReading;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
+import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 import pt.ua.tqs.omnicampus.service.TelemetryPort;
 
@@ -44,6 +49,12 @@ class TechnologyMetricsIT extends AbstractOmniCampusIT {
 
     @Autowired
     private TelemetryPort telemetry;
+
+    @Autowired
+    private RequestMetrics requestMetrics;
+
+    @Autowired
+    private BikeRepository bikes;
 
     private ApiFixture api;
     private String manager;
@@ -79,6 +90,39 @@ class TechnologyMetricsIT extends AbstractOmniCampusIT {
         assertThat(errorRate.doubleValue()).isBetween(0.0, 100.0);
         List<String> mapSlo = JsonPath.read(body, "$.slos[?(@.id == 'SLO2')].target");
         assertThat(mapSlo).containsExactly("p95 of GET /api/terminals < 300 ms");
+    }
+
+    @Test
+    @DisplayName("A request is recorded under its route, never under the id in its path")
+    void testRouteIsThePattern() throws Exception {
+        String bike = api.availableBike();
+
+        mvc.perform(get("/api/bikes/" + bike).header("Authorization", api.operator())).andExpect(status().isOk());
+
+        assertThat(requestMetrics.p95Ms("GET /api/bikes/{id}", Duration.ofHours(1))).isNotNull();
+        assertThat(requestMetrics.p95Ms("GET /api/bikes/" + bike, Duration.ofHours(1))).isNull();
+    }
+
+    @Test
+    @DisplayName("The time covers the security checks: a request they refuse is recorded as well, as unmapped")
+    void testRefusedRequestIsRecorded() throws Exception {
+        int before = requestMetrics.millisOf("GET unmapped", Duration.ofHours(1)).size();
+
+        mvc.perform(get("/api/terminals")).andExpect(status().isUnauthorized());
+
+        assertThat(requestMetrics.millisOf("GET unmapped", Duration.ofHours(1))).hasSize(before + 1);
+    }
+
+    @Test
+    @DisplayName("A bike whose last reading is exactly as old as the max age is stale, as it is no longer offered (BR-04)")
+    void testStaleBoundary() throws Exception {
+        String bike = api.availableBike();
+        Instant reported = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(60);
+        jdbc.update("UPDATE bikes SET last_telemetry_at = ? WHERE id = ?", Timestamp.from(reported), bike);
+        long atTheLimit = bikes.countStaleTelemetry(reported);
+        long justBefore = bikes.countStaleTelemetry(reported.minusMillis(1));
+
+        assertThat(atTheLimit).isEqualTo(justBefore + 1);
     }
 
     @Test
