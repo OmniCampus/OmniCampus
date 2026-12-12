@@ -165,6 +165,12 @@ public class FineService {
         return fineRepository.findByPlanIdAndTypeOrderByCreatedAtAscIdAsc(planId, FineType.DAMAGE);
     }
 
+    /** Whether a damage of the ride was already fined (SCRUM-60). */
+    @Transactional(readOnly = true)
+    public boolean hasDamageOfRide(String rideId) {
+        return fineRepository.existsByRideIdAndType(rideId, FineType.DAMAGE);
+    }
+
     /** BR-21: the caller's no-shows in the window, and whether they have been warned already. */
     @Transactional(readOnly = true)
     public NoShowStanding noShowStanding(String email) {

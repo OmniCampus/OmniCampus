@@ -31,6 +31,7 @@ public class Bike {
 
     public static final String RETIRED = "bike is retired";
     public static final String OPEN_TICKET = "bike has an open ticket";
+    public static final String NOT_INSPECTED = "the returned bike was not inspected yet";
     public static final String NO_OPEN_TICKET = "bike has no open ticket";
 
     /** The answer when a bike that is otherwise free reports less battery than the threshold (BR-04, SCRUM-50). */
@@ -87,6 +88,10 @@ public class Bike {
     // When the battery last rose while docked (SCRUM-49, BR-10); written with the telemetry.
     @Column(name = "battery_rose_at")
     private Instant batteryRoseAt;
+
+    // Returned at the end of a plan and not inspected yet (SCRUM-60): the plan's deposit is held until it is.
+    @Column(name = "awaiting_inspection", nullable = false)
+    private boolean awaitingInspection;
 
     protected Bike() {
     }
@@ -221,15 +226,25 @@ public class Bike {
     public void returnFromPlan() {
         requireState(BikeState.MAINTENANCE, BikeState.RESERVED);
         state = BikeState.MAINTENANCE;
+        awaitingInspection = true;
+    }
+
+    /** The operator inspected the returned bike (SCRUM-60): it can go back into service. */
+    public void inspected() {
+        awaitingInspection = false;
     }
 
     /**
-     * The operator puts a bike in MAINTENANCE back into service (SCRUM-72): only with no open ticket (BR-26).
+     * The operator puts a bike in MAINTENANCE back into service (SCRUM-72): only with no open ticket (BR-26) and, if it
+     * came back from a plan, after its inspection, which settles the deposit (SCRUM-60, BR-22).
      */
     public void activate() {
         requireState(BikeState.AVAILABLE, BikeState.MAINTENANCE);
         if (openTickets > 0) {
             throw new BusinessRuleViolationException(OPEN_TICKET);
+        }
+        if (awaitingInspection) {
+            throw new BusinessRuleViolationException(NOT_INSPECTED);
         }
         state = BikeState.AVAILABLE;
     }
@@ -275,14 +290,15 @@ public class Bike {
 
     /**
      * A maintenance ticket of the bike was closed (SCRUM-78, BR-31): with no other ticket open, a bike in MAINTENANCE
-     * goes back into service, whatever put it there; a bike in use or reserved keeps its state.
+     * goes back into service, whatever put it there, unless its return still waits for the inspection (SCRUM-60); a bike
+     * in use or reserved keeps its state.
      */
     public void ticketClosed() {
         if (openTickets <= 0) {
             throw new BusinessRuleViolationException(NO_OPEN_TICKET);
         }
         openTickets--;
-        if (openTickets == 0 && state == BikeState.MAINTENANCE) {
+        if (openTickets == 0 && state == BikeState.MAINTENANCE && !awaitingInspection) {
             state = BikeState.AVAILABLE;
         }
     }

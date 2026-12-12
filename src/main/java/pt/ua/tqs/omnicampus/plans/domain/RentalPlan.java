@@ -279,10 +279,6 @@ public class RentalPlan {
         return depositRefund;
     }
 
-    public Instant getInspectedAt() {
-        return inspectedAt;
-    }
-
     public DepositStatus getDepositStatus() {
         return depositStatus;
     }

@@ -183,6 +183,12 @@ public class BikeService {
         change(bikeId, Bike::returnFromPlan);
     }
 
+    /** The operator inspected the bike returned from a plan (SCRUM-60), so it can be activated again. */
+    @Transactional
+    public void inspected(String bikeId) {
+        change(bikeId, Bike::inspected);
+    }
+
     @Transactional(readOnly = true)
     public BikeResponse get(String id) {
         return bikeRepository.findById(id)

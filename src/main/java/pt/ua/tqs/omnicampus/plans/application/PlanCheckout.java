@@ -115,7 +115,7 @@ public class PlanCheckout {
      * Inspects the return of the bike's latest closed plan (SCRUM-60, BR-22): each damage is fined to the holder, from
      * what the late-return fine left of the deposit first, and the rest is kept to be refunded. Returns empty when no
      * plan of the bike waits for an inspection. A plan inspected before whose refund was not made is not fined again:
-     * its refund is prepared once more.
+     * its refund is prepared once more, and new damage is refused instead of being lost.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<Inspection> beginInspection(String bikeId, List<Damage> damage) {
@@ -135,6 +135,9 @@ public class PlanCheckout {
             }
             plan.inspect(clock.instant(), left);
             plans.save(plan);
+            bikes.inspected(bikeId);
+        } else if (!damage.isEmpty()) {
+            throw new BusinessRuleViolationException(RentalPlan.ALREADY_INSPECTED);
         }
         Optional<ChargeStep> refund = plan.awaitsRefund()
             ? Optional.of(attempts.beginPlanRefund(plan.getId(), plan.getUserId(), plan.getDepositRefund()))
