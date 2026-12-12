@@ -117,8 +117,15 @@ app:
     sla:
       high: ${MAINTENANCE_SLA_HIGH:8h}
       normal: ${MAINTENANCE_SLA_NORMAL:48h}
+      # BR-30: a ticket with less than this share (%) of its SLA time left is AT_RISK
+      at-risk-percent: ${MAINTENANCE_SLA_AT_RISK_PERCENT:25}
     faults:
       high: ${MAINTENANCE_HIGH_FAULTS:BRAKE,LOCK}
+    # BR-29: the problem categories end users report that are safety problems (HIGH, bike out of service)
+    reports:
+      safety: ${MAINTENANCE_SAFETY_REPORTS:BRAKES,LOCK}
+      # how many safety reports one user may have open at once, as each takes a bike out of service
+      max-open-safety: ${MAINTENANCE_MAX_OPEN_SAFETY_REPORTS:3}
   # BR-11: rental plans, their prices (EUR), the refundable deposit (BR-14) and the academic calendar 2026/27 (the
   # client adds the next one with SCRUM-84); plans start and end on whole campus days.
   plans:

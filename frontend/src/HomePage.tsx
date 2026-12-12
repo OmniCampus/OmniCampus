@@ -1,30 +1,45 @@
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { getSession, homePath, logout } from './api'
+import { Link, Navigate, useParams } from 'react-router-dom'
+import { getSession, homePath } from './api'
+import Layout from './Layout'
 
-/** Placeholder home for every role until each role's stories give it real content. */
+const AREA: Record<string, { title: string; text: string }> = {
+  OPERATOR: { title: 'Operator area', text: 'Keep the fleet moving: terminals, bikes and the fault queue.' },
+  TECHNICIAN: { title: 'Technician area', text: 'Your work list, nearest deadline first.' },
+  CLIENT_MANAGER: { title: 'Client manager area', text: 'The rules of use, priority claims and the fleet at a glance.' },
+  ADMIN: { title: 'Admin area', text: 'The platform at a glance.' },
+}
+
+/** The staff home; end users land on /activity instead. */
 export default function HomePage() {
-  const navigate = useNavigate()
-  const { role } = useParams()
   const session = getSession()
-
+  const { role } = useParams()
   if (!session) {
     return <Navigate to="/login" replace />
   }
   if (homePath(session.role) !== `/home/${role}`) {
     return <Navigate to={homePath(session.role)} replace />
   }
-
-  function logOut() {
-    logout()
-    navigate('/login', { replace: true })
-  }
+  const area = AREA[session.role] ?? { title: 'Campus area', text: 'Your campus area.' }
 
   return (
-    <main style={{ fontFamily: 'sans-serif', padding: '2rem' }}>
-      <h1>{session.role} home</h1>
-      <p>Signed in as {session.email}</p>
-      <p><Link to="/map">Show the terminals on the map</Link></p>
-      <button type="button" onClick={logOut}>Log out</button>
-    </main>
+    <Layout title={area.title}>
+      <header className="page-head">
+        <div>
+          <h1>{area.title}</h1>
+          <p className="lede">{area.text}</p>
+        </div>
+      </header>
+
+      <section className="panel home-start" aria-labelledby="start-heading">
+        <div className="panel-head">
+          <h2 id="start-heading">Start here</h2>
+          <span>Campus de Santiago</span>
+        </div>
+        <div className="home-start-body">
+          <p>Every terminal on campus, with the bikes to take and the docks to return to.</p>
+          <Link className="btn btn-primary" to="/map">Open the campus map</Link>
+        </div>
+      </section>
+    </Layout>
   )
 }

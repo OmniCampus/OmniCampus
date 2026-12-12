@@ -13,6 +13,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -142,6 +144,25 @@ class LoginIT extends AbstractOmniCampusIT {
         mvc.perform(get("/home/end-user"))
             .andExpect(status().isOk())
             .andExpect(forwardedUrl("/index.html"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("A deep link to any page of the app is answered with the SPA, without a token")
+    @ValueSource(strings = {"/plans", "/profile", "/terminals/lib", "/operator/fleet", "/technician/work-list",
+        "/client/rules", "/client/claims"})
+    void testAppDeepLinks(String path) throws Exception {
+        mvc.perform(get(path))
+            .andExpect(status().isOk())
+            .andExpect(forwardedUrl("/index.html"));
+    }
+
+    @Test
+    @DisplayName("The self-hosted font and its licence are served without authentication")
+    void testFontIsPublic() throws Exception {
+        mvc.perform(get("/fonts/HankenGrotesk-Variable.woff2"))
+            .andExpect(status().isOk());
+        mvc.perform(get("/fonts/OFL.txt"))
+            .andExpect(status().isOk());
     }
 
     private String registerUser(String prefix, boolean enabled) {

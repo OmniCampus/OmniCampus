@@ -1,12 +1,23 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import TerminalDetails from './TerminalDetails'
 
-const mocks = vi.hoisted(() => ({ api: vi.fn(), getSession: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  api: vi.fn(),
+  getSession: vi.fn(),
+  logout: vi.fn(),
+  homePath: vi.fn((role: string) =>
+    role === 'END_USER' ? '/activity' : `/home/${role.toLowerCase().replace(/_/g, '-')}`),
+}))
 
-vi.mock('./api', () => ({ api: mocks.api, getSession: mocks.getSession }))
+vi.mock('./api', () => ({
+  api: mocks.api,
+  getSession: mocks.getSession,
+  logout: mocks.logout,
+  homePath: mocks.homePath,
+}))
 
 /** US-03: the bikes of the Library, one of each offer the server reports. */
 const LIBRARY = {
@@ -69,7 +80,8 @@ describe('TerminalDetails', () => {
     renderDetails()
 
     const heading = await screen.findByRole('heading', { level: 1, name: 'Library' })
-    expect(heading).toHaveFocus()
+    // The heading is focused by an effect that runs after the render that shows it.
+    await waitFor(() => expect(heading).toHaveFocus())
   })
 
   it('says when no bike is in the docks', async () => {
@@ -94,6 +106,38 @@ describe('TerminalDetails', () => {
     renderDetails('nope')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Error: terminal not found')
+  })
+
+  it('reserves an available bike for the chosen period', async () => {
+    mocks.api.mockImplementation((path: string) =>
+      path === '/api/terminals/lib' ? Promise.resolve(LIBRARY) : Promise.resolve({ id: 'r1', status: 'CONFIRMED' }))
+
+    renderDetails()
+    fireEvent.click(await screen.findByRole('button', { name: /reserve uvs-0001/i }))
+    fireEvent.change(screen.getByLabelText(/start/i), { target: { value: '2026-12-09T14:00' } })
+    fireEvent.change(screen.getByLabelText(/end/i), { target: { value: '2026-12-09T15:30' } })
+    fireEvent.click(screen.getByRole('button', { name: /confirm/i }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/reservations', {
+      method: 'POST',
+      body: JSON.stringify({
+        bikeId: 'b1',
+        start: new Date('2026-12-09T14:00').toISOString(),
+        end: new Date('2026-12-09T15:30').toISOString(),
+      }),
+    }))
+    expect(await screen.findByRole('status')).toHaveTextContent(/reservation confirmed/i)
+  })
+
+  it('shows the server message when the reservation is rejected', async () => {
+    mocks.api.mockImplementation((path: string) =>
+      path === '/api/terminals/lib' ? Promise.resolve(LIBRARY) : Promise.reject(new Error('maximum duration exceeded')))
+
+    renderDetails()
+    fireEvent.click(await screen.findByRole('button', { name: /reserve uvs-0001/i }))
+    fireEvent.click(screen.getByRole('button', { name: /confirm/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('maximum duration exceeded')
   })
 
   it('sends a visitor without a session to the login', async () => {

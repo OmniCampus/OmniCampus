@@ -66,10 +66,13 @@ public class SecurityConfig {
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
                 // The pages of the SPA (SpaController): a link or a reload carries no token, so the page decides; the
                 // data stays behind the rules of /api
-                .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/login", "/register", "/map",
-                    "/activity", "/terminals/*", "/home/*").permitAll()
+                .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/fonts/**", "/login", "/register",
+                    "/map", "/activity", "/plans", "/profile", "/terminals/*", "/home/*",
+                    "/operator/*", "/technician/*", "/client/*").permitAll()
                 // Role-based access control per area
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                // Account management (SCRUM-69): admins only
+                .requestMatchers("/api/users", "/api/users/**").hasRole("ADMIN")
                 .requestMatchers("/api/operator/**").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
                 // Priority claims are visible only to the user and the client manager (BR-03), never to an admin
                 .requestMatchers("/api/client/priority-claims/**").hasRole("CLIENT_MANAGER")
@@ -100,6 +103,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/tickets").hasAnyRole("OPERATOR", "ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/tickets/*/assignee").hasAnyRole("OPERATOR", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/tickets/work-list").hasRole("TECHNICIAN")
+                // The operator's queue of open tickets by SLA flag (SCRUM-79)
+                .requestMatchers(HttpMethod.GET, "/api/tickets/queue").hasAnyRole("OPERATOR", "ADMIN")
                 // The tickets of a bike (SCRUM-82), for the operator and the technicians who repair them
                 .requestMatchers(HttpMethod.GET, "/api/tickets").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
                 // BR-31 narrows the area: only a technician closes a ticket, and the service refuses one assigned to
