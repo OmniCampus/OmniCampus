@@ -1,15 +1,15 @@
-package pt.ua.tqs.omnicampus.analytics.application;
+package pt.ua.tqs.omnicampus.analytics.domain;
 
 import java.util.List;
 
 /** Nearest-rank percentiles of recorded values (SCRUM-85): always one of the values, never an interpolation. */
-final class Percentiles {
+public final class Percentiles {
 
     private Percentiles() {
     }
 
     /** The {@code percent}-th percentile of the sorted values, or null when there are none. */
-    static Long of(List<Long> sorted, int percent) {
+    public static Long of(List<Long> sorted, int percent) {
         if (sorted.isEmpty()) {
             return null;
         }

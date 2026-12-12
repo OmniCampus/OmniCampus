@@ -1,6 +1,7 @@
 package pt.ua.tqs.omnicampus.unit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -75,6 +76,29 @@ class TechnologyMetricsServiceTest {
         }
 
         assertThat(slo("SLO3").met()).isEqualTo(met);
+    }
+
+    @ParameterizedTest(name = "{0} errors in {1} -> SLO3 met: {2}")
+    @DisplayName("SLO3 is judged from the counts: a share just below 1 % that rounds to 1.00 % still meets it")
+    @CsvSource({"2, 201, true", "3, 301, true", "3, 300, false", "4, 399, false"})
+    void testErrorSloIsNotRounded(int errors, int total, boolean met) {
+        for (int i = 0; i < total; i++) {
+            requests.record("GET /api/terminals", i < errors ? 500 : 200, Duration.ofMillis(5));
+        }
+
+        assertThat(slo("SLO3").met()).isEqualTo(met);
+    }
+
+    @Test
+    @DisplayName("Each SLO says how many requests or readings it was computed from")
+    void testSamples() {
+        requests.record("POST /api/reservations", 201, Duration.ofMillis(5));
+        requests.record("GET /api/terminals", 200, Duration.ofMillis(5));
+        requests.record("GET /api/terminals", 200, Duration.ofMillis(5));
+        lag.record(NOW);
+
+        assertThat(service.metrics().slos()).extracting(SloStatus::id, SloStatus::samples).containsExactly(
+            tuple("SLO1", 1L), tuple("SLO2", 2L), tuple("SLO3", 3L), tuple("SLO5", 1L));
     }
 
     @ParameterizedTest(name = "lag {0} ms -> SLO5 met: {1}")

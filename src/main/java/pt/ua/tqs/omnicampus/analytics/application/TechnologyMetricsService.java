@@ -16,6 +16,7 @@ import pt.ua.tqs.omnicampus.analytics.api.TechnologyMetricsResponse.SloStatus;
 import pt.ua.tqs.omnicampus.analytics.api.TechnologyMetricsResponse.Telemetry;
 import pt.ua.tqs.omnicampus.analytics.application.RequestMetrics.WindowSummary;
 import pt.ua.tqs.omnicampus.analytics.application.TelemetryLag.LagSummary;
+import pt.ua.tqs.omnicampus.analytics.domain.Percentiles;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.service.AvailabilityRules;
 
@@ -60,28 +61,36 @@ public class TechnologyMetricsService {
             staleBikes(), availability.telemetryMaxAge().toMinutes());
         List<SloStatus> slos = List.of(
             below("SLO1", "p95 of " + RESERVE + " < " + targets.reserveP95().toMillis() + " ms",
-                requests.p95Ms(RESERVE, HOUR), targets.reserveP95()),
+                requests.millisOf(RESERVE, HOUR), targets.reserveP95()),
             below("SLO2", "p95 of " + MAP + " < " + targets.mapP95().toMillis() + " ms",
-                requests.p95Ms(MAP, HOUR), targets.mapP95()),
-            errorRate(hour.errorRatePercent()),
+                requests.millisOf(MAP, HOUR), targets.mapP95()),
+            errorRate(hour),
             below("SLO5", "p95 of the telemetry lag < " + targets.telemetryLagP95().toSeconds() + " s",
-                lagHour.p95Ms(), targets.telemetryLagP95()));
+                lagHour.p95Ms(), lagHour.readings(), targets.telemetryLagP95()));
         return new TechnologyMetricsResponse(clock.instant(), hour, requests.summary(DAY), telemetry, slos);
     }
 
-    /** The bikes not retired whose last reading is older than the telemetry max age, or that never reported. */
+    /** The bikes not retired whose last reading is as old as the telemetry max age or older, or that never reported. */
     long staleBikes() {
         Instant since = clock.instant().minus(availability.telemetryMaxAge());
         return bikes.countStaleTelemetry(since);
     }
 
-    private static SloStatus below(String id, String target, Long millis, Duration limit) {
-        return new SloStatus(id, target, millis, "ms", millis == null ? null : millis < limit.toMillis());
+    private static SloStatus below(String id, String target, List<Long> millis, Duration limit) {
+        return below(id, target, Percentiles.of(millis, 95), millis.size(), limit);
     }
 
-    private SloStatus errorRate(BigDecimal percent) {
+    private static SloStatus below(String id, String target, Long p95, long samples, Duration limit) {
+        return new SloStatus(id, target, p95, "ms", samples, p95 == null ? null : p95 < limit.toMillis());
+    }
+
+    /** Judged from the counts, not from the rounded share: 2 errors in 201 requests are below 1 %. */
+    private SloStatus errorRate(WindowSummary hour) {
         BigDecimal limit = BigDecimal.valueOf(targets.errorRatePercent());
         String target = "share of 5xx responses < " + limit.stripTrailingZeros().toPlainString() + " %";
-        return new SloStatus("SLO3", target, percent, "%", percent == null ? null : percent.compareTo(limit) < 0);
+        Boolean met = hour.requests() == 0
+            ? null
+            : BigDecimal.valueOf(hour.errors() * 100).compareTo(limit.multiply(BigDecimal.valueOf(hour.requests()))) < 0;
+        return new SloStatus("SLO3", target, hour.errorRatePercent(), "%", hour.requests(), met);
     }
 }
