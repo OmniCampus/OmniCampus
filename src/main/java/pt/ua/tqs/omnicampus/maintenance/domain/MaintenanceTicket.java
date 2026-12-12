@@ -56,6 +56,17 @@ public class MaintenanceTicket {
     @Column(name = "closed_at")
     private Instant closedAt;
 
+    // Who reported the problem and its category (SCRUM-75); empty for a ticket of the operator or of a fault.
+    @Column(name = "reporter_id")
+    private String reporterId;
+
+    @Enumerated(EnumType.STRING)
+    private ProblemCategory category;
+
+    // Whether the ticket keeps the bike out of service (BR-26): all do, except a report that is not about safety.
+    @Column(name = "holds_bike", nullable = false)
+    private boolean holdsBike = true;
+
     protected MaintenanceTicket() {
     }
 
@@ -95,6 +106,20 @@ public class MaintenanceTicket {
     }
 
     /**
+     * An open ticket for a problem an end user reported (SCRUM-75, BR-29). Only a safety report holds the bike out of
+     * service; the others leave it in service while the operator triages them.
+     */
+    public static MaintenanceTicket reported(String id, String bikeId, String reporterId, ProblemCategory category,
+                                             String description, TicketSeverity severity, Instant now, Duration sla,
+                                             boolean holdsBike) {
+        MaintenanceTicket ticket = open(id, bikeId, severity, description, now, sla);
+        ticket.reporterId = reporterId;
+        ticket.category = category;
+        ticket.holdsBike = holdsBike;
+        return ticket;
+    }
+
+    /**
      * Assigns the ticket to a technician, or to another one (SCRUM-77). The caller checked that the user is a
      * technician (BR-31).
      */
@@ -121,6 +146,22 @@ public class MaintenanceTicket {
         this.resolution = resolution;
         this.closedAt = now;
         this.status = TicketStatus.CLOSED;
+    }
+
+    /**
+     * Where the ticket stands against its deadline at {@code now} (SCRUM-79, BR-30): BREACHED past it, and AT_RISK when
+     * less than {@code atRiskPercent} % of its SLA time is left, the deadline itself included. A closed ticket is judged
+     * at its closing, with the same rule, so its flag no longer changes: one closed late stays BREACHED, and one closed
+     * with too little time left stays AT_RISK.
+     */
+    public SlaFlag slaFlag(Instant now, int atRiskPercent) {
+        Instant at = closedAt == null ? now : closedAt;
+        if (at.isAfter(deadline)) {
+            return SlaFlag.BREACHED;
+        }
+        long left = Duration.between(at, deadline).toSeconds();
+        long sla = Duration.between(openedAt, deadline).toSeconds();
+        return left * 100 < sla * atRiskPercent ? SlaFlag.AT_RISK : SlaFlag.ON_TRACK;
     }
 
     /** From opening to closing, or null while the ticket is not closed. */
@@ -170,5 +211,17 @@ public class MaintenanceTicket {
 
     public Instant getClosedAt() {
         return closedAt;
+    }
+
+    public String getReporterId() {
+        return reporterId;
+    }
+
+    public ProblemCategory getCategory() {
+        return category;
+    }
+
+    public boolean holdsBike() {
+        return holdsBike;
     }
 }

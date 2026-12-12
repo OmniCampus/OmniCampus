@@ -1,6 +1,7 @@
 package pt.ua.tqs.omnicampus.maintenance.application;
 
 import java.time.Clock;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -60,7 +61,7 @@ public class TicketService {
         MaintenanceTicket ticket = ticketRepository.save(MaintenanceTicket.open(UUID.randomUUID().toString(),
             request.bikeId(), request.severity(), request.description(), clock.instant(), sla.of(request.severity())));
         LOG.info("{} ticket {} opened for bike {}", ticket.getSeverity(), ticket.getId(), ticket.getBikeId());
-        return TicketResponse.of(ticket);
+        return response(ticket);
     }
 
     /**
@@ -103,7 +104,7 @@ public class TicketService {
         }
         ticket.assignTo(request.technicianId());
         LOG.info("ticket {} assigned to technician {}", ticket.getId(), request.technicianId());
-        return TicketResponse.of(ticketRepository.save(ticket));
+        return response(ticketRepository.save(ticket));
     }
 
     /**
@@ -114,27 +115,46 @@ public class TicketService {
     public TicketResponse close(String ticketId, String technicianEmail, CloseTicketRequest request) {
         MaintenanceTicket ticket = find(ticketId);
         ticket.close(users.idOf(technicianEmail), request.resolution().trim(), clock.instant());
-        bikes.ticketClosed(ticket.getBikeId());
+        // A report that left the bike in service did not take it out, so closing it does not put it back (SCRUM-75).
+        if (ticket.holdsBike()) {
+            bikes.ticketClosed(ticket.getBikeId());
+        }
         LOG.info("ticket {} closed after {} minutes", ticket.getId(), ticket.timeToRepair().toMinutes());
-        return TicketResponse.of(ticketRepository.save(ticket));
+        return response(ticketRepository.save(ticket));
     }
 
     @Transactional(readOnly = true)
     public TicketResponse get(String ticketId) {
-        return TicketResponse.of(find(ticketId));
+        return response(find(ticketId));
     }
 
     /** The tickets of a bike, the latest first (SCRUM-82): the operator sees what a fault opened for it. */
     @Transactional(readOnly = true)
     public List<TicketResponse> ofBike(String bikeId) {
-        return ticketRepository.findByBikeIdOrderByOpenedAtDescIdAsc(bikeId).stream().map(TicketResponse::of).toList();
+        return ticketRepository.findByBikeIdOrderByOpenedAtDescIdAsc(bikeId).stream().map(this::response).toList();
     }
 
     /** The caller's work list: the tickets assigned to them, the nearest deadline first. */
     @Transactional(readOnly = true)
     public List<TicketResponse> workList(String technicianEmail) {
         return ticketRepository.findByAssignedTechnicianIdAndStatusOrderByDeadlineAscIdAsc(users.idOf(technicianEmail),
-            TicketStatus.ASSIGNED).stream().map(TicketResponse::of).toList();
+            TicketStatus.ASSIGNED).stream().map(this::response).toList();
+    }
+
+    /**
+     * The operator's queue (SCRUM-79, BR-30): the tickets not closed, BREACHED first, then AT_RISK, then ON_TRACK, and
+     * by deadline within each flag.
+     */
+    @Transactional(readOnly = true)
+    public List<TicketResponse> queue() {
+        return ticketRepository.findByStatusNot(TicketStatus.CLOSED).stream().map(this::response)
+            .sorted(Comparator.comparing(TicketResponse::sla).thenComparing(TicketResponse::deadline)
+                .thenComparing(TicketResponse::id))
+            .toList();
+    }
+
+    private TicketResponse response(MaintenanceTicket ticket) {
+        return TicketResponse.of(ticket, ticket.slaFlag(clock.instant(), sla.atRiskPercent()));
     }
 
     private MaintenanceTicket find(String ticketId) {
