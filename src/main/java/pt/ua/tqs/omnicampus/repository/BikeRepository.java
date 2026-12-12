@@ -4,7 +4,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import jakarta.persistence.LockModeType;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -22,6 +25,11 @@ public interface BikeRepository extends JpaRepository<Bike, String> {
     boolean existsByFrameNumberIgnoreCase(String frameNumber);
 
     long countByTerminalId(String terminalId);
+
+    /** The bike, locked until the transaction ends, so its state cannot change while it is checked (SCRUM-75). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select b from Bike b where b.id = :id")
+    Optional<Bike> findByIdForUpdate(@Param("id") String id);
 
     /**
      * Per terminal and type, the bikes docked and those available for short use, counted in the database so the

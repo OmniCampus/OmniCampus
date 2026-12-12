@@ -9,3 +9,7 @@ ALTER TABLE maintenance_tickets
     ADD CONSTRAINT ck_tickets_category CHECK (category IN ('BRAKES', 'TYRE', 'BATTERY', 'LOCK', 'LIGHTS', 'OTHER'));
 
 CREATE INDEX idx_tickets_reporter ON maintenance_tickets (reporter_id, opened_at);
+
+-- The same problem of a bike is reported once while its ticket is open, as for faults (uq_tickets_open_fault, V23).
+CREATE UNIQUE INDEX uq_tickets_open_report ON maintenance_tickets (bike_id, category)
+    WHERE category IS NOT NULL AND status <> 'CLOSED';
