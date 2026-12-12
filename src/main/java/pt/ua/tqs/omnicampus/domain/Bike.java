@@ -378,10 +378,6 @@ public class Bike {
         return state;
     }
 
-    public Terminal getRelocatingTo() {
-        return relocatingTo;
-    }
-
     public Terminal getTerminal() {
         return terminal;
     }

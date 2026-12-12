@@ -21,8 +21,6 @@ public interface BikeRepository extends JpaRepository<Bike, String> {
 
     boolean existsByFrameNumberIgnoreCase(String frameNumber);
 
-    long countByTerminalId(String terminalId);
-
     /**
      * The docks of a terminal taken (BR-05): by the bikes docked there and by those relocated to it, in transit
      * (SCRUM-74), whose dock is kept for their arrival.
@@ -31,16 +29,18 @@ public interface BikeRepository extends JpaRepository<Bike, String> {
     long countDocksTaken(@Param("id") String terminalId);
 
     /**
-     * Per terminal and type, the bikes docked and those available for short use, counted in the database so the
+     * Per terminal and type, the docks taken (as in {@link #countDocksTaken}: a bike in transit takes the dock kept for
+     * it at its target, SCRUM-74) and the bikes available for short use, counted in the database so the
      * terminal list does not load the fleet. The availability condition mirrors
      * {@link Bike#isAvailableForShortUse(AvailabilityCriteria)}, including fresh telemetry (SCRUM-81) and the battery
      * threshold (SCRUM-50); AvailabilityIT checks that both count the same bikes.
      */
-    @Query("select new pt.ua.tqs.omnicampus.repository.TerminalBikeCount(b.terminal.id, b.type, count(b), "
-        + "sum(case when b.state = :state and b.usage = :usage and b.relocatingTo is null "
+    @Query("select new pt.ua.tqs.omnicampus.repository.TerminalBikeCount(coalesce(r.id, t.id), b.type, count(b), "
+        + "sum(case when b.state = :state and b.usage = :usage and r.id is null "
         + "and b.lastTelemetryAt > :telemetrySince "
         + "and b.batteryPct >= :batteryThreshold then 1L else 0L end)) "
-        + "from Bike b where b.terminal is not null group by b.terminal.id, b.type")
+        + "from Bike b left join b.terminal t left join b.relocatingTo r "
+        + "where t.id is not null or r.id is not null group by coalesce(r.id, t.id), b.type")
     List<TerminalBikeCount> countDockedByTerminalAndType(
         @Param("state") BikeState offeredState, @Param("usage") BikeUsage offeredUsage,
         @Param("telemetrySince") Instant telemetrySince, @Param("batteryThreshold") int batteryThreshold);
@@ -78,12 +78,16 @@ public interface BikeRepository extends JpaRepository<Bike, String> {
      * Stores a telemetry reading as the bike's last known state, only if it is newer than the one stored (BR-32).
      * One conditional statement keeps concurrent readings in order, and a bulk update does not increment the
      * version, so telemetry never makes a reservation fail. Returns 0 when the reading is out of order.
+     *
+     * <p>A bike in transit keeps no dock, whatever it reports (SCRUM-74): it may still report the terminal it left, whose
+     * dock is already free for another bike, and only the operator confirms its arrival. The statement itself checks
+     * it, so a reading that crosses the start of the relocation does not dock the bike again.
      */
     @Modifying
     @Query("""
         update Bike b set b.batteryPct = :battery, b.charging = :charging, b.latitude = :latitude,
-            b.longitude = :longitude, b.locked = :locked, b.terminal = :terminal, b.lastTelemetryAt = :at,
-            b.batteryRoseAt = :batteryRoseAt
+            b.longitude = :longitude, b.locked = :locked, b.terminal = case when b.relocatingTo is null then :terminal else null end,
+            b.lastTelemetryAt = :at, b.batteryRoseAt = :batteryRoseAt
         where b.id = :id and (b.lastTelemetryAt is null or b.lastTelemetryAt < :at)""")
     int applyTelemetry(@Param("id") String id, @Param("battery") int battery, @Param("charging") boolean charging,
                        @Param("latitude") Double latitude, @Param("longitude") Double longitude,
