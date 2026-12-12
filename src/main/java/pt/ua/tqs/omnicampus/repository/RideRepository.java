@@ -19,6 +19,9 @@ public interface RideRepository extends JpaRepository<Ride, String> {
 
     boolean existsByUserIdAndStatus(String userId, RideStatus status);
 
+    /** Whether the user is riding this bike (SCRUM-75). */
+    boolean existsByUserIdAndBikeIdAndStatus(String userId, String bikeId, RideStatus status);
+
     /** The last ride of the bike that ended: its rider had the bike last (SCRUM-60, BR-22). */
     Optional<Ride> findFirstByBikeIdAndEndedAtIsNotNullOrderByEndedAtDesc(String bikeId);
 

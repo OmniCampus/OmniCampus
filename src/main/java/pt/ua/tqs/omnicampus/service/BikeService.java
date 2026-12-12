@@ -65,7 +65,7 @@ public class BikeService {
         }
         // Every bike docked here takes a dock, whatever its state: a bike in MAINTENANCE still sits in it, and a
         // bike leaves its dock (terminal cleared) when a ride starts or it is retired (SCRUM-72).
-        if (bikeRepository.countByTerminalId(terminal.getId()) >= terminal.getDocks()) {
+        if (bikeRepository.countDocksTaken(terminal.getId()) >= terminal.getDocks()) {
             throw new BusinessRuleViolationException("terminal is full");
         }
 
@@ -181,6 +181,14 @@ public class BikeService {
     @Transactional
     public void returnFromPlan(String bikeId) {
         change(bikeId, Bike::returnFromPlan);
+    }
+
+    /** The bike, locked until the caller's transaction ends: it is not ridden, reserved or retired meanwhile. */
+    @Transactional
+    public BikeResponse lock(String id) {
+        return bikeRepository.findByIdForUpdate(id)
+            .map(BikeResponse::of)
+            .orElseThrow(() -> new ResourceNotFoundException("bike not found"));
     }
 
     /** The operator inspected the bike returned from a plan (SCRUM-60), so it can be activated again. */

@@ -29,10 +29,16 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # health for the deploy check and the probe (SLO7); prometheus for the scraper (SCRUM-85)
+        include: health,prometheus
   endpoint:
     health:
       show-details: never
+  # Latency histograms of every endpoint, for the p95 of SLO1 and SLO2 in Prometheus (SCRUM-85)
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
 
 springdoc:
   swagger-ui:
@@ -43,6 +49,18 @@ logging:
     pt.ua.tqs.omnicampus: INFO
 
 app:
+  # SCRUM-85: the SLO targets of the Product Specification (4.2) the technology metrics are checked against
+  analytics:
+    slo:
+      reserve-p95: ${SLO_RESERVE_P95:500ms}
+      map-p95: ${SLO_MAP_P95:300ms}
+      error-rate-percent: ${SLO_ERROR_RATE_PERCENT:1}
+      telemetry-lag-p95: ${SLO_TELEMETRY_LAG_P95:5s}
+    # SCRUM-83, BR-34: the contractual availability of the fleet and the date ranges of the business KPIs
+    kpis:
+      availability-target-percent: ${KPI_AVAILABILITY_TARGET:90}
+      max-range-days: ${KPI_MAX_RANGE_DAYS:92}
+      default-range-days: ${KPI_DEFAULT_RANGE_DAYS:7}
   # The scheduled jobs, such as the no-show check (SCRUM-48) and the waiting-list sweep (SCRUM-55); the tests turn
   # them off.
   scheduling:
@@ -114,8 +132,15 @@ app:
     sla:
       high: ${MAINTENANCE_SLA_HIGH:8h}
       normal: ${MAINTENANCE_SLA_NORMAL:48h}
+      # BR-30: a ticket with less than this share (%) of its SLA time left is AT_RISK
+      at-risk-percent: ${MAINTENANCE_SLA_AT_RISK_PERCENT:25}
     faults:
       high: ${MAINTENANCE_HIGH_FAULTS:BRAKE,LOCK}
+    # BR-29: the problem categories end users report that are safety problems (HIGH, bike out of service)
+    reports:
+      safety: ${MAINTENANCE_SAFETY_REPORTS:BRAKES,LOCK}
+      # how many safety reports one user may have open at once, as each takes a bike out of service
+      max-open-safety: ${MAINTENANCE_MAX_OPEN_SAFETY_REPORTS:3}
   # BR-11: rental plans, their prices (EUR), the refundable deposit (BR-14) and the academic calendar 2026/27 (the
   # client adds the next one with SCRUM-84); plans start and end on whole campus days.
   plans:

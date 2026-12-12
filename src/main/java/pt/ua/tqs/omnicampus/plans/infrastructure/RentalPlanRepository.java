@@ -22,6 +22,9 @@ public interface RentalPlanRepository extends JpaRepository<RentalPlan, String> 
 
     boolean existsByUserIdAndStatusIn(String userId, Collection<PlanStatus> statuses);
 
+    /** Whether the user has a plan of this bike in one of these statuses (SCRUM-75). */
+    boolean existsByUserIdAndBikeIdAndStatusIn(String userId, String bikeId, Collection<PlanStatus> statuses);
+
     Optional<RentalPlan> findByUserIdAndBikeIdAndStatus(String userId, String bikeId, PlanStatus status);
 
     /** The plans whose payment deadline passed: the sweep expires them and frees their bikes (BR-14). */

@@ -10,4 +10,14 @@ import java.time.Instant;
  * @param batteryThreshold a bike is offered only if its battery is at least this percentage
  */
 public record AvailabilityCriteria(Instant telemetrySince, int batteryThreshold) {
+
+    /** Whether telemetry of this time is still fresh; a bike that never reported (null) is not. */
+    public boolean isFresh(Instant lastTelemetryAt) {
+        return lastTelemetryAt != null && lastTelemetryAt.isAfter(telemetrySince);
+    }
+
+    /** Whether this battery is enough for use; one never reported (null) is not, as its charge is unknown. */
+    public boolean hasBattery(Integer batteryPct) {
+        return batteryPct != null && batteryPct >= batteryThreshold;
+    }
 }

@@ -157,7 +157,7 @@ public class TerminalService {
         if (!terminal.isActive()) {
             throw new BusinessRuleViolationException(TERMINAL_NOT_ACTIVE);
         }
-        if (bikeRepository.countByTerminalId(id) >= terminal.getDocks()) {
+        if (bikeRepository.countDocksTaken(id) >= terminal.getDocks()) {
             throw new TerminalFullException(nearestWithFreeDocks(terminal, email));
         }
         return terminal;
@@ -177,7 +177,7 @@ public class TerminalService {
     @Transactional
     public TerminalResponse deactivate(String id) {
         Terminal terminal = terminalRepository.findByIdForUpdate(id).orElseThrow(TerminalNotFoundException::new);
-        if (bikeRepository.countByTerminalId(id) > 0) {
+        if (bikeRepository.countDocksTaken(id) > 0) {
             throw new TerminalNotEmptyException();
         }
         terminal.setActive(false);
@@ -210,6 +210,6 @@ public class TerminalService {
                 .thenComparing(DockedBikeResponse::batteryPct, Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(DockedBikeResponse::frameNumber))
             .toList();
-        return TerminalDetailsResponse.of(terminal, bikeRepository.countByTerminalId(id), bikes);
+        return TerminalDetailsResponse.of(terminal, bikeRepository.countDocksTaken(id), bikes);
     }
 }

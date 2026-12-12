@@ -205,6 +205,13 @@ public class PlanService {
             .map(plan -> new ActivePlan(plan.getId(), plan.dueAt(policy.timeZone())));
     }
 
+    /** Whether the bike is held for a plan of the user: awaiting payment, active or past its last day (SCRUM-75). */
+    @Transactional(readOnly = true)
+    public boolean holdsBike(String userId, String bikeId) {
+        return planRepository.existsByUserIdAndBikeIdAndStatusIn(userId, bikeId,
+            List.of(PlanStatus.PENDING_PAYMENT, PlanStatus.ACTIVE, PlanStatus.NOT_RETURNED));
+    }
+
     /** The caller's waiting-list requests, the latest first, with the position of the one still waiting. */
     @Transactional(readOnly = true)
     public List<WaitingRequestResponse> listOwnRequests(String email) {

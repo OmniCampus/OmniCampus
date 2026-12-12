@@ -2,6 +2,7 @@ package pt.ua.tqs.omnicampus.unit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -23,12 +24,15 @@ import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.VehicleFaultReported;
 import pt.ua.tqs.omnicampus.maintenance.api.AssignTicketRequest;
+import pt.ua.tqs.omnicampus.maintenance.api.CloseTicketRequest;
 import pt.ua.tqs.omnicampus.maintenance.api.OpenTicketRequest;
 import pt.ua.tqs.omnicampus.maintenance.api.TicketResponse;
 import pt.ua.tqs.omnicampus.maintenance.application.FaultRules;
 import pt.ua.tqs.omnicampus.maintenance.application.SlaRules;
 import pt.ua.tqs.omnicampus.maintenance.application.TicketService;
 import pt.ua.tqs.omnicampus.maintenance.domain.MaintenanceTicket;
+import pt.ua.tqs.omnicampus.maintenance.domain.ProblemCategory;
+import pt.ua.tqs.omnicampus.maintenance.domain.SlaFlag;
 import pt.ua.tqs.omnicampus.maintenance.domain.TicketSeverity;
 import pt.ua.tqs.omnicampus.maintenance.domain.TicketStatus;
 import pt.ua.tqs.omnicampus.maintenance.infrastructure.TicketRepository;
@@ -43,7 +47,7 @@ class TicketServiceTest {
     private final BikeService bikes = mock(BikeService.class);
     private final UserService users = mock(UserService.class);
     private final TicketService service = new TicketService(tickets, bikes, users,
-        new SlaRules(Duration.ofHours(8), Duration.ofHours(48)),
+        new SlaRules(Duration.ofHours(8), Duration.ofHours(48), 25),
         new FaultRules(List.of("BRAKE", "LOCK")), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
@@ -157,5 +161,40 @@ class TicketServiceTest {
         assertThatThrownBy(() -> service.open(new OpenTicketRequest("b-1", TicketSeverity.HIGH, null)))
             .hasMessage("bike is retired");
         verify(tickets, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Closing a ticket that left the bike in service does not put the bike back into service (SCRUM-75)")
+    void testCloseReportThatLeftTheBike() {
+        MaintenanceTicket ticket = MaintenanceTicket.reported("k-9", "b-1", "u-1", ProblemCategory.TYRE, null,
+            TicketSeverity.NORMAL, NOW, Duration.ofHours(48), false);
+        ticket.assignTo("tech-1");
+        when(tickets.findById("k-9")).thenReturn(Optional.of(ticket));
+        when(tickets.save(ticket)).thenReturn(ticket);
+        when(users.idOf("tech@uvs.example")).thenReturn("tech-1");
+
+        service.close("k-9", "tech@uvs.example", new CloseTicketRequest("tyre pumped"));
+
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.CLOSED);
+        verify(bikes, never()).ticketClosed(any());
+    }
+
+    @Test
+    @DisplayName("The operator's queue puts BREACHED, then AT_RISK, then ON_TRACK tickets first, each by deadline (BR-30)")
+    void testQueue() {
+        // At NOW (10:00): due 09:00 is BREACHED, due 11:00 of a HIGH ticket is AT_RISK, due 2 days later is ON_TRACK.
+        MaintenanceTicket onTrack = MaintenanceTicket.open("k-1", "b-1", TicketSeverity.NORMAL, null,
+            NOW.minus(Duration.ofHours(1)), Duration.ofHours(48));
+        MaintenanceTicket atRisk = MaintenanceTicket.open("k-2", "b-2", TicketSeverity.HIGH, null,
+            NOW.minus(Duration.ofHours(7)), Duration.ofHours(8));
+        MaintenanceTicket breached = MaintenanceTicket.open("k-3", "b-3", TicketSeverity.HIGH, null,
+            NOW.minus(Duration.ofHours(9)), Duration.ofHours(8));
+        MaintenanceTicket breachedLater = MaintenanceTicket.open("k-4", "b-4", TicketSeverity.HIGH, null,
+            NOW.minus(Duration.ofHours(8).plusMinutes(30)), Duration.ofHours(8));
+        when(tickets.findByStatusNot(TicketStatus.CLOSED)).thenReturn(List.of(onTrack, breachedLater, atRisk, breached));
+
+        assertThat(service.queue()).extracting(TicketResponse::id, TicketResponse::sla).containsExactly(
+            tuple("k-3", SlaFlag.BREACHED), tuple("k-4", SlaFlag.BREACHED), tuple("k-2", SlaFlag.AT_RISK),
+            tuple("k-1", SlaFlag.ON_TRACK));
     }
 }
