@@ -38,6 +38,7 @@ public class OpenApiConfig {
     public static final String RULES = "Rules of use";
     public static final String ACTIVITY = "Activity dashboard";
     public static final String ACCOUNTS = "Accounts";
+    public static final String KPIS = "KPIs and metrics";
 
     @Bean
     public OpenAPI omniCampusOpenApi() {
@@ -77,7 +78,9 @@ public class OpenApiConfig {
                 tag(ACTIVITY, "The end user's own activity: current reservation or ride, plan or waiting request, "
                     + "past rides and money movements (BR-02)"),
                 tag(ACCOUNTS, "The platform admin searches accounts, changes their role and enables or disables them; "
-                    + "every change is recorded (BR-02)")));
+                    + "every change is recorded (BR-02)"),
+                tag(KPIS, "The client manager follows the technology metrics against the SLOs; computed from what "
+                    + "the platform recorded (BR-34)")));
     }
 
     private static Tag tag(String name, String description) {

@@ -56,8 +56,13 @@ public class SecurityConfig {
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 // Public endpoints
                 .requestMatchers("/api/auth/**").permitAll()
-                // The deploy check and the availability probe (SCRUM-20); no other actuator endpoint is exposed
+                // The deploy check and the availability probe (SCRUM-20). Only this endpoint and /actuator/prometheus
+                // are exposed, and both are public (QA Manual, monitoring)
                 .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                // Aggregate measures for the Prometheus scraper on the VM (SCRUM-85); no personal data, routes as patterns
+                .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
+                // KPIs and technology metrics of the client backoffice (SCRUM-83, SCRUM-85)
+                .requestMatchers("/api/kpis", "/api/kpis/**").hasAnyRole("CLIENT_MANAGER", "ADMIN")
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
                 // The pages of the SPA (SpaController): a link or a reload carries no token, so the page decides; the
                 // data stays behind the rules of /api
