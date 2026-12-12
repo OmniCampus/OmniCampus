@@ -16,7 +16,6 @@ import pt.ua.tqs.omnicampus.domain.AvailabilityCriteria;
 import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
 import pt.ua.tqs.omnicampus.fleet.domain.FleetDashboard;
-import pt.ua.tqs.omnicampus.fleet.domain.FleetDashboard.BikeFlag;
 import pt.ua.tqs.omnicampus.fleet.domain.FleetDashboard.BikeRow;
 import pt.ua.tqs.omnicampus.fleet.domain.FleetDashboard.StateCount;
 import pt.ua.tqs.omnicampus.fleet.domain.FleetDashboard.TerminalRow;
@@ -28,8 +27,8 @@ class FleetDashboardTest {
     private static final Instant NOW = Instant.parse("2027-03-10T10:00:00Z");
     private static final AvailabilityCriteria CRITERIA = new AvailabilityCriteria(NOW.minus(Duration.ofMinutes(5)), 20);
     private static final Duration NOT_CHARGING_AFTER = Duration.ofMinutes(60);
-    private static final TerminalRow LIBRARY = new TerminalRow("t-1", "Library", 8);
-    private static final TerminalRow RECTORATE = new TerminalRow("t-2", "Rectorate", 3);
+    private static final TerminalRow LIBRARY = new TerminalRow("t-1", "Library", 8, true);
+    private static final TerminalRow RECTORATE = new TerminalRow("t-2", "Rectorate", 3, false);
 
     private static BikeRow bike(String id, BikeUsage usage, BikeState state, String terminal, Integer battery,
                                 Instant telemetry) {
@@ -66,6 +65,7 @@ class FleetDashboardTest {
             NOT_CHARGING_AFTER);
 
         assertThat(terminals).extracting(TerminalStatus::name).containsExactly("Library", "Rectorate");
+        assertThat(terminals).extracting(TerminalStatus::active).containsExactly(true, false);
         TerminalStatus library = terminals.getFirst();
         assertThat(library.docked()).isZero();
         assertThat(library.occupancyPercent()).isEqualByComparingTo("0.00");
@@ -107,7 +107,7 @@ class FleetDashboardTest {
             bike("n", BikeUsage.SHORT, BikeState.MAINTENANCE, "t-1", null, null),
             bike("b", BikeUsage.SHORT, BikeState.IN_USE, null, 12, NOW), bike("a", BikeUsage.SHORT, BikeState.AVAILABLE, "t-1", 3, NOW));
 
-        assertThat(FleetDashboard.belowThreshold(bikes, CRITERIA)).extracting(BikeFlag::id).containsExactly("a", "b");
+        assertThat(FleetDashboard.belowThreshold(bikes, CRITERIA)).extracting(BikeRow::id).containsExactly("a", "b");
     }
 
     @ParameterizedTest(name = "last telemetry {0} s ago -> stale: {1}")
@@ -127,7 +127,7 @@ class FleetDashboardTest {
             bike("older", BikeUsage.SHORT, BikeState.AVAILABLE, "t-1", 50, NOW.minusSeconds(3600)),
             bike("gone", BikeUsage.SHORT, BikeState.RETIRED, null, null, null));
 
-        assertThat(FleetDashboard.staleTelemetry(bikes, CRITERIA)).extracting(BikeFlag::id)
+        assertThat(FleetDashboard.staleTelemetry(bikes, CRITERIA)).extracting(BikeRow::id)
             .containsExactly("never", "older", "old");
     }
 }
