@@ -306,9 +306,9 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
         String plan = subscribe(holder, "tok_visa");
         jdbc.update("UPDATE rental_plans SET payment_expires_at = now() - interval '1 minute' WHERE id = ?", plan);
 
-        // The sweep is global over the shared database, so its count also includes plans other classes left behind;
-        // the status assertions below are what this test owns.
-        assertThat(expiryJob.expireUnpaidPlans()).isPositive();
+        // The sweep is global over the shared database, so its count says nothing about this plan: the status of the
+        // plan and of its bike are what this test owns.
+        expiryJob.expireUnpaidPlans();
 
         assertThat(jdbc.queryForObject("SELECT status FROM rental_plans WHERE id = ?", String.class, plan))
             .isEqualTo("EXPIRED");
@@ -328,6 +328,7 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
 
         assertThat(jdbc.queryForObject("SELECT status FROM rental_plans WHERE id = ?", String.class, plan))
             .isEqualTo("PENDING_PAYMENT");
+        assertThat(api.bikeState(bikeOf(plan))).isEqualTo("RESERVED");
     }
 
     @Test
