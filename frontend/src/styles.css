@@ -889,6 +889,80 @@ tbody tr:hover {
   background: var(--full);
 }
 
+.reserve-panel {
+  margin-top: 16px;
+}
+
+.reserve-choices {
+  display: grid;
+  gap: 7px;
+}
+
+.bike-choice {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  text-align: left;
+}
+
+.bike-choice:hover {
+  border-color: var(--green-ink);
+  background: var(--green-pale);
+}
+
+.bike-choice b {
+  font-size: 14px;
+}
+
+.bike-choice span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.reserve-form {
+  gap: 13px;
+}
+
+.reserve-bike {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.reserve-bike b {
+  font-size: 16px;
+}
+
+.reserve-bike span,
+.fine {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.reserve-confirmed {
+  padding: 14px;
+  border: 1px solid var(--green-ink);
+  background: var(--green-pale);
+  display: grid;
+  gap: 8px;
+}
+
+.reserve-confirmed p {
+  font-size: 13px;
+}
+
+.reserve-confirmed a {
+  font-size: 13px;
+  font-weight: 600;
+}
+
 /* ---------- activity ---------- */
 .activity-grid {
   display: grid;
@@ -930,6 +1004,35 @@ tbody tr:hover {
   color: var(--ink);
 }
 
+.use-side {
+  display: grid;
+  justify-items: end;
+  gap: 7px;
+}
+
+.fine-payment {
+  padding: 14px 15px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.use-side .btn {
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+.ride-end {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 0 15px 14px;
+}
+
+.ride-end .field {
+  flex: 1 1 220px;
+}
+
 .section-body {
   padding: 14px 15px;
 }
@@ -956,6 +1059,95 @@ dl.kv dd {
 .money {
   font-weight: 600;
   color: var(--cur, var(--ink));
+}
+
+/* ---------- fleet ---------- */
+.fleet-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(360px, .95fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.fleet-bike-form {
+  margin-top: 13px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line-soft);
+}
+
+/* ---------- tickets ---------- */
+.tickets-layout {
+  display: grid;
+  grid-template-columns: minmax(300px, .8fr) minmax(0, 1.2fr);
+  gap: 16px;
+  align-items: start;
+}
+
+/* ---------- work list ---------- */
+.ticket-card {
+  display: grid;
+}
+
+.ticket-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 15px;
+}
+
+.ticket-head h2 {
+  font-size: 15px;
+  letter-spacing: -.01em;
+}
+
+.ticket-head p {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ticket-close {
+  padding: 14px 15px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+/* ---------- plans ---------- */
+.plans-layout {
+  display: grid;
+  grid-template-columns: minmax(280px, .75fr) minmax(0, 1.25fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.bike-id {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.row-actions .btn {
+  padding: 7px 9px;
+  font-size: 11px;
+}
+
+.offer-deadline {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+/* ---------- profile ---------- */
+.profile-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, .7fr) minmax(0, 1.3fr);
+  gap: 16px;
+  align-items: start;
 }
 
 /* ---------- auth ---------- */
@@ -1081,6 +1273,10 @@ dl.kv dd {
 @media (max-width: 980px) {
   .map-layout,
   .activity-grid,
+  .plans-layout,
+  .profile-layout,
+  .fleet-layout,
+  .tickets-layout,
   .auth {
     grid-template-columns: 1fr;
   }

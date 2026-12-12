@@ -13,10 +13,20 @@ function navigation(role: string): NavItem[] {
   if (role === 'END_USER') {
     return [
       { label: 'Find a bike', to: '/map' },
+      { label: 'Plans', to: '/plans' },
       { label: 'My activity', to: '/activity' },
+      { label: 'Profile', to: '/profile' },
     ]
   }
+  const staff = role === 'OPERATOR'
+    ? [{ label: 'Fleet', to: '/operator/fleet' }, { label: 'Tickets', to: '/operator/tickets' }]
+    : role === 'TECHNICIAN'
+      ? [{ label: 'Work list', to: '/technician/work-list' }]
+      : role === 'CLIENT_MANAGER'
+        ? [{ label: 'Rules', to: '/client/rules' }, { label: 'Claims', to: '/client/claims' }]
+        : []
   return [
+    ...staff,
     { label: 'Map', to: '/map' },
     { label: 'Home', to: homePath(role) },
   ]

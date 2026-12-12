@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { FormEvent, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { api, getSession } from './api'
 import Layout from './Layout'
@@ -30,6 +30,12 @@ interface Details {
   bikes: DockedBike[]
 }
 
+interface Reservation {
+  id: string
+  status: string
+  frameNumber?: string
+}
+
 /** The state in words, never by colour alone. */
 const OFFER_TEXT: Record<Offer, string> = {
   AVAILABLE: 'available',
@@ -52,6 +58,20 @@ function offerClass(offer: Offer): string {
   return 'state state-warn'
 }
 
+/** Date.now() in the datetime-local shape, in the browser's zone. */
+function localInput(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+const MINUTE = 60_000
+
+function when(instant: string): string {
+  return new Date(instant).toLocaleString('en-GB', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Lisbon',
+  })
+}
+
 /**
  * US-03: a terminal's bikes with type, battery and whether each can be taken, and its free docks. It is a page of its
  * own (/terminals/:id), opened from the map's marker or from the list, so it is reachable without the map.
@@ -64,6 +84,14 @@ export default function TerminalDetails() {
   const { id } = useParams()
   const [details, setDetails] = useState<Details | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [reserving, setReserving] = useState<DockedBike | null>(null)
+  const [start, setStart] = useState('')
+  const [end, setEnd] = useState('')
+  const [reservingNow, setReservingNow] = useState(false)
+  const [reserveError, setReserveError] = useState<string | null>(null)
+  const [reservation, setReservation] = useState<Reservation | null>(null)
+  const [reservationStart, setReservationStart] = useState('')
+  const [reservationEnd, setReservationEnd] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
@@ -73,6 +101,9 @@ export default function TerminalDetails() {
     let active = true
     setDetails(null)
     setError(null)
+    setReserving(null)
+    setReservation(null)
+    setReserveError(null)
     api<Details>(`/api/terminals/${id}`)
       .then((loaded) => active && setDetails(loaded))
       .catch((e: Error) => active && setError(e.message))
@@ -90,6 +121,44 @@ export default function TerminalDetails() {
 
   if (!session) {
     return <Navigate to="/login" replace />
+  }
+
+  const available = details?.bikes.filter((bike) => bike.offer === 'AVAILABLE') ?? []
+
+  function choose(bike: DockedBike) {
+    const now = Date.now()
+    setReserving(bike)
+    setReserveError(null)
+    setReservation(null)
+    setStart(localInput(new Date(now + 5 * MINUTE)))
+    setEnd(localInput(new Date(now + 125 * MINUTE)))
+  }
+
+  async function reserve(event: FormEvent) {
+    event.preventDefault()
+    if (!reserving) {
+      return
+    }
+    setReservingNow(true)
+    setReserveError(null)
+    try {
+      const created = await api<Reservation>('/api/reservations', {
+        method: 'POST',
+        body: JSON.stringify({
+          bikeId: reserving.id,
+          start: new Date(start).toISOString(),
+          end: new Date(end).toISOString(),
+        }),
+      })
+      setReservationStart(start)
+      setReservationEnd(end)
+      setReservation({ ...created, frameNumber: created.frameNumber ?? reserving.frameNumber })
+      setReserving(null)
+    } catch (e) {
+      setReserveError((e as Error).message)
+    } finally {
+      setReservingNow(false)
+    }
   }
 
   return (
@@ -159,6 +228,64 @@ export default function TerminalDetails() {
                 </table>
               </div>
             )}
+          </section>
+
+          <section className="panel reserve-panel" aria-labelledby="reserve-heading">
+            <div className="panel-head"><h2 id="reserve-heading">Reserve a bike</h2><span>Free</span></div>
+            <div className="section-body">
+              {!reserving && !reservation && (
+                available.length === 0 ? (
+                  <p className="empty">No bike can be reserved at this terminal right now.</p>
+                ) : (
+                  <div className="reserve-choices">
+                    {available.map((bike) => (
+                      <button className="bike-choice" type="button" key={bike.id} onClick={() => choose(bike)}>
+                        <b>Reserve {bike.frameNumber}</b>
+                        <span>{typeText(bike.type)} · {bike.batteryPct === null ? 'battery unknown' : `${bike.batteryPct}%`}</span>
+                      </button>
+                    ))}
+                  </div>
+                )
+              )}
+
+              {reserving && !reservation && (
+                <form className="reserve-form form-grid" onSubmit={reserve}>
+                  <div className="reserve-bike">
+                    <b>{reserving.frameNumber}</b>
+                    <span>{typeText(reserving.type)} · {reserving.batteryPct === null ? 'battery unknown' : `${reserving.batteryPct}%`}</span>
+                  </div>
+                  <div className="field-row">
+                    <div className="field">
+                      <label htmlFor="reservation-start">Start</label>
+                      <input id="reservation-start" type="datetime-local" required value={start} onChange={(e) => setStart(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="reservation-end">End</label>
+                      <input id="reservation-end" type="datetime-local" required value={end} onChange={(e) => setEnd(e.target.value)} />
+                    </div>
+                  </div>
+                  <p className="fine">A short reservation lasts at most 120 minutes and starts at most 24 hours ahead. One active reservation at a time.</p>
+                  {reserveError && <p className="alert" role="alert">{reserveError}</p>}
+                  <div className="actions">
+                    <button className="btn btn-primary" type="submit" disabled={reservingNow}>
+                      {reservingNow ? 'Reserving…' : 'Confirm reservation'}
+                    </button>
+                    <button className="btn btn-ghost" type="button" onClick={() => setReserving(null)}>Cancel</button>
+                  </div>
+                </form>
+              )}
+
+              {reservation && (
+                <div className="reserve-confirmed">
+                  <p role="status">Reservation confirmed for {reservation.frameNumber}.</p>
+                  <p>
+                    Pick up by {new Date(reservationStart).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' })},
+                    return by {when(new Date(reservationEnd).toISOString())}.
+                  </p>
+                  <Link to="/activity">Go to my activity</Link>
+                </div>
+              )}
+            </div>
           </section>
         </>
       )}

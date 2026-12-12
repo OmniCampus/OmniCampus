@@ -5,6 +5,11 @@ import ActivityPage from './ActivityPage'
 import HomePage from './HomePage'
 import LoginPage from './LoginPage'
 import MapPage from './MapPage'
+import OperatorFleetPage from './OperatorFleetPage'
+import OperatorTicketsPage from './OperatorTicketsPage'
+import WorkListPage from './WorkListPage'
+import PlanPage from './PlanPage'
+import ProfilePage from './ProfilePage'
 import RegisterPage from './RegisterPage'
 import TerminalDetails from './TerminalDetails'
 import './styles.css'
@@ -17,6 +22,11 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/map" element={<MapPage />} />
+        <Route path="/plans" element={<PlanPage />} />
+        <Route path="/operator/fleet" element={<OperatorFleetPage />} />
+        <Route path="/operator/tickets" element={<OperatorTicketsPage />} />
+        <Route path="/technician/work-list" element={<WorkListPage />} />
+        <Route path="/profile" element={<ProfilePage />} />
         <Route path="/activity" element={<ActivityPage />} />
         <Route path="/terminals/:id" element={<TerminalDetails />} />
         <Route path="/home/:role" element={<HomePage />} />
