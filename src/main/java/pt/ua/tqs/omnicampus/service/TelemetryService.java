@@ -15,6 +15,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import pt.ua.tqs.omnicampus.analytics.application.TelemetryLag;
 import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.DockCharging;
 import pt.ua.tqs.omnicampus.domain.FaultEvent;
@@ -39,14 +40,16 @@ public class TelemetryService implements TelemetryPort {
     private final TerminalRepository terminalRepository;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final TelemetryLag lag;
     private final Map<TelemetryOutcome, AtomicLong> counters = new EnumMap<>(TelemetryOutcome.class);
 
     public TelemetryService(BikeRepository bikeRepository, TerminalRepository terminalRepository,
-                            ApplicationEventPublisher events, Clock clock) {
+                            ApplicationEventPublisher events, Clock clock, TelemetryLag lag) {
         this.bikeRepository = bikeRepository;
         this.terminalRepository = terminalRepository;
         this.events = events;
         this.clock = clock;
+        this.lag = lag;
         for (TelemetryOutcome outcome : TelemetryOutcome.values()) {
             counters.put(outcome, new AtomicLong());
         }
@@ -86,7 +89,12 @@ public class TelemetryService implements TelemetryPort {
             before.batteryRoseAt(), reading.terminalId(), reading.batteryPct(), at);
         int updated = bikeRepository.applyTelemetry(before.id(), reading.batteryPct(), reading.charging(),
             reading.latitude(), reading.longitude(), reading.locked(), terminal, at, batteryRoseAt);
-        return updated == 1 ? TelemetryOutcome.APPLIED : TelemetryOutcome.OUT_OF_ORDER;
+        if (updated != 1) {
+            return TelemetryOutcome.OUT_OF_ORDER;
+        }
+        // SLO5: how long after the reading was taken the bike's state was updated (SCRUM-85).
+        lag.record(reading.timestamp());
+        return TelemetryOutcome.APPLIED;
     }
 
     /**

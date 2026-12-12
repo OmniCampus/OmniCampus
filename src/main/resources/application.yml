@@ -29,10 +29,16 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # health for the deploy check and the probe (SLO7); prometheus for the scraper (SCRUM-85)
+        include: health,prometheus
   endpoint:
     health:
       show-details: never
+  # Latency histograms of every endpoint, for the p95 of SLO1 and SLO2 in Prometheus (SCRUM-85)
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
 
 springdoc:
   swagger-ui:
@@ -43,6 +49,13 @@ logging:
     pt.ua.tqs.omnicampus: INFO
 
 app:
+  # SCRUM-85: the SLO targets of the Product Specification (4.2) the technology metrics are checked against
+  analytics:
+    slo:
+      reserve-p95: ${SLO_RESERVE_P95:500ms}
+      map-p95: ${SLO_MAP_P95:300ms}
+      error-rate-percent: ${SLO_ERROR_RATE_PERCENT:1}
+      telemetry-lag-p95: ${SLO_TELEMETRY_LAG_P95:5s}
   # The scheduled jobs, such as the no-show check (SCRUM-48) and the waiting-list sweep (SCRUM-55); the tests turn
   # them off.
   scheduling:

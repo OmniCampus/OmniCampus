@@ -80,4 +80,11 @@ public interface BikeRepository extends JpaRepository<Bike, String> {
                        @Param("latitude") Double latitude, @Param("longitude") Double longitude,
                        @Param("locked") boolean locked, @Param("terminal") Terminal terminal, @Param("at") Instant at,
                        @Param("batteryRoseAt") Instant batteryRoseAt);
+
+    /** The bikes not retired that never reported or whose last reading is older than {@code since} (SCRUM-85). */
+    @Query("""
+        select count(b) from Bike b
+        where b.state <> pt.ua.tqs.omnicampus.domain.BikeState.RETIRED
+          and (b.lastTelemetryAt is null or b.lastTelemetryAt < :since)""")
+    long countStaleTelemetry(@Param("since") Instant since);
 }
