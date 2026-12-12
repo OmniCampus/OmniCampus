@@ -30,8 +30,8 @@ public final class FleetDashboard {
     private FleetDashboard() {
     }
 
-    /** A terminal and how many docks it has. */
-    public record TerminalRow(String id, String name, int docks) {
+    /** A terminal, how many docks it has and whether it is in service. */
+    public record TerminalRow(String id, String name, int docks, boolean active) {
     }
 
     /** A bike as the dashboard needs it: its pool, state, the terminal where it is docked, battery and telemetry. */
@@ -43,19 +43,12 @@ public final class FleetDashboard {
     public record StateCount(BikeUsage usage, BikeState state, long bikes) {
     }
 
-    /** A terminal: its docked bikes per pool and state, the share of its docks holding a bike, docks not charging. */
-    public record TerminalStatus(String id, String name, int docks, long docked, BigDecimal occupancyPercent,
+    /**
+     * A terminal: whether it is active, its docked bikes per pool and state, the share of its docks holding a bike, docks
+     * not charging.
+     */
+    public record TerminalStatus(String id, String name, boolean active, int docks, long docked, BigDecimal occupancyPercent,
                                  long notChargingDocks, List<StateCount> bikes) {
-    }
-
-    /** A bike that needs the operator's attention, with where it is docked (null when it is not docked). */
-    public record BikeFlag(String id, String frameNumber, BikeState state, String terminalId, Integer batteryPct,
-                           Instant lastTelemetryAt) {
-
-        static BikeFlag of(BikeRow bike) {
-            return new BikeFlag(bike.id(), bike.frameNumber(), bike.state(), bike.terminalId(), bike.batteryPct(),
-                bike.lastTelemetryAt());
-        }
     }
 
     /** The bikes per pool and lifecycle state, short-reservation bikes first. */
@@ -79,18 +72,17 @@ public final class FleetDashboard {
             List<BikeRow> here = docked.getOrDefault(terminal.id(), List.of());
             long notCharging = here.stream().filter(bike -> DockCharging.isNotCharging(true, bike.batteryPct(),
                 bike.batteryRoseAt(), now, notChargingAfter)).count();
-            return new TerminalStatus(terminal.id(), terminal.name(), terminal.docks(), here.size(),
+            return new TerminalStatus(terminal.id(), terminal.name(), terminal.active(), terminal.docks(), here.size(),
                 occupancy(here.size(), terminal.docks()), notCharging, states(here));
         }).toList();
     }
 
     /** Short-use bikes, not retired, whose battery is below the reservation threshold; the emptiest first. */
-    public static List<BikeFlag> belowThreshold(Collection<BikeRow> bikes, AvailabilityCriteria criteria) {
+    public static List<BikeRow> belowThreshold(Collection<BikeRow> bikes, AvailabilityCriteria criteria) {
         return bikes.stream()
             .filter(bike -> bike.usage() == BikeUsage.SHORT && bike.state() != BikeState.RETIRED)
-            .filter(bike -> bike.batteryPct() != null && bike.batteryPct() < criteria.batteryThreshold())
+            .filter(bike -> bike.batteryPct() != null && !criteria.hasBattery(bike.batteryPct()))
             .sorted(Comparator.comparing(BikeRow::batteryPct).thenComparing(BikeRow::id))
-            .map(BikeFlag::of)
             .toList();
     }
 
@@ -98,13 +90,12 @@ public final class FleetDashboard {
      * Bikes, not retired, with no telemetry newer than the limit of BR-04 (5 minutes by default); those that never
      * reported first, then the oldest.
      */
-    public static List<BikeFlag> staleTelemetry(Collection<BikeRow> bikes, AvailabilityCriteria criteria) {
+    public static List<BikeRow> staleTelemetry(Collection<BikeRow> bikes, AvailabilityCriteria criteria) {
         return bikes.stream()
             .filter(bike -> bike.state() != BikeState.RETIRED)
-            .filter(bike -> bike.lastTelemetryAt() == null || !bike.lastTelemetryAt().isAfter(criteria.telemetrySince()))
+            .filter(bike -> !criteria.isFresh(bike.lastTelemetryAt()))
             .sorted(Comparator.comparing(BikeRow::lastTelemetryAt, Comparator.nullsFirst(Comparator.naturalOrder()))
                 .thenComparing(BikeRow::id))
-            .map(BikeFlag::of)
             .toList();
     }
 

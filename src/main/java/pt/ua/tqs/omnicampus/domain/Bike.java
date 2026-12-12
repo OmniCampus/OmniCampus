@@ -120,7 +120,7 @@ public class Bike {
      * module (SCRUM-84).
      */
     public boolean isAvailableForShortUse(AvailabilityCriteria criteria) {
-        return isFreeWithFreshTelemetry(criteria) && hasBatteryFor(criteria);
+        return isFreeWithFreshTelemetry(criteria) && criteria.hasBattery(batteryPct);
     }
 
     /**
@@ -132,7 +132,7 @@ public class Bike {
         if (!isFreeWithFreshTelemetry(criteria)) {
             throw new BusinessRuleViolationException(NOT_AVAILABLE);
         }
-        if (!hasBatteryFor(criteria)) {
+        if (!criteria.hasBattery(batteryPct)) {
             throw new BusinessRuleViolationException(BATTERY_TOO_LOW);
         }
         state = BikeState.RESERVED;
@@ -294,12 +294,7 @@ public class Bike {
 
     private boolean isFreeWithFreshTelemetry(AvailabilityCriteria criteria) {
         return state == OFFERED_STATE && usage == OFFERED_USAGE
-            && lastTelemetryAt != null && lastTelemetryAt.isAfter(criteria.telemetrySince());
-    }
-
-    // A bike whose battery was never reported is not offered: its charge is unknown.
-    private boolean hasBatteryFor(AvailabilityCriteria criteria) {
-        return batteryPct != null && batteryPct >= criteria.batteryThreshold();
+            && criteria.isFresh(lastTelemetryAt);
     }
 
     public String getId() {

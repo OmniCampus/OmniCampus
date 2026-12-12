@@ -28,8 +28,9 @@ public class JdbcFleetRecords implements FleetRecords {
 
     @Override
     public List<TerminalRow> terminals() {
-        return jdbc.query("SELECT id, name, docks FROM terminals ORDER BY name, id",
-            (rs, row) -> new TerminalRow(rs.getString("id"), rs.getString("name"), rs.getInt("docks")));
+        return jdbc.query("SELECT id, name, docks, active FROM terminals ORDER BY name, id",
+            (rs, row) -> new TerminalRow(rs.getString("id"), rs.getString("name"), rs.getInt("docks"),
+                rs.getBoolean("active")));
     }
 
     @Override
