@@ -17,6 +17,9 @@ public interface ReservationRepository extends JpaRepository<Reservation, String
 
     boolean existsByUserIdAndStatus(String userId, ReservationStatus status);
 
+    /** Whether the user has a reservation of this bike in this status (SCRUM-75). */
+    boolean existsByUserIdAndBikeIdAndStatus(String userId, String bikeId, ReservationStatus status);
+
     /** The user's reservation in this status, with its bike; a user has at most one active one (BR-07). */
     @Query("select r from Reservation r join fetch r.bike where r.userId = :userId and r.status = :status")
     Optional<Reservation> findByUserIdAndStatus(@Param("userId") String userId,
