@@ -57,17 +57,18 @@ public class JdbcKpiRecords implements KpiRecords {
     @Override
     public List<PlanSpan> plans(LocalDate from, LocalDate to) {
         return jdbc.query("""
-            SELECT b.type, p.plan_type, p.start_date, p.end_date
+            SELECT b.type, p.start_date, p.end_date
             FROM rental_plans p JOIN bikes b ON b.id = p.bike_id
             WHERE p.status IN ('ACTIVE', 'CLOSED', 'NOT_RETURNED') AND p.start_date <= ? AND p.end_date >= ?""",
-            (rs, row) -> new PlanSpan(rs.getString("type"), rs.getString("plan_type"),
-                rs.getObject("start_date", LocalDate.class), rs.getObject("end_date", LocalDate.class)),
+            (rs, row) -> new PlanSpan(rs.getString("type"), rs.getObject("start_date", LocalDate.class),
+                rs.getObject("end_date", LocalDate.class)),
             to, from);
     }
 
     @Override
     public List<TicketSpan> openTickets(Instant start, Instant end) {
-        return jdbc.query(TICKET_COLUMNS + "WHERE opened_at < ? AND (closed_at IS NULL OR closed_at > ?)",
+        return jdbc.query(TICKET_COLUMNS + "WHERE opened_at < ? AND (closed_at IS NULL OR closed_at > ?) "
+                + "AND EXISTS (SELECT 1 FROM bikes b WHERE b.id = bike_id AND b.state <> 'RETIRED')",
             (rs, row) -> ticket(rs), Timestamp.from(end), Timestamp.from(start));
     }
 

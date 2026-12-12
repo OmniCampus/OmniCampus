@@ -12,11 +12,14 @@ import pt.ua.tqs.omnicampus.analytics.api.BusinessKpisResponse;
 import pt.ua.tqs.omnicampus.analytics.domain.BusinessKpis;
 import pt.ua.tqs.omnicampus.analytics.domain.BusinessKpis.Fleet;
 import pt.ua.tqs.omnicampus.analytics.domain.KpiRange;
+import pt.ua.tqs.omnicampus.domain.InvalidRequestException;
 import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 
 /** The business KPIs of the client backoffice (SCRUM-83), computed from recorded events, never typed in (BR-34). */
 @Service
 public class BusinessKpiService {
+
+    public static final String IN_THE_FUTURE = "the range must not end in the future";
 
     private final KpiRecords records;
     private final KpiRules rules;
@@ -30,7 +33,7 @@ public class BusinessKpiService {
         this.clock = clock;
     }
 
-    /** The KPIs from {@code from} to {@code to}, both included; without them, the last days up to today. */
+    /** The KPIs from {@code from} to {@code to}, both included and not after today; without them, the last days. */
     @Transactional(readOnly = true)
     public BusinessKpisResponse kpis(LocalDate from, LocalDate to) {
         ZoneId zone = policy.timeZone();
@@ -39,6 +42,9 @@ public class BusinessKpiService {
         LocalDate end = to == null ? today : to;
         LocalDate start = from == null ? end.minusDays(rules.defaultRangeDays() - 1L) : from;
         KpiRange range = KpiRange.of(start, end, rules.maxRangeDays());
+        if (end.isAfter(today)) {
+            throw new InvalidRequestException(IN_THE_FUTURE);
+        }
         Instant rangeStart = range.start(zone);
         Instant rangeEnd = range.end(zone);
 

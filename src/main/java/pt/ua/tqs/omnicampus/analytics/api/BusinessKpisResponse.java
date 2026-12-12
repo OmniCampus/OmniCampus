@@ -13,9 +13,10 @@ import pt.ua.tqs.omnicampus.analytics.domain.BusinessKpis.Utilization;
 
 /**
  * The business KPIs of a date range (SCRUM-83): utilization per day and bike type, availability against the target,
- * uses per day and terminal, repairs and fines of the range; active plans and the waiting list as they are now.
+ * uses per day and terminal, repairs and fines of the range; active plans and the waiting list are named "now", because
+ * they are read as they are now, whatever the range.
  */
 public record BusinessKpisResponse(LocalDate from, LocalDate to, List<Utilization> utilization,
-                                   Availability availability, List<Uses> usesPerDay, List<PlanCount> activePlans,
-                                   List<WaitingCount> waitingList, Repairs repairs, Fines fines) {
+                                   Availability availability, List<Uses> usesPerDay, List<PlanCount> activePlansNow,
+                                   List<WaitingCount> waitingListNow, Repairs repairs, Fines fines) {
 }

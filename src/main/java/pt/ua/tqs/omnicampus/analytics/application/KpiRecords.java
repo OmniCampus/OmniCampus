@@ -24,7 +24,11 @@ public interface KpiRecords {
     /** The plans that held their bike on some day from {@code from} to {@code to}. */
     List<PlanSpan> plans(LocalDate from, LocalDate to);
 
-    /** The tickets that were open at some time from {@code start} to {@code end}. */
+    /**
+     * The tickets that were open at some time from {@code start} to {@code end}, of the bikes still in the fleet. The
+     * tickets of retired bikes are left out, as those bikes are not in {@link #fleet()}: retiring a bike does not close
+     * its ticket and the time of the retirement is not recorded, so their downtime would never end.
+     */
     List<TicketSpan> openTickets(Instant start, Instant end);
 
     /** The tickets closed from {@code start} (included) to {@code end} (excluded). */

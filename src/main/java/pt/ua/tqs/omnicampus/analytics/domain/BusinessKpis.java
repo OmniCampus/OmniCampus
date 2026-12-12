@@ -17,6 +17,10 @@ import java.util.stream.Collectors;
 /**
  * The business KPIs of the client backoffice (SCRUM-83), computed from recorded rides, plans, tickets and fines
  * (BR-34). Pure functions of the records, the range and the time zone, so each rule is tested on its own.
+ *
+ * <p>The platform does not record how many bikes the fleet had on a past day, so every day of the range is measured
+ * against the fleet of today: the figures of old days are approximate after bikes were added or retired. Rides of bikes
+ * retired since still count, so a share of the fleet is capped at 100 %. A day still running counts up to now only.
  */
 public final class BusinessKpis {
 
@@ -35,7 +39,7 @@ public final class BusinessKpis {
     }
 
     /** A plan that held a bike of this type from its first to its last day. */
-    public record PlanSpan(String bikeType, String planType, LocalDate startDate, LocalDate endDate) {
+    public record PlanSpan(String bikeType, LocalDate startDate, LocalDate endDate) {
     }
 
     /** A ticket of a bike from its opening to its closing (null while open), with its SLA deadline. */
@@ -71,8 +75,8 @@ public final class BusinessKpis {
     public record Repairs(long closed, Long meanMinutes, Long p90Minutes, BigDecimal withinSlaPercent) {
     }
 
-    /** Fines issued in the range, their amount, how many are paid; contested is null until contests exist (US-23). */
-    public record Fines(long issued, BigDecimal issuedAmount, long paid, Long contested) {
+    /** Fines issued in the range, their amount and how many are paid. */
+    public record Fines(long issued, BigDecimal issuedAmount, long paid) {
     }
 
     public static List<Utilization> utilization(KpiRange range, ZoneId zone, Fleet fleet, List<RideSpan> rides,
@@ -83,7 +87,7 @@ public final class BusinessKpis {
         for (LocalDate day : range.days()) {
             Instant dayStart = day.atStartOfDay(zone).toInstant();
             Instant dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant();
-            long daySeconds = Duration.between(dayStart, dayEnd).toSeconds();
+            long daySeconds = overlap(dayStart, now, dayStart, dayEnd);
             for (String type : types) {
                 long shortBikes = fleet.shortUse().getOrDefault(type, 0L);
                 long inUse = rides.stream().filter(ride -> ride.bikeType().equals(type) && "SHORT".equals(ride.usage()))
@@ -93,7 +97,7 @@ public final class BusinessKpis {
                 long held = plans.stream().filter(plan -> plan.bikeType().equals(type)
                     && !day.isBefore(plan.startDate()) && !day.isAfter(plan.endDate())).count();
                 result.add(new Utilization(day, type, shortBikes, hours(inUse),
-                    share(inUse, shortBikes * daySeconds), planBikes, held, share(held, planBikes)));
+                    cappedShare(inUse, shortBikes * daySeconds), planBikes, held, cappedShare(held, planBikes)));
             }
         }
         return result;
@@ -109,7 +113,7 @@ public final class BusinessKpis {
             Instant dayStart = day.atStartOfDay(zone).toInstant();
             Instant dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant();
             long down = byBike.values().stream().mapToLong(spans -> downtime(spans, dayStart, dayEnd, now)).sum();
-            long fleetSeconds = fleetBikes * Duration.between(dayStart, dayEnd).toSeconds();
+            long fleetSeconds = fleetBikes * overlap(dayStart, now, dayStart, dayEnd);
             totalDown += down;
             totalFleet += fleetSeconds;
             days.add(new AvailabilityDay(day, fleetBikes, hours(down), available(down, fleetSeconds)));
@@ -139,16 +143,15 @@ public final class BusinessKpis {
         List<Long> minutes = closed.stream().map(ticket -> Duration.between(ticket.opened(), ticket.closed()).toMinutes())
             .sorted().toList();
         long mean = Math.round(minutes.stream().mapToLong(Long::longValue).average().orElse(0));
-        int rank = (int) Math.ceil(0.9 * minutes.size());
         long within = closed.stream().filter(ticket -> !ticket.closed().isAfter(ticket.deadline())).count();
-        return new Repairs(closed.size(), mean, minutes.get(rank - 1), share(within, closed.size()));
+        return new Repairs(closed.size(), mean, Percentiles.of(minutes, 90), share(within, closed.size()));
     }
 
     public static Fines fines(List<FineRow> fines) {
         BigDecimal amount = fines.stream().map(FineRow::amount).reduce(BigDecimal.ZERO, BigDecimal::add)
             .setScale(2, RoundingMode.HALF_UP);
         long paid = fines.stream().filter(fine -> "PAID".equals(fine.status())).count();
-        return new Fines(fines.size(), amount, paid, null);
+        return new Fines(fines.size(), amount, paid);
     }
 
     /** The seconds the bike spent with at least one ticket open in the day; overlapping tickets count once. */
@@ -189,6 +192,11 @@ public final class BusinessKpis {
     private static BigDecimal share(long part, long whole) {
         return whole == 0 ? null
             : BigDecimal.valueOf(part).multiply(HUNDRED).divide(BigDecimal.valueOf(whole), 2, RoundingMode.HALF_UP);
+    }
+
+    /** A share of the fleet of today, at most 100 %: bikes retired since are in the part but not in the whole. */
+    private static BigDecimal cappedShare(long part, long whole) {
+        return share(Math.min(part, whole), whole);
     }
 
     private static BigDecimal available(long down, long fleet) {
