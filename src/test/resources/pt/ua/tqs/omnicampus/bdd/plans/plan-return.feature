@@ -64,5 +64,6 @@ Feature: SCRUM-53 Return the bike at the end of the plan
     Given my plan ended and its bike is docked at a terminal
     And a tier 3 applicant waits for an "E_BIKE"
     And I confirm the end of my plan
-    When the operator activates the bike after the inspection
+    When the operator inspects the bike and finds no damage
+    And the operator activates the bike after the inspection
     Then the applicant receives the offer of the bike

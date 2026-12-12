@@ -186,6 +186,8 @@ class PlanCheckoutTest {
 
         assertThat(inspection.refund()).contains(refund);
         assertThat(inspection.plan().getDepositRefund()).isEqualByComparingTo("40.00");
+        // The bike can be activated again.
+        verify(bikes).inspected("b-1");
         verify(fines, never()).recordDamage(any(), any(), any(), any(), any());
     }
 
@@ -221,14 +223,46 @@ class PlanCheckoutTest {
     }
 
     @Test
+    @DisplayName("A plan with no deposit charges the damage in full, and there is nothing to refund (BR-22)")
+    void testInspectionWithoutDeposit() {
+        RentalPlan plan = RentalPlan.subscribe("p-1", "u-1", "b-1", PlanType.SEMESTER, LocalDate.parse("2026-11-20"),
+            CALENDAR, new BigDecimal("60.00"), new BigDecimal("0.00"), Duration.ofHours(48), NOW);
+        plan.activate();
+        plan.close();
+        when(plans.findReturnToInspect("b-1")).thenReturn(Optional.of(plan));
+
+        PlanCheckout.Inspection inspection = checkout
+            .beginInspection("b-1", List.of(new PlanCheckout.Damage("BRAKES", new BigDecimal("25.00")))).orElseThrow();
+
+        assertThat(inspection.refund()).isEmpty();
+        assertThat(plan.getDepositStatus()).isNull();
+        assertThat(plan.awaitsInspection()).isFalse();
+        verify(fines).recordDamage("u-1", null, "p-1", "BRAKES",
+            DamageSplit.of(new BigDecimal("25.00"), BigDecimal.ZERO));
+        verify(attempts, never()).beginPlanRefund(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("New damage on a return already inspected is refused, not lost, while its refund is retried")
+    void testInspectionRetryWithDamage() {
+        RentalPlan plan = closedAwaitingInspection();
+        plan.inspect(NOW, new BigDecimal("25.00"));
+        List<PlanCheckout.Damage> damage = List.of(new PlanCheckout.Damage("WHEEL", new BigDecimal("40.00")));
+
+        assertThatThrownBy(() -> checkout.beginInspection("b-1", damage))
+            .isInstanceOf(BusinessRuleViolationException.class).hasMessage("the return was already inspected");
+        verify(fines, never()).recordDamage(any(), any(), any(), any(), any());
+        verify(attempts, never()).beginPlanRefund(any(), any(), any());
+    }
+
+    @Test
     @DisplayName("Inspecting again after a declined refund retries the refund and does not fine twice")
     void testInspectionRetriesRefund() {
         RentalPlan plan = closedAwaitingInspection();
         plan.inspect(NOW, new BigDecimal("25.00"));
         ChargeStep refund = refundOf("25.00");
 
-        PlanCheckout.Inspection inspection = checkout
-            .beginInspection("b-1", List.of(new PlanCheckout.Damage("BRAKES", new BigDecimal("25.00")))).orElseThrow();
+        PlanCheckout.Inspection inspection = checkout.beginInspection("b-1", List.of()).orElseThrow();
 
         assertThat(inspection.refund()).contains(refund);
         verify(fines, never()).recordDamage(any(), any(), any(), any(), any());

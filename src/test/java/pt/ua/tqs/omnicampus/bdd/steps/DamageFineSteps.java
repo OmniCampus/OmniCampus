@@ -52,6 +52,26 @@ public class DamageFineSteps {
         inspect(List.of(item));
     }
 
+    @When("the operator inspects the bike again and finds {string}")
+    public void theOperatorInspectsTheBikeAgain(String item) {
+        inspect(List.of(item));
+    }
+
+    @When("the operator activates the returned bike without inspecting it")
+    public void theOperatorActivatesWithoutInspecting() {
+        api.token(fleet.myToken());
+        api.send("GET", "/api/plans", null);
+        String bike = api.json().get(0).get("bikeId").asString();
+        api.token(fleet.operatorToken());
+        api.send("PATCH", "/api/bikes/" + bike + "/activate", null);
+    }
+
+    @Then("the activation is refused with {string}")
+    public void theActivationIsRefusedWith(String message) {
+        assertThat(api.status()).isEqualTo(409);
+        assertThat(api.json().get("detail").asString()).isEqualTo(message);
+    }
+
     @Then("I have a fine of {bigdecimal} EUR for my {word}, {string}, with the reason {string}")
     public void iHaveAFine(BigDecimal amount, String linkedTo, String status, String reason) {
         String link = "plan".equals(linkedTo) ? "planId" : "rideId";
@@ -93,6 +113,17 @@ public class DamageFineSteps {
     public void theInspectionIsRefusedWith(String message) {
         assertThat(inspectionStatus).isEqualTo(400);
         assertThat(inspection.get("detail").asString()).isEqualTo(message);
+    }
+
+    @Then("the inspection is refused because {string}")
+    public void theInspectionIsRefusedBecause(String message) {
+        assertThat(inspectionStatus).isEqualTo(409);
+        assertThat(inspection.get("detail").asString()).isEqualTo(message);
+    }
+
+    @Then("I have {int} fine(s)")
+    public void iHaveFines(int fines) {
+        assertThat(myFines()).hasSize(fines);
     }
 
     @Then("I have no fine")

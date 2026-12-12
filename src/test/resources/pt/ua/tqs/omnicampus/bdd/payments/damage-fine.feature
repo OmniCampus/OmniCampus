@@ -28,6 +28,20 @@ Feature: SCRUM-60 Damage fine
     When the operator inspects the bike and finds "WHEEL"
     Then I have a fine of 40.00 EUR for my ride, "UNPAID", with the reason "damage: WHEEL"
 
+  Scenario: The same damage is never fined twice
+    Given I rode a short-use bike and docked it
+    And the operator inspects the bike and finds "WHEEL"
+    When the operator inspects the bike again and finds "WHEEL"
+    Then the inspection is refused because "the return was already inspected"
+    And I have 1 fine
+
+  Scenario: A returned plan bike goes back into service only after its inspection
+    Given I have a paid "MONTH" plan of an "E_BIKE"
+    And my plan ended and its bike is docked at a terminal
+    And I confirm the end of my plan
+    When the operator activates the returned bike without inspecting it
+    Then the activation is refused with "the returned bike was not inspected yet"
+
   Scenario: Only items of the price list can be recorded
     Given I rode a short-use bike and docked it
     When the operator inspects the bike and finds "SEAT"

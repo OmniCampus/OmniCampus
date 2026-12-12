@@ -2,13 +2,20 @@ package pt.ua.tqs.omnicampus.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -129,7 +136,9 @@ class InspectionIT extends AbstractOmniCampusIT {
         inspect(bikeOf(plan), "\"BRAKES\"").andExpect(status().isConflict())
             .andExpect(jsonPath("$.detail").value("deposit refund declined"));
         card(holder, "tok_visa");
-        inspect(bikeOf(plan), "\"BRAKES\"").andExpect(status().isOk())
+        inspect(bikeOf(plan), "\"WHEEL\"").andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("the return was already inspected"));
+        inspect(bikeOf(plan), "").andExpect(status().isOk())
             .andExpect(jsonPath("$.depositStatus").value("REFUNDED")).andExpect(jsonPath("$.fines.length()").value(1));
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM fines WHERE plan_id = ? AND type = 'DAMAGE'", Long.class,
@@ -151,6 +160,97 @@ class InspectionIT extends AbstractOmniCampusIT {
             .andExpect(jsonPath("$.userId").value(rider.getId())).andExpect(jsonPath("$.fines[0].amount").value(40.00))
             .andExpect(jsonPath("$.fines[0].status").value("UNPAID")).andExpect(jsonPath("$.fines[0].payable").value(true))
             .andExpect(jsonPath("$.depositStatus").isEmpty());
+    }
+
+    /** A short-use bike ridden and docked by a new rider. */
+    private String riddenBike() throws Exception {
+        AppUser rider = api.endUser();
+        String terminal = api.terminal(4);
+        String bike = api.availableBike(terminal);
+        api.endRide(rider, ApiFixture.id(api.startRide(rider, bike)), terminal).andExpect(status().isOk());
+        return bike;
+    }
+
+    private long damageFinesOf(String bike) {
+        return jdbc.queryForObject("SELECT count(*) FROM fines f JOIN rides r ON r.id = f.ride_id WHERE r.bike_id = ? "
+            + "AND f.type = 'DAMAGE'", Long.class, bike);
+    }
+
+    @Test
+    @DisplayName("A second inspection of the same ride is refused and fines nobody again")
+    void testRideInspectedOnce() throws Exception {
+        String bike = riddenBike();
+        inspect(bike, "\"WHEEL\",\"BRAKES\"").andExpect(status().isOk());
+
+        inspect(bike, "\"WHEEL\",\"BRAKES\"").andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("the return was already inspected"));
+
+        assertThat(damageFinesOf(bike)).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("Two operators inspecting the same ride at once: one records the damage, the others get 409")
+    void testConcurrentRideInspections() throws Exception {
+        String bike = riddenBike();
+        String token = api.operator();
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        List<Integer> statuses = new ArrayList<>();
+        try {
+            List<Future<Integer>> results = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                results.add(pool.submit(() -> {
+                    start.await();
+                    return inspect(bike, "\"WHEEL\"", token).andReturn().getResponse().getStatus();
+                }));
+            }
+            start.countDown();
+            for (Future<Integer> result : results) {
+                statuses.add(result.get());
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(statuses).containsOnly(200, 409).containsOnlyOnce(200);
+        assertThat(damageFinesOf(bike)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("A plan bike docked during its plan has no return to inspect: its ride is never fined")
+    void testPlanBikeNeverFinedThroughTheRide() throws Exception {
+        AppUser holder = api.endUser();
+        card(holder, "tok_visa");
+        String bike = api.freePlanBike("E_BIKE");
+        // Only this bike is free, so the plan holds it.
+        jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE bike_usage = 'PLAN' AND type = 'E_BIKE' "
+            + "AND state = 'AVAILABLE' AND id <> ?", bike);
+        String plan = JsonPath.read(api.subscribe(holder, "SEMESTER", "E_BIKE").andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.plan.id");
+        assertThat(bikeOf(plan)).isEqualTo(bike);
+        mvc.perform(post("/api/plans/" + plan + "/payment").header("Authorization", api.bearer(holder)))
+            .andExpect(status().isOk());
+        String ride = ApiFixture.id(api.startRide(holder, bike).andExpect(status().isCreated()));
+        api.endRide(holder, ride, api.terminal(4)).andExpect(status().isOk());
+
+        inspect(bike, "\"WHEEL\"").andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("the bike has no return to inspect"));
+
+        assertThat(damageFinesOf(bike)).isZero();
+    }
+
+    @Test
+    @DisplayName("A returned plan bike is not activated before its inspection, so its deposit is never left behind")
+    void testActivateAfterTheInspection() throws Exception {
+        String bike = bikeOf(closedPlan(api.endUser()));
+
+        mvc.perform(patch("/api/bikes/" + bike + "/activate").header("Authorization", api.operator()))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("the returned bike was not inspected yet"));
+        inspect(bike, "").andExpect(status().isOk());
+
+        mvc.perform(patch("/api/bikes/" + bike + "/activate").header("Authorization", api.operator()))
+            .andExpect(status().isOk());
     }
 
     @Test

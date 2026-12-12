@@ -147,6 +147,35 @@ class BikeTest {
     }
 
     @Test
+    @DisplayName("A returned plan bike is activated only after its inspection, so the deposit is settled (SCRUM-60)")
+    void testActivateOnlyAfterTheInspection() {
+        Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.PLAN, library);
+        ReflectionTestUtils.setField(bike, "state", BikeState.RESERVED);
+        bike.returnFromPlan();
+
+        assertThatThrownBy(bike::activate).isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("the returned bike was not inspected yet");
+        assertThat(bike.getState()).isEqualTo(BikeState.MAINTENANCE);
+
+        bike.inspected();
+        bike.activate();
+        assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
+    }
+
+    @Test
+    @DisplayName("Closing the last ticket of a returned plan bike leaves it in MAINTENANCE until its inspection (SCRUM-60)")
+    void testTicketClosedBeforeTheInspection() {
+        Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.PLAN, library);
+        ReflectionTestUtils.setField(bike, "state", BikeState.RESERVED);
+        bike.returnFromPlan();
+        bike.ticketOpened();
+
+        bike.ticketClosed();
+
+        assertThat(bike.getState()).isEqualTo(BikeState.MAINTENANCE);
+    }
+
+    @Test
     @DisplayName("A plan bike still in use is not returned (SCRUM-53)")
     void testReturnFromPlanInUse() {
         Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.PLAN, library);
