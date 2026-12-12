@@ -24,13 +24,21 @@ public interface BikeRepository extends JpaRepository<Bike, String> {
     long countByTerminalId(String terminalId);
 
     /**
+     * The docks of a terminal taken (BR-05): by the bikes docked there and by those relocated to it, in transit
+     * (SCRUM-74), whose dock is kept for their arrival.
+     */
+    @Query("select count(b) from Bike b left join b.terminal t left join b.relocatingTo r where t.id = :id or r.id = :id")
+    long countDocksTaken(@Param("id") String terminalId);
+
+    /**
      * Per terminal and type, the bikes docked and those available for short use, counted in the database so the
      * terminal list does not load the fleet. The availability condition mirrors
      * {@link Bike#isAvailableForShortUse(AvailabilityCriteria)}, including fresh telemetry (SCRUM-81) and the battery
      * threshold (SCRUM-50); AvailabilityIT checks that both count the same bikes.
      */
     @Query("select new pt.ua.tqs.omnicampus.repository.TerminalBikeCount(b.terminal.id, b.type, count(b), "
-        + "sum(case when b.state = :state and b.usage = :usage and b.lastTelemetryAt > :telemetrySince "
+        + "sum(case when b.state = :state and b.usage = :usage and b.relocatingTo is null "
+        + "and b.lastTelemetryAt > :telemetrySince "
         + "and b.batteryPct >= :batteryThreshold then 1L else 0L end)) "
         + "from Bike b where b.terminal is not null group by b.terminal.id, b.type")
     List<TerminalBikeCount> countDockedByTerminalAndType(
@@ -42,7 +50,8 @@ public interface BikeRepository extends JpaRepository<Bike, String> {
      * subscription are skipped, so two subscribers never get the same bike.
      */
     @Query(value = "SELECT * FROM bikes WHERE bike_usage = 'PLAN' AND type = :type AND state = 'AVAILABLE'"
-        + " AND open_tickets = 0 AND terminal_id IS NOT NULL ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED",
+        + " AND open_tickets = 0 AND terminal_id IS NOT NULL AND relocating_to_terminal_id IS NULL"
+        + " ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED",
         nativeQuery = true)
     Optional<Bike> findFreePlanBikeForUpdate(@Param("type") String type);
 
