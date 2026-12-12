@@ -7,8 +7,8 @@ package pt.ua.tqs.omnicampus.maintenance.domain;
 public enum SlaFlag {
     /** Past its deadline, or closed after it; it stays so. */
     BREACHED,
-    /** Open with less than the at-risk share of its SLA time left. */
+    /** Less than the at-risk share of its SLA time left, or closed with less than it. */
     AT_RISK,
-    /** Open with time to spare, or closed in time. */
+    /** With time to spare, or closed with it. */
     ON_TRACK
 }

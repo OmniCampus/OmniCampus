@@ -18,6 +18,13 @@ import pt.ua.tqs.omnicampus.maintenance.domain.TicketSeverity;
 public record SlaRules(@DefaultValue("8h") Duration high, @DefaultValue("48h") Duration normal,
                        @DefaultValue("25") int atRiskPercent) {
 
+    /** 0 % would never flag a ticket and 100 % or more would flag every one, so neither starts the application. */
+    public SlaRules {
+        if (atRiskPercent < 1 || atRiskPercent > 99) {
+            throw new IllegalArgumentException("app.maintenance.sla.at-risk-percent must be between 1 and 99");
+        }
+    }
+
     public Duration of(TicketSeverity severity) {
         return severity == TicketSeverity.HIGH ? high : normal;
     }
