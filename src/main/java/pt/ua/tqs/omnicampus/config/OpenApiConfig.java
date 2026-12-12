@@ -68,7 +68,8 @@ public class OpenApiConfig {
                 tag(PAYMENTS, "End users register their card and pay a fine with it; each charge carries an "
                     + "idempotency key, so a retry is never charged twice (BR-25)"),
                 tag(TICKETS, "Operators open and assign maintenance tickets; technicians see their work list"),
-                tag(OPERATOR, "Docks that are not charging and telemetry counters, for operators and technicians"),
+                tag(OPERATOR, "The fleet dashboard, docks that are not charging and telemetry counters, for operators and "
+                    + "technicians"),
                 tag(PRIORITY_CLAIMS, "End users declare the criteria that give priority in the waiting list, and "
                     + "the client manager verifies or rejects them (BR-03)"),
                 tag(RULES, "The client manager reads and changes the rules of use, and reads their audit trail "
