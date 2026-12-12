@@ -52,7 +52,7 @@ class ProblemReportServiceTest {
     private final BikeHolders holders = mock(BikeHolders.class);
     private final UserService users = mock(UserService.class);
     private final ProblemReportService service = new ProblemReportService(tickets, bikes, holders, users,
-        new SlaRules(Duration.ofHours(8), Duration.ofHours(48)),
+        new SlaRules(Duration.ofHours(8), Duration.ofHours(48), 25),
         new ReportRules(List.of(ProblemCategory.BRAKES, ProblemCategory.LOCK), 3),
         Clock.fixed(NOW, ZoneOffset.UTC));
 

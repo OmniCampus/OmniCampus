@@ -148,6 +148,22 @@ public class MaintenanceTicket {
         this.status = TicketStatus.CLOSED;
     }
 
+    /**
+     * Where the ticket stands against its deadline at {@code now} (SCRUM-79, BR-30): BREACHED past it, and AT_RISK when
+     * less than {@code atRiskPercent} % of its SLA time is left, the deadline itself included. A closed ticket is judged
+     * at its closing, with the same rule, so its flag no longer changes: one closed late stays BREACHED, and one closed
+     * with too little time left stays AT_RISK.
+     */
+    public SlaFlag slaFlag(Instant now, int atRiskPercent) {
+        Instant at = closedAt == null ? now : closedAt;
+        if (at.isAfter(deadline)) {
+            return SlaFlag.BREACHED;
+        }
+        long left = Duration.between(at, deadline).toSeconds();
+        long sla = Duration.between(openedAt, deadline).toSeconds();
+        return left * 100 < sla * atRiskPercent ? SlaFlag.AT_RISK : SlaFlag.ON_TRACK;
+    }
+
     /** From opening to closing, or null while the ticket is not closed. */
     public Duration timeToRepair() {
         return closedAt == null ? null : Duration.between(openedAt, closedAt);

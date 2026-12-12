@@ -32,6 +32,9 @@ public interface TicketRepository extends JpaRepository<MaintenanceTicket, Strin
     /** The tickets opened by a user's problem reports, the latest first (SCRUM-75). */
     List<MaintenanceTicket> findByReporterIdOrderByOpenedAtDescIdAsc(String reporterId);
 
+    /** The tickets not in this status: with CLOSED, the open and assigned tickets of the operator's queue. */
+    List<MaintenanceTicket> findByStatusNot(TicketStatus status);
+
     /** The tickets of a bike, the latest first. */
     List<MaintenanceTicket> findByBikeIdOrderByOpenedAtDescIdAsc(String bikeId);
 
