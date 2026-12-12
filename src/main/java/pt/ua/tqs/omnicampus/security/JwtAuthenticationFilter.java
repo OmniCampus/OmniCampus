@@ -34,11 +34,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String token = resolveToken(request);
 
         if (StringUtils.hasText(token)) {
-            // A token of an account disabled after login is refused at once, not when it expires.
-            tokenProvider.authenticate(token).filter(auth -> !users.isDisabled(auth.getName())).ifPresent(authentication -> {
-                authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                SecurityContextHolder.getContext().setAuthentication(authentication);
-            });
+            // A token of an account disabled, or given another role, after login is refused at once, not when it expires.
+            tokenProvider.authenticate(token)
+                .filter(auth -> users.mayStillUse(auth.getName(), tokenProvider.getRoleFromToken(token)))
+                .ifPresent(authentication -> {
+                    authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                });
         }
 
         filterChain.doFilter(request, response);

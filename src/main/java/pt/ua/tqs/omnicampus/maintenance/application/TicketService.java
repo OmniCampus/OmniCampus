@@ -115,7 +115,10 @@ public class TicketService {
     public TicketResponse close(String ticketId, String technicianEmail, CloseTicketRequest request) {
         MaintenanceTicket ticket = find(ticketId);
         ticket.close(users.idOf(technicianEmail), request.resolution().trim(), clock.instant());
-        bikes.ticketClosed(ticket.getBikeId());
+        // A report that left the bike in service did not take it out, so closing it does not put it back (SCRUM-75).
+        if (ticket.holdsBike()) {
+            bikes.ticketClosed(ticket.getBikeId());
+        }
         LOG.info("ticket {} closed after {} minutes", ticket.getId(), ticket.timeToRepair().toMinutes());
         return response(ticketRepository.save(ticket));
     }
