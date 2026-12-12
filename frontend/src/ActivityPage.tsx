@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { api, getSession } from './api'
 import Layout from './Layout'
@@ -74,6 +74,12 @@ interface Activity {
   money: MoneyMovement[]
 }
 
+/** What the payment endpoint answers: the fine as it is now. */
+interface PaidFine {
+  status: string
+  payable: boolean
+}
+
 const KIND: Record<MoneyMovement['kind'], string> = { FINE: 'Fine' }
 /** Times are shown on the campus clock, whatever the browser's zone (display only: the server sends instants). */
 const CAMPUS = 'Europe/Lisbon'
@@ -117,6 +123,9 @@ export default function ActivityPage() {
   const [payingFine, setPayingFine] = useState<string | null>(null)
   const [cardToken, setCardToken] = useState('')
   const [paying, setPaying] = useState(false)
+  const [payingId, setPayingId] = useState<string | null>(null)
+  const [paid, setPaid] = useState<string | null>(null)
+  const [payError, setPayError] = useState<string | null>(null)
   const [noShows, setNoShows] = useState<NoShows | null>(null)
   const [terminalsLoading, setTerminalsLoading] = useState(false)
   const current = activity?.current ?? null
@@ -168,19 +177,65 @@ export default function ActivityPage() {
       .catch(() => undefined)
   }, [signedIn])
 
-  async function payFine(id: string) {
+  /** Reads the activity again without touching the page's error: a refresh must not report a settled action as failed. */
+  const refresh = useCallback(() => {
+    api<Activity>('/api/me/activity')
+      .then((loaded) => {
+        if (alive.current) {
+          setActivity(loaded)
+        }
+      })
+      .catch(() => undefined)
+  }, [])
+
+  /**
+   * SCRUM-61/688: pays one fine with the registered card. The row follows the payment's answer at once, so a failed
+   * refresh never reports a paid fine as unpaid. Only when no card is registered yet is the token asked for.
+   */
+  async function pay(movement: MoneyMovement) {
+    setPayingFine(null)
+    setPaid(null)
+    setPayError(null)
+    setPayingId(movement.id)
+    try {
+      const fine = await api<PaidFine>(`/api/fines/${movement.id}/payment`, { method: 'POST' })
+      setPaid(`Fine paid: ${money(movement.amount)}`)
+      setActivity((current) => current && {
+        ...current,
+        money: current.money.map((m) => (m.id === movement.id ? { ...m, status: fine.status, payable: fine.payable } : m)),
+      })
+      refresh()
+    } catch (e) {
+      const message = (e as Error).message
+      if (message === 'no payment card registered') {
+        setPayingFine(movement.id)
+        setCardToken('')
+      } else {
+        setPayError(message)
+      }
+    } finally {
+      setPayingId(null)
+    }
+  }
+
+  async function payWithCard(event: FormEvent) {
+    event.preventDefault()
+    if (!payingFine) {
+      return
+    }
     setPaying(true)
-    setError(null)
+    setPayError(null)
     try {
       await api('/api/me/payment-card', { method: 'PUT', body: JSON.stringify({ cardToken }) })
-      await api(`/api/fines/${id}/payment`, { method: 'POST' })
-      setPayingFine(null)
-      setCardToken('')
-      await load()
     } catch (e) {
-      setError((e as Error).message)
+      setPayError((e as Error).message)
+      return
     } finally {
       setPaying(false)
+    }
+    const fine = activity?.money.find((movement) => movement.id === payingFine)
+    if (fine) {
+      await pay(fine)
     }
   }
 
@@ -390,6 +445,8 @@ export default function ActivityPage() {
                 {noShows.noShowsInWindow} no-shows in the fine window — you have been warned.
               </p>
             )}
+            {paid && <p className="notice" role="status">{paid}</p>}
+            {payError && <p className="alert" role="alert">The fine was not paid: {payError}</p>}
             {activity.money.length === 0 ? (
               <p className="empty">You have no fines.</p>
             ) : (
@@ -415,11 +472,10 @@ export default function ActivityPage() {
                         <td><span className={movement.status === 'UNPAID' ? 'state state-danger' : 'state'}>{movement.status}</span></td>
                         <td>
                           {movement.payable ? (
-                            <button className="btn btn-ghost" type="button" onClick={() => {
-                              setPayingFine(movement.id)
-                              setCardToken('')
-                              setError(null)
-                            }}>
+                            <button className="btn btn-ghost" type="button"
+                              aria-label={`Pay the fine of ${money(movement.amount)} for ${movement.reason}`}
+                              disabled={payingId === movement.id}
+                              onClick={() => { void pay(movement) }}>
                               Pay fine
                             </button>
                           ) : (
@@ -433,10 +489,8 @@ export default function ActivityPage() {
               </div>
             )}
             {payingFine && (
-              <form className="fine-payment form-grid" onSubmit={(event) => {
-                event.preventDefault()
-                void payFine(payingFine)
-              }}>
+              <form className="fine-payment form-grid" onSubmit={payWithCard}>
+                <p className="notice">No payment card is registered yet. Save a card token to pay this fine.</p>
                 <div className="field">
                   <label htmlFor="card-token">Payment card token</label>
                   <input id="card-token" autoComplete="off" required value={cardToken}
@@ -447,7 +501,10 @@ export default function ActivityPage() {
                   <button className="btn btn-primary" type="submit" disabled={paying}>
                     {paying ? 'Paying…' : 'Confirm payment'}
                   </button>
-                  <button className="btn btn-ghost" type="button" onClick={() => setPayingFine(null)}>Cancel</button>
+                  <button className="btn btn-ghost" type="button" onClick={() => {
+                    setPayingFine(null)
+                    setCardToken('')
+                  }}>Cancel</button>
                 </div>
               </form>
             )}

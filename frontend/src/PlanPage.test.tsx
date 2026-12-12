@@ -39,6 +39,14 @@ const ENDED_PLAN = {
   ...PENDING_PLAN, id: 'e-1', endDate: '2026-12-01', status: 'ACTIVE',
 }
 
+const RENEWABLE_PLAN = {
+  ...PENDING_PLAN, id: 'r-1', endDate: '2026-12-14', status: 'ACTIVE',
+}
+
+const LATER_PLAN = {
+  ...PENDING_PLAN, id: 'l-1', endDate: '2027-02-05', status: 'ACTIVE',
+}
+
 function renderPage() {
   return render(
     <MemoryRouter>
@@ -159,6 +167,30 @@ describe('PlanPage', () => {
       expect(screen.queryByRole('button', { name: /close and refund/i })).not.toBeInTheDocument()
     } finally {
       process.env.TZ = originalTz
+      vi.useRealTimers()
+    }
+  })
+
+  it('offers to renew only a plan in its last seven days and renews it', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-10T10:00:00Z'))
+    try {
+      mocks.api.mockImplementation((path: string) => path === '/api/plans/r-1/renewal'
+        ? Promise.resolve({ ...RENEWABLE_PLAN, endDate: '2027-01-14' })
+        : path === '/api/plans' ? Promise.resolve([RENEWABLE_PLAN, LATER_PLAN]) : Promise.resolve([]))
+
+      renderPage()
+      await act(async () => undefined)
+
+      const renew = screen.getByRole('button', { name: /renew/i })
+      expect(screen.getAllByRole('button', { name: /renew/i })).toHaveLength(1)
+      await act(async () => {
+        fireEvent.click(renew)
+      })
+
+      expect(mocks.api).toHaveBeenCalledWith('/api/plans/r-1/renewal', { method: 'POST' })
+      expect(screen.getByText(/2027-01-14/)).toBeInTheDocument()
+    } finally {
       vi.useRealTimers()
     }
   })
