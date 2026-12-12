@@ -128,8 +128,8 @@ public class BusinessKpiSteps {
 
     @Then("one more {string} plan is active")
     public void oneMorePlanIsActive(String planType) {
-        assertThat(count(kpis.get("activePlans"), planType, "plans"))
-            .isEqualTo(count(before.get("activePlans"), planType, "plans") + 1);
+        assertThat(count(kpis.get("activePlansNow"), planType, "plans"))
+            .isEqualTo(count(before.get("activePlansNow"), planType, "plans") + 1);
     }
 
     @Then("{string} has {int} uses on {isoDate}")
@@ -226,11 +226,6 @@ public class BusinessKpiSteps {
         assertThat(fines.get("paid").asInt()).isEqualTo(paid);
     }
 
-    @Then("contested fines are not counted until fines can be contested")
-    public void contestedFinesAreNotCounted() {
-        assertThat(kpis.get("fines").get("contested").isNull()).isTrue();
-    }
-
     // ---- helpers
 
     private void read(LocalDate from, LocalDate to) {
@@ -303,7 +298,7 @@ public class BusinessKpiSteps {
 
     private static long waiting(JsonNode figures, String planType, int tier) {
         long requests = 0;
-        for (JsonNode entry : figures.get("waitingList")) {
+        for (JsonNode entry : figures.get("waitingListNow")) {
             if (entry.get("planType").asString().equals(planType) && entry.get("tier").asInt() == tier) {
                 requests += entry.get("requests").asLong();
             }

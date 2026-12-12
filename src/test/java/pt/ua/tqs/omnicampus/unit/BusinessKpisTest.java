@@ -88,16 +88,16 @@ class BusinessKpisTest {
         List<Utilization> utilization = BusinessKpis.utilization(twoDays, CAMPUS,
             new Fleet(Map.of("E_BIKE", 1L), Map.of()), rides, List.of(), at(DAY.plusDays(1), 6, 0));
 
-        // 6 hours of 24 on the first day, 6 of 24 on the second, up to now
+        // 6 hours of 24 on the first day; on the second, the 6 hours so far of the 6 hours the day has had
         assertThat(utilization).extracting(Utilization::date, Utilization::shortUseInUsePercent)
-            .containsExactly(tuple(DAY, new BigDecimal("25.00")), tuple(DAY.plusDays(1), new BigDecimal("25.00")));
+            .containsExactly(tuple(DAY, new BigDecimal("25.00")), tuple(DAY.plusDays(1), new BigDecimal("100.00")));
     }
 
     @Test
     @DisplayName("Plan bikes are apart: the share of the plan bikes of the type held by a plan that day")
     void testPlanUtilization() {
-        List<PlanSpan> plans = List.of(new PlanSpan("E_BIKE", "MONTH", DAY.minusDays(3), DAY),
-            new PlanSpan("E_BIKE", "MONTH", DAY.plusDays(1), DAY.plusDays(30)));
+        List<PlanSpan> plans = List.of(new PlanSpan("E_BIKE", DAY.minusDays(3), DAY),
+            new PlanSpan("E_BIKE", DAY.plusDays(1), DAY.plusDays(30)));
 
         List<Utilization> utilization = BusinessKpis.utilization(ONE_DAY, CAMPUS,
             new Fleet(Map.of(), Map.of("E_BIKE", 4L)), List.of(), plans, LATER);
@@ -106,7 +106,51 @@ class BusinessKpisTest {
             Utilization::planBikesHeldPercent).containsExactly(tuple("E_BIKE", null, new BigDecimal("25.00")));
     }
 
+    @Test
+    @DisplayName("Rides and plans of bikes retired since never push a share over 100 %")
+    void testSharesAreCapped() {
+        List<RideSpan> rides = List.of(
+            new RideSpan("E_BIKE", "SHORT", "Library", at(DAY, 0, 0), at(DAY, 20, 0)),
+            new RideSpan("E_BIKE", "SHORT", "Library", at(DAY, 0, 0), at(DAY, 20, 0)));
+        List<PlanSpan> plans = List.of(new PlanSpan("E_BIKE", DAY, DAY), new PlanSpan("E_BIKE", DAY, DAY));
+
+        List<Utilization> utilization = BusinessKpis.utilization(ONE_DAY, CAMPUS,
+            new Fleet(Map.of("E_BIKE", 1L), Map.of("E_BIKE", 1L)), rides, plans, LATER);
+
+        assertThat(utilization).singleElement().satisfies(day -> {
+            assertThat(day.shortUseInUseHours()).isEqualByComparingTo("40.00");
+            assertThat(day.shortUseInUsePercent()).isEqualByComparingTo("100.00");
+            assertThat(day.planBikesHeld()).isEqualTo(2);
+            assertThat(day.planBikesHeldPercent()).isEqualByComparingTo("100.00");
+        });
+    }
+
     // ---- availability
+
+    @Test
+    @DisplayName("A ticket spanning the edges of the range counts only its part of each day")
+    void testTicketAcrossTheEdges() {
+        List<TicketSpan> tickets = List.of(
+            new TicketSpan("b-1", at(DAY.minusDays(2), 9, 0), null, null),
+            new TicketSpan("b-2", at(DAY.minusDays(1), 18, 0), at(DAY, 12, 0), null));
+
+        Availability availability = BusinessKpis.availability(ONE_DAY, CAMPUS, 10, tickets, LATER, 90);
+
+        // 24 hours of the first bike and 12 of the second, of 240
+        assertThat(availability.days()).singleElement().satisfies(day ->
+            assertThat(day.maintenanceHours()).isEqualByComparingTo("36.00"));
+        assertThat(availability.overallPercent()).isEqualByComparingTo("85.00");
+    }
+
+    @Test
+    @DisplayName("Today counts up to now: one of two bikes out all morning is 50 % at noon, not 75 %")
+    void testTodayCountsUpToNow() {
+        List<TicketSpan> tickets = List.of(new TicketSpan("b-1", at(DAY, 0, 0), null, null));
+
+        Availability availability = BusinessKpis.availability(ONE_DAY, CAMPUS, 2, tickets, at(DAY, 12, 0), 90);
+
+        assertThat(availability.overallPercent()).isEqualByComparingTo("50.00");
+    }
 
     @ParameterizedTest(name = "{0} hours in maintenance of 10 bikes -> {1} %, target met: {2}")
     @DisplayName("Availability is fleet time not in maintenance, against the 90 % target (BR-34)")
@@ -187,6 +231,5 @@ class BusinessKpisTest {
         assertThat(fines.issued()).isEqualTo(3);
         assertThat(fines.issuedAmount()).isEqualByComparingTo("12.50");
         assertThat(fines.paid()).isEqualTo(2);
-        assertThat(fines.contested()).isNull();
     }
 }

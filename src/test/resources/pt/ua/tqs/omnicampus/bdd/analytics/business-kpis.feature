@@ -43,11 +43,11 @@ Feature: SCRUM-83 Business KPIs
     Then the mean time to repair is 330 minutes and its 90th percentile 540 minutes
     And 50 % of the tickets were closed within the SLA
 
-  Scenario: Fines issued, paid and contested
+  # Contested fines are added when a fine can be contested (SCRUM-63).
+  Scenario: Fines issued and paid
     Given on 2027-05-15 a ride ended 10 minutes late and its fine was paid
     When I read the KPIs of 2027-05-15 the next day at noon
     Then 1 fine was issued for its amount and 1 was paid
-    And contested fines are not counted until fines can be contested
 
   Scenario: A date range is at most 92 days
     When I read the KPIs from 2027-01-01 to 2027-06-01

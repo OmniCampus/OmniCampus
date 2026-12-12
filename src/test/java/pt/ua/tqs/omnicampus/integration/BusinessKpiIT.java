@@ -143,6 +143,8 @@ class BusinessKpiIT extends AbstractOmniCampusIT {
                 user.getId(), new BigDecimal(fine[1]), fine[0], Timestamp.from(at(day, 9)));
         }
 
+        clock.set(at(day.plusDays(1), 12));
+
         String body = kpis(day, day);
 
         assertThat((int) JsonPath.read(body, "$.fines.issued")).isEqualTo(2);
@@ -199,7 +201,7 @@ class BusinessKpiIT extends AbstractOmniCampusIT {
     @DisplayName("A waiting request counts in the waiting list of its plan type and tier")
     void testWaitingList() throws Exception {
         LocalDate today = LocalDate.now(CAMPUS);
-        String path = "$.waitingList[?(@.planType == 'YEAR' && @.tier == 2)].requests";
+        String path = "$.waitingListNow[?(@.planType == 'YEAR' && @.tier == 2)].requests";
         BigDecimal before = number(kpis(today, today), path);
         String request = UUID.randomUUID().toString();
         jdbc.update("INSERT INTO waiting_list_requests (id, user_id, plan_type, bike_type, status, requested_at, "
@@ -224,6 +226,7 @@ class BusinessKpiIT extends AbstractOmniCampusIT {
     @Test
     @DisplayName("A range ending before it starts, or longer than 92 days, is 400; 92 days are allowed")
     void testRange() throws Exception {
+        clock.set(at(LocalDate.of(2027, 6, 10), 12));
         mvc.perform(get(KPIS).param("from", "2027-06-10").param("to", "2027-06-09").header("Authorization", manager))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.detail").value("the range must start on or before its end"));
@@ -233,6 +236,36 @@ class BusinessKpiIT extends AbstractOmniCampusIT {
             .andExpect(status().isOk());
         mvc.perform(get(KPIS).param("from", "yesterday").header("Authorization", manager))
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("A range ending today is allowed; one ending tomorrow is 400, as its days have not happened")
+    void testFutureRange() throws Exception {
+        LocalDate today = LocalDate.of(2027, 6, 10);
+        clock.set(at(today, 12));
+
+        mvc.perform(get(KPIS).param("from", "2027-06-10").param("to", "2027-06-10").header("Authorization", manager))
+            .andExpect(status().isOk());
+        mvc.perform(get(KPIS).param("from", "2027-06-10").param("to", "2027-06-11").header("Authorization", manager))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("the range must not end in the future"));
+    }
+
+    @Test
+    @DisplayName("The open ticket of a bike that was retired adds no maintenance time: the bike is not in the fleet")
+    void testTicketOfRetiredBike() throws Exception {
+        LocalDate day = LocalDate.of(2027, 6, 7);
+        String bike = api.bike(api.terminal(5), "SHORT");
+        clock.set(at(day, 10));
+        mvc.perform(post("/api/tickets").header("Authorization", api.operator()).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"bikeId\":\"%s\",\"severity\":\"HIGH\"}".formatted(bike))).andExpect(status().isCreated());
+        clock.set(at(day.plusDays(1), 12));
+        String hoursPath = "$.availability.days[0].maintenanceHours";
+        BigDecimal inTheFleet = number(kpis(day, day), hoursPath);
+
+        mvc.perform(patch("/api/bikes/" + bike + "/retire").header("Authorization", api.operator())).andExpect(status().isOk());
+
+        // Open from 10:00 to the end of the day: those 14 hours leave with the bike.
+        assertThat(inTheFleet.subtract(number(kpis(day, day), hoursPath))).isEqualByComparingTo("14.00");
     }
 
     @Test
