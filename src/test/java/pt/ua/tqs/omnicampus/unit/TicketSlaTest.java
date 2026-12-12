@@ -38,10 +38,11 @@ class TicketSlaTest {
     }
 
     @ParameterizedTest(name = "closed at {0}, read at {1} -> {2}")
-    @DisplayName("A ticket closed after its deadline stays BREACHED; one closed in time is not, however late it is read")
+    @DisplayName("A closed ticket keeps the flag of its closing, however late it is read: the same shares and deadline apply")
     @CsvSource({
-        "2026-12-14T17:00:00Z, 2026-12-15T09:00:00Z, ON_TRACK",
-        "2026-12-14T18:00:00Z, 2026-12-15T09:00:00Z, ON_TRACK",
+        "2026-12-14T16:00:00Z, 2026-12-15T09:00:00Z, ON_TRACK",
+        "2026-12-14T16:00:01Z, 2026-12-15T09:00:00Z, AT_RISK",
+        "2026-12-14T18:00:00Z, 2026-12-15T09:00:00Z, AT_RISK",
         "2026-12-14T18:00:01Z, 2026-12-14T18:00:01Z, BREACHED",
         "2026-12-14T19:00:00Z, 2026-12-20T09:00:00Z, BREACHED"
     })
