@@ -104,6 +104,8 @@ app:
     sla:
       high: ${MAINTENANCE_SLA_HIGH:8h}
       normal: ${MAINTENANCE_SLA_NORMAL:48h}
+      # BR-30: a ticket with less than this share (%) of its SLA time left is AT_RISK
+      at-risk-percent: ${MAINTENANCE_SLA_AT_RISK_PERCENT:25}
     faults:
       high: ${MAINTENANCE_HIGH_FAULTS:BRAKE,LOCK}
   # BR-11: rental plans, their prices (EUR), the refundable deposit (BR-14) and the academic calendar 2026/27 (the
