@@ -89,6 +89,12 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
         return mvc.perform(post("/api/plans/" + plan + "/close").header("Authorization", api.bearer(user)));
     }
 
+    /** The operator inspects the returned bike of the plan and finds no damage (SCRUM-60). */
+    private ResultActions inspect(String plan) throws Exception {
+        return mvc.perform(post("/api/bikes/" + bikeOf(plan) + "/inspection").header("Authorization", api.operator())
+            .contentType(MediaType.APPLICATION_JSON).content("{\"damage\":[]}"));
+    }
+
     private ResultActions plans(AppUser user) throws Exception {
         return mvc.perform(get("/api/plans").header("Authorization", api.bearer(user)));
     }
@@ -168,7 +174,7 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
     }
 
     @Test
-    @DisplayName("Closing a plan that ended with its bike returned refunds the deposit (BR-14)")
+    @DisplayName("Closing a plan holds the deposit; the inspection of the returned bike refunds it (BR-14, SCRUM-60)")
     void testDepositRefunded() throws Exception {
         AppUser holder = api.endUser();
         String plan = subscribe(holder, "tok_visa");
@@ -178,7 +184,11 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
 
         close(holder, plan).andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("CLOSED"))
-            .andExpect(jsonPath("$.depositStatus").value("REFUNDED"));
+            .andExpect(jsonPath("$.depositStatus").value("HELD"));
+        assertThat(gateway.refunds("refund-" + chargeKey(plan))).isEmpty();
+
+        inspect(plan).andExpect(status().isOk()).andExpect(jsonPath("$.planId").value(plan))
+            .andExpect(jsonPath("$.depositStatus").value("REFUNDED")).andExpect(jsonPath("$.fines").isEmpty());
 
         assertThat(gateway.refunds("refund-" + chargeKey(plan))).singleElement()
             .satisfies(refund -> assertThat(refund.amount()).isEqualByComparingTo("50.00"));
@@ -188,7 +198,7 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
     }
 
     @Test
-    @DisplayName("A plan ended early refunds the deposit, not the price, and its bike waits for inspection (BR-15)")
+    @DisplayName("A plan ended early refunds the deposit after the inspection, never the price (BR-15)")
     void testCloseBeforeTheEnd() throws Exception {
         AppUser holder = api.endUser();
         String plan = subscribe(holder, "tok_visa");
@@ -196,8 +206,9 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
 
         close(holder, plan).andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("CLOSED"))
-            .andExpect(jsonPath("$.depositStatus").value("REFUNDED"))
+            .andExpect(jsonPath("$.depositStatus").value("HELD"))
             .andExpect(jsonPath("$.price").value(60.00));
+        inspect(plan).andExpect(status().isOk()).andExpect(jsonPath("$.depositStatus").value("REFUNDED"));
 
         assertThat(gateway.refunds("refund-" + chargeKey(plan))).singleElement()
             .satisfies(refund -> assertThat(refund.amount()).isEqualByComparingTo("50.00"));
@@ -339,6 +350,7 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
             ApiFixture.unique("fine"), holder.getId(), plan);
 
         close(holder, plan).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"));
+        inspect(plan).andExpect(status().isOk()).andExpect(jsonPath("$.depositRefund").value(40.00));
 
         assertThat(gateway.refunds("refund-plan-" + plan + "-0")).singleElement()
             .satisfies(refund -> assertThat(refund.amount()).isEqualByComparingTo("40.00"));

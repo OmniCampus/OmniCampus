@@ -25,8 +25,9 @@ Feature: SCRUM-52 Pay the plan and its deposit
     Then I am told to try again later
     And a retry never charges me twice
 
-  Scenario: Deposit refunded at the end
+  Scenario: Deposit refunded at the end, once the returned bike is inspected
     Given a plan bike of type "E_BIKE" is free
     And my plan ended and the bike was returned with no unpaid fines
     When the plan is closed
+    And the operator inspects the bike and finds no damage
     Then the deposit of 50.00 EUR is refunded
