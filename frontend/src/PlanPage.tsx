@@ -62,6 +62,16 @@ function campusToday(): string {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Lisbon' })
 }
 
+/** BR-15: a plan can be renewed in its last days, its last day included. The server's window is the policy's 7. */
+const RENEWAL_WINDOW_DAYS = 7
+
+function inRenewalWindow(endDate: string): boolean {
+  const end = Date.parse(`${endDate}T00:00:00Z`)
+  const today = Date.parse(`${campusToday()}T00:00:00Z`)
+  const daysLeft = Math.round((end - today) / 86_400_000)
+  return daysLeft >= 0 && daysLeft < RENEWAL_WINDOW_DAYS
+}
+
 function when(instant: string): string {
   return new Date(instant).toLocaleString('en-GB', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Lisbon',
@@ -110,6 +120,20 @@ export default function PlanPage() {
     setError(null)
     try {
       const updated = await api<Plan>(`/api/plans/${plan.id}/payment`, { method: 'POST' })
+      setPlans((current) => current.map((item) => item.id === plan.id ? updated : item))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function renewPlan(plan: Plan) {
+    version.current += 1
+    setBusy(`renew-${plan.id}`)
+    setError(null)
+    try {
+      const updated = await api<Plan>(`/api/plans/${plan.id}/renewal`, { method: 'POST' })
       setPlans((current) => current.map((item) => item.id === plan.id ? updated : item))
     } catch (e) {
       setError((e as Error).message)
@@ -258,6 +282,12 @@ export default function PlanPage() {
                             <button className="btn btn-primary" type="button" disabled={busy === `pay-${plan.id}`}
                               onClick={() => payPlan(plan)}>
                               Pay {money(plan.price)} and {money(plan.depositAmount)} deposit
+                            </button>
+                          )}
+                          {plan.status === 'ACTIVE' && inRenewalWindow(plan.endDate) && (
+                            <button className="btn btn-ghost" type="button" disabled={busy === `renew-${plan.id}`}
+                              onClick={() => renewPlan(plan)}>
+                              Renew for another period
                             </button>
                           )}
                           {plan.status === 'ACTIVE' && plan.endDate < campusToday() && (
