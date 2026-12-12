@@ -32,6 +32,11 @@ public class Bike {
     public static final String RETIRED = "bike is retired";
     public static final String OPEN_TICKET = "bike has an open ticket";
     public static final String NO_OPEN_TICKET = "bike has no open ticket";
+    public static final String NOT_RELOCATABLE = "only AVAILABLE or MAINTENANCE bikes can be relocated";
+    public static final String IN_TRANSIT = "the bike is in transit";
+    public static final String ALREADY_IN_TRANSIT = "the bike is already in transit";
+    public static final String NOT_IN_TRANSIT = "the bike is not in transit";
+    public static final String ALREADY_THERE = "the bike is already at that terminal";
 
     /** The answer when a bike that is otherwise free reports less battery than the threshold (BR-04, SCRUM-50). */
     public static final String BATTERY_TOO_LOW = "battery too low";
@@ -58,6 +63,11 @@ public class Bike {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "terminal_id")
     private Terminal terminal;
+
+    // The terminal the operator is moving the bike to (SCRUM-74); empty unless the bike is in transit.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "relocating_to_terminal_id")
+    private Terminal relocatingTo;
 
     // Optimistic locking for concurrent state changes (reservations, rides).
     @Version
@@ -193,7 +203,7 @@ public class Bike {
 
     /** Holds a free plan bike for a new plan (SCRUM-51, BR-13): it is RESERVED for the holder, docked or not. */
     public void holdForPlan() {
-        if (usage != BikeUsage.PLAN || state != BikeState.AVAILABLE) {
+        if (usage != BikeUsage.PLAN || state != BikeState.AVAILABLE || isInTransit()) {
             throw new BusinessRuleViolationException(NOT_AVAILABLE);
         }
         state = BikeState.RESERVED;
@@ -227,6 +237,7 @@ public class Bike {
      * The operator puts a bike in MAINTENANCE back into service (SCRUM-72): only with no open ticket (BR-26).
      */
     public void activate() {
+        requireDocked();
         requireState(BikeState.AVAILABLE, BikeState.MAINTENANCE);
         if (openTickets > 0) {
             throw new BusinessRuleViolationException(OPEN_TICKET);
@@ -236,6 +247,7 @@ public class Bike {
 
     /** The operator takes an AVAILABLE bike out of service, into MAINTENANCE (SCRUM-72). */
     public void deactivate() {
+        requireDocked();
         requireState(BikeState.MAINTENANCE, BikeState.AVAILABLE);
         state = BikeState.MAINTENANCE;
     }
@@ -245,9 +257,53 @@ public class Bike {
      * while in use or reserved. It leaves its dock and never returns to service.
      */
     public void retire() {
+        requireDocked();
         requireState(BikeState.RETIRED, BikeState.AVAILABLE, BikeState.MAINTENANCE);
         state = BikeState.RETIRED;
         terminal = null;
+    }
+
+    /**
+     * The operator moves the bike to another terminal (SCRUM-74, BR-28): only an AVAILABLE bike or one in MAINTENANCE.
+     * It keeps its state and leaves its dock; while in transit it is not offered (BR-04) nor held for a plan. Whether
+     * the target has a free dock (BR-05) is checked by the caller, which holds the terminal locked.
+     */
+    public void startRelocation(Terminal to) {
+        checkRelocatable(to.getId());
+        relocatingTo = to;
+        terminal = null;
+    }
+
+    /** Whether the bike can be moved to the terminal (BR-28), checked before the terminal is locked for its dock. */
+    public void checkRelocatable(String toTerminalId) {
+        if (isInTransit()) {
+            throw new BusinessRuleViolationException(ALREADY_IN_TRANSIT);
+        }
+        if (state != BikeState.AVAILABLE && state != BikeState.MAINTENANCE) {
+            throw new BusinessRuleViolationException(NOT_RELOCATABLE);
+        }
+        if (terminal != null && terminal.getId().equals(toTerminalId)) {
+            throw new BusinessRuleViolationException(ALREADY_THERE);
+        }
+    }
+
+    /** The operator confirms the bike arrived (SCRUM-74): it is docked at the target and offered again if free. */
+    public void confirmArrival() {
+        if (!isInTransit()) {
+            throw new BusinessRuleViolationException(NOT_IN_TRANSIT);
+        }
+        terminal = relocatingTo;
+        relocatingTo = null;
+    }
+
+    public boolean isInTransit() {
+        return relocatingTo != null;
+    }
+
+    private void requireDocked() {
+        if (isInTransit()) {
+            throw new BusinessRuleViolationException(IN_TRANSIT);
+        }
     }
 
     private void requireState(BikeState target, BikeState... allowed) {
@@ -293,7 +349,7 @@ public class Bike {
     }
 
     private boolean isFreeWithFreshTelemetry(AvailabilityCriteria criteria) {
-        return state == OFFERED_STATE && usage == OFFERED_USAGE
+        return state == OFFERED_STATE && usage == OFFERED_USAGE && !isInTransit()
             && criteria.isFresh(lastTelemetryAt);
     }
 

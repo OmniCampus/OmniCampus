@@ -253,7 +253,7 @@ class BikeIT extends AbstractOmniCampusIT {
                 }
             }
             assertThat(accepted).isEqualTo(1);
-            assertThat(bikeRepository.countByTerminalId(terminalId)).isEqualTo(1);
+            assertThat(bikeRepository.countDocksTaken(terminalId)).isEqualTo(1);
         } finally {
             pool.shutdownNow();
         }

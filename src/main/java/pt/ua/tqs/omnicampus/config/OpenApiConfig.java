@@ -60,7 +60,7 @@ public class OpenApiConfig {
                 tag(AUTH, "Register with an institutional email, log in and log out (anonymous)"),
                 tag(TERMINALS, "Terminals with their availability and free docks; operators register and "
                     + "deactivate them"),
-                tag(BIKES, "The fleet: operators register bikes and change their state"),
+                tag(BIKES, "The fleet: operators register bikes, change their state and relocate them"),
                 tag(RESERVATIONS, "End users reserve a bike and see their reservations"),
                 tag(RIDES, "End users start a ride, end it at a terminal and see their rides"),
                 tag(PLANS, "End users subscribe to a rental plan and see their plans"),
