@@ -1,5 +1,6 @@
 package pt.ua.tqs.omnicampus.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Repository;
 
 import jakarta.persistence.LockModeType;
 import pt.ua.tqs.omnicampus.domain.AppUser;
+import pt.ua.tqs.omnicampus.domain.Role;
 
 @Repository
 public interface AppUserRepository extends JpaRepository<AppUser, String> {
@@ -30,12 +32,20 @@ public interface AppUserRepository extends JpaRepository<AppUser, String> {
     Optional<AppUser> findByIdForUpdate(@Param("id") String id);
     boolean existsByEmail(String email);
 
-    /** The accounts whose email or name contains the text, case ignored, by email (SCRUM-69). */
-    List<AppUser> findByEmailContainingIgnoreCaseOrFullNameContainingIgnoreCaseOrderByEmailAsc(String email,
-                                                                                            String fullName);
+    /**
+     * The accounts with one of these roles whose email or name matches the lower-case LIKE pattern, by email
+     * (SCRUM-69). A backslash escapes the wildcards of the text searched for.
+     */
+    @Query("select u from AppUser u where u.role in :roles"
+        + " and (lower(u.email) like :pattern escape '\\' or lower(u.fullName) like :pattern escape '\\') order by u.email")
+    List<AppUser> search(@Param("pattern") String pattern, @Param("roles") Collection<Role> roles);
 
-    /** Locks the enabled admins, so the last one cannot be removed by two concurrent changes (SCRUM-69). */
+    /**
+     * Locks the enabled admins, so the last one cannot be removed by two concurrent changes (SCRUM-69). They are locked
+     * in one order, so two changes never wait for each other.
+     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select u from AppUser u where u.role = pt.ua.tqs.omnicampus.domain.Role.ADMIN and u.enabled = true")
+    @Query("select u from AppUser u where u.role = pt.ua.tqs.omnicampus.domain.Role.ADMIN and u.enabled = true"
+        + " order by u.id")
     List<AppUser> findEnabledAdminsForUpdate();
 }
