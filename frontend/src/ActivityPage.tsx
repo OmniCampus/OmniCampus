@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { api, getSession, logout } from './api'
+import { Link, Navigate } from 'react-router-dom'
+import { api, getSession } from './api'
+import Layout from './Layout'
 
 interface CurrentUse {
   kind: 'RESERVATION' | 'RIDE'
@@ -103,7 +104,6 @@ function countdown(minutes: number): string {
 
 /** US-28: the end user's own dashboard, read from GET /api/me/activity. */
 export default function ActivityPage() {
-  const navigate = useNavigate()
   const session = getSession()
   const [activity, setActivity] = useState<Activity | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -168,133 +168,149 @@ export default function ActivityPage() {
     fetchActivity().then(setActivity).catch(() => undefined)
   }
 
-  function logOut() {
-    logout()
-    navigate('/login', { replace: true })
-  }
-
   return (
-    <main style={{ fontFamily: 'sans-serif', padding: '2rem' }}>
-      <h1>My activity</h1>
-      <p>Signed in as {session.email}</p>
-      <p><Link to="/map">Show the terminals on the map</Link></p>
-      {error && <p role="alert">Error: {error}</p>}
-      {!activity && !error && <p role="status">Loading your activity…</p>}
+    <Layout title="My activity">
+      <header className="page-head">
+        <div>
+          <h1>My activity</h1>
+          <p className="lede">Your ride, your plan and what you owe, on the campus clock.</p>
+        </div>
+        <Link className="btn btn-primary" to="/map">Find a bike</Link>
+      </header>
+
+      {error && <p className="alert" role="alert">Error: {error}</p>}
+      {!activity && !error && <p className="status" role="status">Loading your activity…</p>}
+
       {activity && (
-        <>
-          <section aria-labelledby="now-heading">
-            <h2 id="now-heading">Now</h2>
-            {activity.current ? (
-              <p>
-                {activity.current.kind === 'RIDE' ? 'Ride in progress' : 'Reservation'} on bike{' '}
-                {activity.current.bikeId}, from {when(activity.current.start)} to {when(activity.current.end)}:{' '}
-                <strong>{countdown(activity.current.minutesLeft)}</strong>
-              </p>
-            ) : (
-              <p>You have no ride or reservation in progress.</p>
-            )}
+        <div className="stack">
+          <section className="panel" aria-labelledby="now-heading">
+            <div className="panel-head"><h2 id="now-heading">Now</h2><span>Live from the dock</span></div>
+            <div className="activity-now">
+              {activity.current ? (
+                <div className="use">
+                  <div>
+                    <h3>{activity.current.kind === 'RIDE' ? 'Ride in progress' : 'Reservation'}</h3>
+                    <p>
+                      Bike {activity.current.bikeId}, from {when(activity.current.start)} to{' '}
+                      {when(activity.current.end)}
+                    </p>
+                  </div>
+                  <b>{countdown(activity.current.minutesLeft)}</b>
+                </div>
+              ) : (
+                <p className="empty">You have no ride or reservation in progress.</p>
+              )}
+            </div>
           </section>
 
-          <section aria-labelledby="plan-heading">
-            <h2 id="plan-heading">My plan or waiting list</h2>
-            {activity.plan && (
-              <dl>
-                <dt>Plan</dt>
-                <dd>{activity.plan.planType} until {activity.plan.endDate}</dd>
-                <dt>Price</dt>
-                <dd>{money(activity.plan.price)}</dd>
-              </dl>
-            )}
-            {activity.waitingRequest && (
-              <dl>
-                <dt>Waiting for</dt>
-                <dd>a {activity.waitingRequest.bikeType} {activity.waitingRequest.planType} plan</dd>
-                <dt>Position</dt>
-                <dd>position {activity.waitingRequest.position}</dd>
-              </dl>
-            )}
-            {!activity.plan && !activity.waitingRequest && <p>You have no plan or waiting-list request.</p>}
+          <section className="panel" aria-labelledby="plan-heading">
+            <div className="panel-head"><h2 id="plan-heading">My plan or waiting list</h2><span>One place</span></div>
+            <div className="section-body">
+              {activity.plan && (
+                <dl className="kv">
+                  <dt>Plan</dt>
+                  <dd>{activity.plan.planType} until {activity.plan.endDate}</dd>
+                  <dt>Price</dt>
+                  <dd>{money(activity.plan.price)}</dd>
+                </dl>
+              )}
+              {activity.waitingRequest && (
+                <dl className="kv">
+                  <dt>Waiting for</dt>
+                  <dd>a {activity.waitingRequest.bikeType} {activity.waitingRequest.planType} plan</dd>
+                  <dt>Position</dt>
+                  <dd>position {activity.waitingRequest.position}</dd>
+                </dl>
+              )}
+              {!activity.plan && !activity.waitingRequest && (
+                <p className="empty">You have no plan or waiting-list request.</p>
+              )}
+            </div>
           </section>
 
-          <section aria-labelledby="rides-heading">
-            <h2 id="rides-heading">Past rides</h2>
+          <section className="panel" aria-labelledby="rides-heading">
+            <div className="panel-head"><h2 id="rides-heading">Past rides</h2><span>{activity.pastRides.length}</span></div>
             {activity.pastRides.length === 0 ? (
-              <p>You have no past rides.</p>
+              <p className="empty">You have no past rides.</p>
             ) : (
-              <table aria-labelledby="rides-heading">
-                <thead>
-                  <tr>
-                    <th scope="col">Date</th>
-                    <th scope="col">From</th>
-                    <th scope="col">To</th>
-                    <th scope="col">Duration</th>
-                    <th scope="col">Fine</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {activity.pastRides.map((ride) => (
-                    <tr key={ride.id}>
-                      <td>{when(ride.startedAt)}</td>
-                      <td>{ride.fromTerminal}</td>
-                      <td>{ride.toTerminal}</td>
-                      <td>{ride.durationMinutes} minutes</td>
-                      <td>{ride.fine === null ? 'no fine' : money(ride.fine)}</td>
+              <div className="table-wrap">
+                <table aria-labelledby="rides-heading">
+                  <thead>
+                    <tr>
+                      <th scope="col">Date</th>
+                      <th scope="col">From</th>
+                      <th scope="col">To</th>
+                      <th scope="col">Duration</th>
+                      <th scope="col">Fine</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {activity.pastRides.map((ride) => (
+                      <tr key={ride.id}>
+                        <td>{when(ride.startedAt)}</td>
+                        <td>{ride.fromTerminal}</td>
+                        <td>{ride.toTerminal}</td>
+                        <td>{ride.durationMinutes} minutes</td>
+                        <td>{ride.fine === null ? 'no fine' : money(ride.fine)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </section>
 
-          <section aria-labelledby="money-heading">
-            <h2 id="money-heading">Fines</h2>
-            {paid && <p role="status">{paid}</p>}
-            {payError && <p role="alert">The fine was not paid: {payError}</p>}
+          <section className="panel" aria-labelledby="money-heading">
+            <div className="panel-head"><h2 id="money-heading">Fines</h2><span>{activity.money.length}</span></div>
+            {paid && <p className="notice" role="status">{paid}</p>}
+            {payError && <p className="alert" role="alert">The fine was not paid: {payError}</p>}
             {activity.money.length === 0 ? (
-              <p>You have no fines.</p>
+              <p className="empty">You have no fines.</p>
             ) : (
-              <table aria-labelledby="money-heading">
-                <thead>
-                  <tr>
-                    <th scope="col">Date</th>
-                    <th scope="col">Kind</th>
-                    <th scope="col">Amount</th>
-                    <th scope="col">Reason</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Payment</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {activity.money.map((movement) => (
-                    <tr key={movement.id}>
-                      <td>{when(movement.at)}</td>
-                      <td>{KIND[movement.kind]}</td>
-                      <td>{money(movement.amount)}</td>
-                      <td>{movement.reason}</td>
-                      <td>{movement.status}</td>
-                      <td>
-                        {movement.payable ? (
-                          <button
-                            type="button"
-                            aria-label={`Pay the fine of ${money(movement.amount)} for ${movement.reason}`}
-                            disabled={paying === movement.id}
-                            onClick={() => pay(movement)}
-                          >
-                            Pay
-                          </button>
-                        ) : (
-                          payNote(movement)
-                        )}
-                      </td>
+              <div className="table-wrap">
+                <table aria-labelledby="money-heading">
+                  <thead>
+                    <tr>
+                      <th scope="col">Date</th>
+                      <th scope="col">Kind</th>
+                      <th scope="col">Amount</th>
+                      <th scope="col">Reason</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Payment</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {activity.money.map((movement) => (
+                      <tr key={movement.id}>
+                        <td>{when(movement.at)}</td>
+                        <td>{KIND[movement.kind]}</td>
+                        <td>{money(movement.amount)}</td>
+                        <td>{movement.reason}</td>
+                        <td><span className={movement.status === 'UNPAID' ? 'state state-danger' : 'state'}>{movement.status}</span></td>
+                        <td>
+                          {movement.payable ? (
+                            <button
+                              className="btn btn-ghost"
+                              type="button"
+                              aria-label={`Pay the fine of ${money(movement.amount)} for ${movement.reason}`}
+                              disabled={paying === movement.id}
+                              onClick={() => pay(movement)}
+                            >
+                              Pay
+                            </button>
+                          ) : (
+                            payNote(movement)
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </section>
-        </>
+        </div>
       )}
-      <p><button type="button" onClick={logOut}>Log out</button></p>
-    </main>
+    </Layout>
   )
 }

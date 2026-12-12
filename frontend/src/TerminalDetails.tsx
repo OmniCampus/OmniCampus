@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { api, getSession } from './api'
+import Layout from './Layout'
 
 type Offer =
   | 'AVAILABLE'
@@ -45,6 +46,12 @@ function typeText(type: string): string {
   return type.toLowerCase().replace(/_/g, '-')
 }
 
+function offerClass(offer: Offer): string {
+  if (offer === 'AVAILABLE') return 'state'
+  if (offer === 'IN_MAINTENANCE' || offer === 'NO_RECENT_TELEMETRY') return 'state state-danger'
+  return 'state state-warn'
+}
+
 /**
  * US-03: a terminal's bikes with type, battery and whether each can be taken, and its free docks. It is a page of its
  * own (/terminals/:id), opened from the map's marker or from the list, so it is reachable without the map.
@@ -86,47 +93,75 @@ export default function TerminalDetails() {
   }
 
   return (
-    <main style={{ fontFamily: 'sans-serif', padding: '2rem' }}>
-      <p>
-        <Link to="/map">Back to the map</Link>
-      </p>
-      {error && <p role="alert">Error: {error}</p>}
-      {!details && !error && <p>Loading the terminal…</p>}
+    <Layout title={details?.name ?? 'Terminal'}>
+      <Link className="back" to="/map" aria-label="Back to the map">← Back to the map</Link>
+      {error && <p className="alert" role="alert">Error: {error}</p>}
+      {!details && !error && <p className="status" role="status">Loading the terminal…</p>}
       {details && (
         <>
-          <h1 ref={heading} tabIndex={-1}>
-            {details.name}
-          </h1>
-          <p>
-            {details.freeDocks} of {details.docks} docks free
-          </p>
-          {details.bikes.length === 0 ? (
-            <p>No bike in its docks.</p>
-          ) : (
-            <table>
-              <caption>Bikes at {details.name}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Bike</th>
-                  <th scope="col">Type</th>
-                  <th scope="col">Battery</th>
-                  <th scope="col">State</th>
-                </tr>
-              </thead>
-              <tbody>
-                {details.bikes.map((bike) => (
-                  <tr key={bike.id}>
-                    <td>{bike.frameNumber}</td>
-                    <td>{typeText(bike.type)}</td>
-                    <td>{bike.batteryPct === null ? 'unknown' : `${bike.batteryPct}%`}</td>
-                    <td>{OFFER_TEXT[bike.offer]}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+          <header className="detail-head">
+            <div>
+              <h1 ref={heading} tabIndex={-1}>{details.name}</h1>
+              <p>{details.freeDocks} of {details.docks} docks free</p>
+            </div>
+            <span className="live"><span className="live-dot" aria-hidden="true" />Live from the dock</span>
+          </header>
+
+          <section className="panel dock-panel" aria-labelledby="docks-heading">
+            <div className="panel-head"><h2 id="docks-heading">Dock plan</h2><span>One cell, one dock</span></div>
+            <div className="dock-strip" aria-hidden="true">
+              {Array.from({ length: details.docks }, (_, index) => (
+                <span className={index < details.bikes.length ? 'dock on' : 'dock'} key={index}>
+                  {String(index + 1).padStart(2, '0')}
+                </span>
+              ))}
+              <span className="dock-note">{details.bikes.length} docked · {details.freeDocks} free</span>
+            </div>
+          </section>
+
+          <section className="panel" aria-labelledby="bikes-heading">
+            <div className="panel-head"><h2 id="bikes-heading">Bikes at {details.name}</h2><span>Battery must be ≥ 20%</span></div>
+            {details.bikes.length === 0 ? (
+              <p className="empty">No bike in its docks.</p>
+            ) : (
+              <div className="table-wrap">
+                <table aria-labelledby="bikes-heading">
+                  <caption>Bikes at {details.name}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Bike</th>
+                      <th scope="col">Type</th>
+                      <th scope="col">Battery</th>
+                      <th scope="col">State</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {details.bikes.map((bike) => (
+                      <tr key={bike.id}>
+                        <td className="frame">{bike.frameNumber}</td>
+                        <td className="type">{typeText(bike.type)}</td>
+                        <td>
+                          {bike.batteryPct === null ? (
+                            'unknown'
+                          ) : (
+                            <span className="battery">
+                              <span className="track">
+                                <i className={bike.batteryPct < 20 ? 'low' : bike.batteryPct < 50 ? 'mid' : ''} style={{ width: `${bike.batteryPct}%` }} />
+                              </span>
+                              {bike.batteryPct}%
+                            </span>
+                          )}
+                        </td>
+                        <td><span className={offerClass(bike.offer)}>{OFFER_TEXT[bike.offer]}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
         </>
       )}
-    </main>
+    </Layout>
   )
 }
