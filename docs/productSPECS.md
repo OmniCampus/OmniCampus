@@ -597,7 +597,7 @@ The REST API is organised around the resources of the domain, under `/api`. All 
 | Resource collection | Main operations | Roles |
 |---|---|---|
 | `/api/auth` | Register, log in | Anonymous |
-| `/api/me` | Own profile, priority claims, activity (reservations, rides, plan, fines, payments) and the payment card registered with the gateway (SCRUM-61) | End user |
+| `/api/me` | Own profile, priority claims, activity (reservations, rides, plan, fines, payments), the payment card registered with the gateway (SCRUM-61) and problem reports with the status of their tickets (SCRUM-75) | End user |
 | `/api/terminals` | List terminals with availability and free docks; terminal details with its bikes; the nearest terminals with a bike or a free dock (`GET /api/terminals/nearest`, at most 50); create and update terminals | Everyone reads; operator writes |
 | `/api/bikes` | Register bikes; change state (activate, deactivate, retire); relocate | Operator |
 | `/api/reservations` | Create, list own, cancel | End user |
