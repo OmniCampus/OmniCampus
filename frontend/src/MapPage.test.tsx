@@ -7,10 +7,18 @@ import MapPage from './MapPage'
 const mocks = vi.hoisted(() => ({
   api: vi.fn(),
   getSession: vi.fn(),
+  logout: vi.fn(),
+  homePath: vi.fn((role: string) =>
+    role === 'END_USER' ? '/activity' : `/home/${role.toLowerCase().replace(/_/g, '-')}`),
   markers: [] as { radius: number; tooltip: string; permanent: boolean; click?: () => void }[],
 }))
 
-vi.mock('./api', () => ({ api: mocks.api, getSession: mocks.getSession }))
+vi.mock('./api', () => ({
+  api: mocks.api,
+  getSession: mocks.getSession,
+  logout: mocks.logout,
+  homePath: mocks.homePath,
+}))
 
 // Leaflet needs a real browser geometry; the page is tested through its own DOM and the calls it makes on the map.
 vi.mock('leaflet', () => {
@@ -117,8 +125,8 @@ describe('MapPage', () => {
 
     renderMap()
 
-    expect(await screen.findByRole('button', { name: /^Library — 2 bikes available/ })).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: /bikes available/ })).toHaveLength(TERMINALS.length)
+    expect(await screen.findByRole('button', { name: /^Library available 2 bikes · 10 free docks/ })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /free docks/ })).toHaveLength(TERMINALS.length)
   })
 
   it('fetches the terminals on mount and again 20 seconds later', async () => {
@@ -144,6 +152,23 @@ describe('MapPage', () => {
     expect(await screen.findAllByRole('listitem')).toHaveLength(TERMINALS.length)
     await waitFor(() => expect(mocks.markers).toHaveLength(TERMINALS.length))
     expect(screen.queryByText(/Sports Complex/)).not.toBeInTheDocument()
+  })
+
+  it('says the terminals are loading instead of showing an empty fleet', () => {
+    mocks.api.mockReturnValue(new Promise(() => undefined))
+
+    renderMap()
+
+    expect(screen.getByRole('status')).toHaveTextContent(/loading the terminals/i)
+  })
+
+  it('says when there is no terminal to show', async () => {
+    mocks.api.mockResolvedValue([])
+
+    renderMap()
+
+    expect(await screen.findByText(/no terminal is registered/i)).toBeInTheDocument()
+    expect(screen.queryByText(/loading the terminals/i)).not.toBeInTheDocument()
   })
 
   it('shows an alert when the terminals cannot be loaded', async () => {

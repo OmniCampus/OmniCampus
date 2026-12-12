@@ -1,0 +1,358 @@
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { api } from './api'
+import Layout from './Layout'
+
+interface Plan {
+  id: string
+  planType: string
+  bikeId: string
+  frameNumber: string
+  startDate: string
+  endDate: string
+  price: number
+  depositAmount: number
+  depositStatus: string
+  status: string
+}
+
+interface WaitingRequest {
+  id: string
+  planType: string
+  bikeType: string
+  status: string
+  requestedAt: string
+  priorityTier: number
+  position: number | null
+  offeredBikeId: string | null
+  offerExpiresAt: string | null
+}
+
+interface SubscribeResponse {
+  outcome: 'PENDING_PAYMENT' | 'WAITING'
+  plan: Plan | null
+  waitingRequest: WaitingRequest | null
+}
+
+const PLAN_TYPES = [
+  { value: 'MONTH', label: 'Month' },
+  { value: 'SEMESTER', label: 'Semester' },
+  { value: 'YEAR', label: 'Year' },
+]
+
+const BIKE_TYPES = [
+  { value: 'E_BIKE', label: 'E-bike' },
+  { value: 'CARGO_BIKE', label: 'Cargo bike' },
+  { value: 'ADAPTED_BIKE', label: 'Adapted bike' },
+]
+
+function money(amount: number): string {
+  return `${Number(amount).toFixed(2)} EUR`
+}
+
+function typeLabel(type: string): string {
+  return BIKE_TYPES.find((option) => option.value === type)?.label ?? type.toLowerCase().replace(/_/g, '-')
+}
+
+function planStatus(status: string): string {
+  return status.toLowerCase().replace(/_/g, ' ')
+}
+
+/** The plan ends on its endDate, compared on the campus clock (Europe/Lisbon), as the server does. */
+function campusToday(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Lisbon' })
+}
+
+/** BR-15: a plan can be renewed in its last days, its last day included. The server's window is the policy's 7. */
+const RENEWAL_WINDOW_DAYS = 7
+
+function inRenewalWindow(endDate: string): boolean {
+  const end = Date.parse(`${endDate}T00:00:00Z`)
+  const today = Date.parse(`${campusToday()}T00:00:00Z`)
+  const daysLeft = Math.round((end - today) / 86_400_000)
+  return daysLeft >= 0 && daysLeft < RENEWAL_WINDOW_DAYS
+}
+
+function when(instant: string): string {
+  return new Date(instant).toLocaleString('en-GB', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Lisbon',
+  })
+}
+
+export default function PlanPage() {
+  const [plans, setPlans] = useState<Plan[]>([])
+  const [waiting, setWaiting] = useState<WaitingRequest[]>([])
+  const [planType, setPlanType] = useState('SEMESTER')
+  const [bikeType, setBikeType] = useState('E_BIKE')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [subscribing, setSubscribing] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
+  const version = useRef(0)
+
+  const load = useCallback(async () => {
+    const startedAt = version.current
+    try {
+      const [loadedPlans, loadedWaiting] = await Promise.all([
+        api<Plan[]>('/api/plans'),
+        api<WaitingRequest[]>('/api/waiting-list-requests'),
+      ])
+      if (version.current === startedAt) {
+        setPlans(loadedPlans)
+        setWaiting(loadedWaiting)
+        setError(null)
+      }
+    } catch (e) {
+      if (version.current === startedAt) {
+        setError((e as Error).message)
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  async function payPlan(plan: Plan) {
+    version.current += 1
+    setBusy(`pay-${plan.id}`)
+    setError(null)
+    try {
+      const updated = await api<Plan>(`/api/plans/${plan.id}/payment`, { method: 'POST' })
+      setPlans((current) => current.map((item) => item.id === plan.id ? updated : item))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function renewPlan(plan: Plan) {
+    version.current += 1
+    setBusy(`renew-${plan.id}`)
+    setError(null)
+    try {
+      const updated = await api<Plan>(`/api/plans/${plan.id}/renewal`, { method: 'POST' })
+      setPlans((current) => current.map((item) => item.id === plan.id ? updated : item))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function closePlan(plan: Plan) {
+    version.current += 1
+    setBusy(`close-${plan.id}`)
+    setError(null)
+    try {
+      const updated = await api<Plan>(`/api/plans/${plan.id}/close`, { method: 'POST' })
+      setPlans((current) => current.map((item) => item.id === plan.id ? updated : item))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function acceptOffer(request: WaitingRequest) {
+    version.current += 1
+    setBusy(`accept-${request.id}`)
+    setError(null)
+    try {
+      const plan = await api<Plan>(`/api/offers/${request.id}/accept`, { method: 'POST' })
+      setWaiting((current) => current.filter((item) => item.id !== request.id))
+      setPlans((current) => [plan, ...current.filter((item) => item.id !== plan.id)])
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function declineOffer(request: WaitingRequest) {
+    version.current += 1
+    setBusy(`decline-${request.id}`)
+    setError(null)
+    try {
+      await api(`/api/offers/${request.id}/decline`, { method: 'POST' })
+      setWaiting((current) => current.filter((item) => item.id !== request.id))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function subscribe(event: FormEvent) {
+    event.preventDefault()
+    version.current += 1
+    setSubscribing(true)
+    setError(null)
+    try {
+      const response = await api<SubscribeResponse>('/api/plans', {
+        method: 'POST',
+        body: JSON.stringify({ planType, bikeType }),
+      })
+      if (response.plan) {
+        setPlans((current) => [response.plan as Plan, ...current.filter((plan) => plan.id !== response.plan?.id)])
+      }
+      if (response.waitingRequest) {
+        setWaiting((current) => [
+          response.waitingRequest as WaitingRequest,
+          ...current.filter((request) => request.id !== response.waitingRequest?.id),
+        ])
+      }
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setSubscribing(false)
+    }
+  }
+
+  return (
+    <Layout title="Plans">
+      <header className="page-head">
+        <div>
+          <h1>Plans and waiting list</h1>
+          <p className="lede">Keep a bike for a month, a semester or a year. When no bike is free, join the priority waiting list.</p>
+        </div>
+      </header>
+
+      {error && <p className="alert" role="alert">Error: {error}</p>}
+      {loading && <p className="status" role="status">Loading your plans…</p>}
+
+      <div className="plans-layout">
+        <section className="panel" aria-labelledby="subscribe-heading">
+          <div className="panel-head"><h2 id="subscribe-heading">Subscribe</h2><span>Campus fleet</span></div>
+          <div className="section-body">
+            <form className="form-grid" onSubmit={subscribe}>
+              <div className="field">
+                <label htmlFor="plan-type">Plan</label>
+                <select id="plan-type" value={planType} onChange={(e) => setPlanType(e.target.value)}>
+                  {PLAN_TYPES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="bike-type">Bike type</label>
+                <select id="bike-type" value={bikeType} onChange={(e) => setBikeType(e.target.value)}>
+                  {BIKE_TYPES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              </div>
+              <p className="fine">A refundable deposit is held when the plan is paid. An active plan or a waiting-list request is allowed one at a time.</p>
+              <button className="btn btn-primary" type="submit" disabled={subscribing}>
+                {subscribing ? 'Subscribing…' : 'Subscribe'}
+              </button>
+            </form>
+          </div>
+        </section>
+
+        <div className="stack">
+          <section className="panel" aria-labelledby="plans-heading">
+            <div className="panel-head"><h2 id="plans-heading">My plans</h2><span>{plans.length}</span></div>
+            {!loading && !error && plans.length === 0 && (
+              <p className="empty">You have no plan.</p>
+            )}
+            {plans.length > 0 && (
+              <div className="table-wrap">
+                <table aria-labelledby="plans-heading">
+                  <thead>
+                    <tr>
+                      <th scope="col">Plan</th>
+                      <th scope="col">Bike</th>
+                      <th scope="col">Dates</th>
+                      <th scope="col">Price</th>
+                      <th scope="col">Deposit</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {plans.map((plan) => (
+                      <tr key={plan.id}>
+                        <td>{plan.planType}</td>
+                        <td>{plan.frameNumber}</td>
+                        <td>{plan.startDate} → {plan.endDate}</td>
+                        <td>{money(plan.price)}</td>
+                        <td>{money(plan.depositAmount)} <span className="state state-empty">{plan.depositStatus}</span></td>
+                        <td><span className={plan.status === 'ACTIVE' ? 'state' : 'state state-warn'}>{planStatus(plan.status)}</span></td>
+                        <td className="row-actions">
+                          {plan.status === 'PENDING_PAYMENT' && (
+                            <button className="btn btn-primary" type="button" disabled={busy === `pay-${plan.id}`}
+                              onClick={() => payPlan(plan)}>
+                              Pay {money(plan.price)} and {money(plan.depositAmount)} deposit
+                            </button>
+                          )}
+                          {plan.status === 'ACTIVE' && inRenewalWindow(plan.endDate) && (
+                            <button className="btn btn-ghost" type="button" disabled={busy === `renew-${plan.id}`}
+                              onClick={() => renewPlan(plan)}>
+                              Renew for another period
+                            </button>
+                          )}
+                          {plan.status === 'ACTIVE' && plan.endDate < campusToday() && (
+                            <button className="btn btn-ghost" type="button" disabled={busy === `close-${plan.id}`}
+                              onClick={() => closePlan(plan)}>
+                              Close and refund the deposit
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className="panel" aria-labelledby="waiting-heading">
+            <div className="panel-head"><h2 id="waiting-heading">My waiting lists</h2><span>{waiting.length}</span></div>
+            {!loading && !error && waiting.length === 0 && (
+              <p className="empty">You are not on a waiting list.</p>
+            )}
+            {waiting.length > 0 && (
+              <div className="table-wrap">
+                <table aria-labelledby="waiting-heading">
+                  <thead>
+                    <tr>
+                      <th scope="col">Plan</th>
+                      <th scope="col">Bike type</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Position</th>
+                      <th scope="col">Tier</th>
+                      <th scope="col">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {waiting.map((request) => (
+                      <tr key={request.id}>
+                        <td>{request.planType}</td>
+                        <td>{typeLabel(request.bikeType)}</td>
+                        <td><span className="state state-warn">{request.status.toLowerCase()}</span></td>
+                        <td>position {request.position}</td>
+                        <td>tier {request.priorityTier}</td>
+                        <td className="row-actions">
+                          {request.status === 'OFFERED' ? (
+                            <div className="actions">
+                              <button className="btn btn-primary" type="button" disabled={busy === `accept-${request.id}`}
+                                onClick={() => acceptOffer(request)}>Accept</button>
+                              <button className="btn btn-ghost" type="button" disabled={busy === `decline-${request.id}`}
+                                onClick={() => declineOffer(request)}>Decline</button>
+                            </div>
+                          ) : (
+                            <span className="state state-empty">No action</span>
+                          )}
+                          {request.offerExpiresAt && <span className="offer-deadline">Offer expires {when(request.offerExpiresAt)}</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+    </Layout>
+  )
+}
