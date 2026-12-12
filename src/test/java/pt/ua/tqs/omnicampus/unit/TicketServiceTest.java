@@ -23,12 +23,14 @@ import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.VehicleFaultReported;
 import pt.ua.tqs.omnicampus.maintenance.api.AssignTicketRequest;
+import pt.ua.tqs.omnicampus.maintenance.api.CloseTicketRequest;
 import pt.ua.tqs.omnicampus.maintenance.api.OpenTicketRequest;
 import pt.ua.tqs.omnicampus.maintenance.api.TicketResponse;
 import pt.ua.tqs.omnicampus.maintenance.application.FaultRules;
 import pt.ua.tqs.omnicampus.maintenance.application.SlaRules;
 import pt.ua.tqs.omnicampus.maintenance.application.TicketService;
 import pt.ua.tqs.omnicampus.maintenance.domain.MaintenanceTicket;
+import pt.ua.tqs.omnicampus.maintenance.domain.ProblemCategory;
 import pt.ua.tqs.omnicampus.maintenance.domain.TicketSeverity;
 import pt.ua.tqs.omnicampus.maintenance.domain.TicketStatus;
 import pt.ua.tqs.omnicampus.maintenance.infrastructure.TicketRepository;
@@ -157,5 +159,21 @@ class TicketServiceTest {
         assertThatThrownBy(() -> service.open(new OpenTicketRequest("b-1", TicketSeverity.HIGH, null)))
             .hasMessage("bike is retired");
         verify(tickets, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Closing a ticket that left the bike in service does not put the bike back into service (SCRUM-75)")
+    void testCloseReportThatLeftTheBike() {
+        MaintenanceTicket ticket = MaintenanceTicket.reported("k-9", "b-1", "u-1", ProblemCategory.TYRE, null,
+            TicketSeverity.NORMAL, NOW, Duration.ofHours(48), false);
+        ticket.assignTo("tech-1");
+        when(tickets.findById("k-9")).thenReturn(Optional.of(ticket));
+        when(tickets.save(ticket)).thenReturn(ticket);
+        when(users.idOf("tech@uvs.example")).thenReturn("tech-1");
+
+        service.close("k-9", "tech@uvs.example", new CloseTicketRequest("tyre pumped"));
+
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.CLOSED);
+        verify(bikes, never()).ticketClosed(any());
     }
 }
