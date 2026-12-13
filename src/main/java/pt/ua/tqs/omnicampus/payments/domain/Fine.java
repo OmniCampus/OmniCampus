@@ -90,6 +90,21 @@ public class Fine {
             now);
     }
 
+    /**
+     * A damage found at the inspection of a returned bike, from the client's price list (SCRUM-60, BR-22), linked to
+     * the ride or plan of the user who had the bike last. The part taken from the plan's deposit is paid at once; the
+     * rest is charged to the user and blocks them until it is paid (BR-23).
+     */
+    public static Fine damage(String id, String userId, String rideId, String planId, String item, BigDecimal amount,
+                              boolean fromDeposit, Instant now) {
+        Fine fine = new Fine(id, userId, FineType.DAMAGE, positive(amount),
+            "damage: " + item + (fromDeposit ? ", taken from the deposit" : ""), rideId, planId, null, now);
+        if (fromDeposit) {
+            fine.status = FineStatus.PAID;
+        }
+        return fine;
+    }
+
     /** The daily job keeps the late-return fine of a plan up to date as the days go by (BR-20). */
     public void repriceLateReturn(long daysLate, BigDecimal amount) {
         this.amount = positive(amount);
@@ -105,6 +120,24 @@ public class Fine {
             throw new IllegalArgumentException("a fine must have a positive amount");
         }
         return amount;
+    }
+
+    /**
+     * Whether the user can pay this fine with their card (SCRUM-61): it is unpaid and not a late return, which is
+     * taken from the plan deposit when the plan closes (BR-20).
+     */
+    public boolean isPayableByCard() {
+        return status == FineStatus.UNPAID && type != FineType.LATE_RETURN;
+    }
+
+    /** The same rule for the payment endpoint, which says why a fine cannot be paid with the card (SCRUM-61). */
+    public void requirePayableByCard() {
+        if (status == FineStatus.PAID) {
+            throw new BusinessRuleViolationException(ALREADY_PAID);
+        }
+        if (!isPayableByCard()) {
+            throw new BusinessRuleViolationException(LATE_RETURN_FROM_DEPOSIT);
+        }
     }
 
     /** The fine was paid through the payment gateway (SCRUM-61). */

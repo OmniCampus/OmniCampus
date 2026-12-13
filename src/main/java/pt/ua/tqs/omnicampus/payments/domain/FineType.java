@@ -4,5 +4,6 @@ package pt.ua.tqs.omnicampus.payments.domain;
 public enum FineType {
     OVERTIME,
     NO_SHOW,
-    LATE_RETURN
+    LATE_RETURN,
+    DAMAGE
 }

@@ -19,12 +19,12 @@ public class UserService {
     }
 
     /**
-     * Whether the account with this email exists and was disabled by an admin: its tokens are no longer accepted.
-     * Tokens are issued only to existing accounts, so an unknown email is not treated as disabled.
+     * Whether a token issued to this email with this role still holds: the account is enabled and its role has not
+     * changed since (SCRUM-69). Only the account's current role counts, so a demoted admin loses access at once.
      */
     @Transactional(readOnly = true)
-    public boolean isDisabled(String email) {
-        return userRepository.findByEmail(email).map(user -> !user.isEnabled()).orElse(false);
+    public boolean mayStillUse(String email, Role role) {
+        return userRepository.findByEmail(email).map(user -> user.isEnabled() && user.getRole() == role).orElse(true);
     }
 
     /** Whether the user with this id is a technician (BR-31); an unknown user is a 404. */

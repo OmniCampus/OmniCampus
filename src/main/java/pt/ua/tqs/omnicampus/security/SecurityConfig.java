@@ -56,15 +56,23 @@ public class SecurityConfig {
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 // Public endpoints
                 .requestMatchers("/api/auth/**").permitAll()
-                // The deploy check and the availability probe (SCRUM-20); no other actuator endpoint is exposed
+                // The deploy check and the availability probe (SCRUM-20). Only this endpoint and /actuator/prometheus
+                // are exposed, and both are public (QA Manual, monitoring)
                 .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                // Aggregate measures for the Prometheus scraper on the VM (SCRUM-85); no personal data, routes as patterns
+                .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
+                // KPIs and technology metrics of the client backoffice (SCRUM-83, SCRUM-85)
+                .requestMatchers("/api/kpis", "/api/kpis/**").hasAnyRole("CLIENT_MANAGER", "ADMIN")
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
                 // The pages of the SPA (SpaController): a link or a reload carries no token, so the page decides; the
                 // data stays behind the rules of /api
-                .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/login", "/register", "/map",
-                    "/activity", "/terminals/*", "/home/*").permitAll()
+                .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/fonts/**", "/login", "/register",
+                    "/map", "/activity", "/plans", "/profile", "/terminals/*", "/home/*",
+                    "/operator/*", "/technician/*", "/client/*").permitAll()
                 // Role-based access control per area
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                // Account management (SCRUM-69): admins only
+                .requestMatchers("/api/users", "/api/users/**").hasRole("ADMIN")
                 .requestMatchers("/api/operator/**").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
                 // Priority claims are visible only to the user and the client manager (BR-03), never to an admin
                 .requestMatchers("/api/client/priority-claims/**").hasRole("CLIENT_MANAGER")
@@ -95,6 +103,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/tickets").hasAnyRole("OPERATOR", "ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/tickets/*/assignee").hasAnyRole("OPERATOR", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/tickets/work-list").hasRole("TECHNICIAN")
+                // The operator's queue of open tickets by SLA flag (SCRUM-79)
+                .requestMatchers(HttpMethod.GET, "/api/tickets/queue").hasAnyRole("OPERATOR", "ADMIN")
                 // The tickets of a bike (SCRUM-82), for the operator and the technicians who repair them
                 .requestMatchers(HttpMethod.GET, "/api/tickets").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
                 // BR-31 narrows the area: only a technician closes a ticket, and the service refuses one assigned to

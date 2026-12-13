@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -23,6 +24,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.ApplicationEventPublisher;
 
+import pt.ua.tqs.omnicampus.analytics.application.TelemetryLag;
 import pt.ua.tqs.omnicampus.domain.FaultEvent;
 import pt.ua.tqs.omnicampus.domain.TelemetryOutcome;
 import pt.ua.tqs.omnicampus.domain.TelemetryReading;
@@ -42,8 +44,9 @@ class TelemetryServiceTest {
     private final BikeRepository bikes = mock(BikeRepository.class);
     private final TerminalRepository terminals = mock(TerminalRepository.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final TelemetryLag lag = mock(TelemetryLag.class);
     private final TelemetryService service = new TelemetryService(bikes, terminals, events,
-        Clock.fixed(NOW, ZoneOffset.UTC));
+        Clock.fixed(NOW, ZoneOffset.UTC), lag);
 
     private static TelemetryReading docked(String frame, Instant at) {
         return new TelemetryReading(frame, at, 64, true, 40.631, -8.659, "t-1", true);
@@ -189,5 +192,21 @@ class TelemetryServiceTest {
         assertThat(service.acceptFault(new FaultEvent("GHOST", NOW, "BRAKE")))
             .isEqualTo(TelemetryOutcome.UNKNOWN_BIKE);
         verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("An applied reading records its lag (SCRUM-85, SLO5); a discarded one does not")
+    void testLagRecorded() {
+        registered("UVS-0042", "b-1");
+        when(terminals.findById("t-1")).thenReturn(Optional.of(LIBRARY));
+        when(bikes.applyTelemetry(eq("b-1"), anyInt(), anyBoolean(), any(), any(), anyBoolean(), any(), any(), any()))
+            .thenReturn(1);
+        Instant at = NOW.minusSeconds(3);
+
+        service.accept(docked("UVS-0042", at));
+        service.accept(docked("UVS-9999", at));
+
+        verify(lag, times(1)).record(any(Instant.class));
+        verify(lag).record(at);
     }
 }

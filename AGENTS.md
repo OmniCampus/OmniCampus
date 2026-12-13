@@ -57,7 +57,7 @@ OmniCampus is a campus e-bike service: an operator runs a fleet of e-bikes for a
 
 - One branch per Jira item, from an up-to-date `main`: `SCRUM-<key>-<short-description>`.
 - Commits are small and frequent, one step of the story each. The message is `SCRUM-<key> <lowercase imperative summary>`, plus a short body explaining why.
-- PR title `SCRUM-<key> <story title>`, opened as a draft at the first push, filled in from `.github/pull_request_template.md`, with exactly one label: `ai:none`, `ai:assisted` or `ai:generated`. PRs stay small (about 400 changed lines). PRs are squash-merged.
+- PR title `SCRUM-<key> <story title>`, opened as a draft at the first push, filled in from `.github/pull_request_template.md`, with exactly one label: `ai:none`, `ai:assisted` or `ai:generated`. PRs stay small (about 400 changed lines). PRs are merged with a merge commit.
 - The item's key must be in the branch name: the GitHub for Jira app moves an item to Done when a merged PR's source branch contains its key, and only links (never transitions) the other keys it finds in the commits, title or body.
 - Definition of done (QA Manual 4.1): Cucumber scenarios pass, business rules unit-tested with boundaries, integration and authorization tests, `-Pquality` and the SonarCloud gate green, reviewed, OpenAPI up to date (`@Tag` and `@Operation` on every endpoint, checked by `OpenApiDocsIT`), Jira key in the branch, commits and PR.
 

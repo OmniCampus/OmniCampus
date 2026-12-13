@@ -38,6 +38,13 @@ public class TicketController {
         return tickets.workList(authentication.getName());
     }
 
+    /** The operator's queue: open tickets, BREACHED and AT_RISK first (SCRUM-79, BR-30). */
+    @GetMapping("/queue")
+    @Operation(summary = "List the open tickets, breached and at-risk ones first (operator)")
+    public List<TicketResponse> queue() {
+        return tickets.queue();
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Get a ticket")
     public TicketResponse get(@PathVariable String id) {

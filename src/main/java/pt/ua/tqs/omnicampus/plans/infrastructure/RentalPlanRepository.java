@@ -22,6 +22,9 @@ public interface RentalPlanRepository extends JpaRepository<RentalPlan, String> 
 
     boolean existsByUserIdAndStatusIn(String userId, Collection<PlanStatus> statuses);
 
+    /** Whether the user has a plan of this bike in one of these statuses (SCRUM-75). */
+    boolean existsByUserIdAndBikeIdAndStatusIn(String userId, String bikeId, Collection<PlanStatus> statuses);
+
     Optional<RentalPlan> findByUserIdAndBikeIdAndStatus(String userId, String bikeId, PlanStatus status);
 
     /** The plans whose payment deadline passed: the sweep expires them and frees their bikes (BR-14). */
@@ -41,6 +44,17 @@ public interface RentalPlanRepository extends JpaRepository<RentalPlan, String> 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from RentalPlan p where p.id = :id")
     Optional<RentalPlan> lockById(@Param("id") String id);
+
+    /**
+     * The latest closed plan of the bike whose return still waits for the inspection, or whose deposit still waits for
+     * its refund after it (SCRUM-60), locked until the transaction ends so it is inspected once.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        select p from RentalPlan p where p.bikeId = :bikeId and p.status = pt.ua.tqs.omnicampus.plans.domain.PlanStatus.CLOSED
+            and (p.inspectedAt is null or p.depositStatus = pt.ua.tqs.omnicampus.plans.domain.DepositStatus.HELD)
+        order by p.createdAt desc limit 1""")
+    Optional<RentalPlan> findReturnToInspect(@Param("bikeId") String bikeId);
 
     /** The plan, locked until the transaction ends, so it is paid or closed once (SCRUM-52, BR-14). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -21,7 +21,7 @@ import pt.ua.tqs.omnicampus.maintenance.domain.TicketStatus;
 class MaintenanceTicketTest {
 
     private static final ZoneId CAMPUS = ZoneId.of("Europe/Lisbon");
-    private final SlaRules sla = new SlaRules(Duration.ofHours(8), Duration.ofHours(48));
+    private final SlaRules sla = new SlaRules(Duration.ofHours(8), Duration.ofHours(48), 25);
 
     @ParameterizedTest(name = "{0} opened at {1} -> due {2}")
     @DisplayName("A ticket is due 8 hours (HIGH) or 48 hours (NORMAL) after it is opened (BR-29)")

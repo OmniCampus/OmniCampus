@@ -90,7 +90,7 @@ class BikeServiceTest {
     @DisplayName("A bike is docked only below the number of docks (BR-05)")
     @CsvSource({"0, true", "11, true", "12, false", "13, false"})
     void testTerminalCapacity(long docked, boolean accepted) {
-        when(bikes.countByTerminalId("t-1")).thenReturn(docked);
+        when(bikes.countDocksTaken("t-1")).thenReturn(docked);
 
         if (accepted) {
             assertThat(service.register(request("UVS-0042")).state()).isEqualTo(BikeState.MAINTENANCE);

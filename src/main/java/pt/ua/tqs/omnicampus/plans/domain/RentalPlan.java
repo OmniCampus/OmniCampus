@@ -26,6 +26,7 @@ public class RentalPlan {
     public static final String NOT_ACTIVE = "plan is not active";
     /** A deposit that is not held cannot be returned. */
     public static final String DEPOSIT_NOT_HELD = "deposit is not held";
+    public static final String ALREADY_INSPECTED = "the return was already inspected";
     /** Only a plan awaiting payment can expire (BR-14). */
     public static final String NOT_PENDING_EXPIRY = "plan is not awaiting payment";
 
@@ -58,6 +59,14 @@ public class RentalPlan {
     @Enumerated(EnumType.STRING)
     @Column(name = "deposit_status")
     private DepositStatus depositStatus;
+
+    // When the operator inspected the returned bike (SCRUM-60); the deposit is held until then.
+    @Column(name = "inspected_at")
+    private Instant inspectedAt;
+
+    // What the inspection left of the deposit, to refund (SCRUM-60, BR-22).
+    @Column(name = "deposit_refund", precision = 10, scale = 2)
+    private BigDecimal depositRefund;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -175,6 +184,34 @@ public class RentalPlan {
         status = PlanStatus.CLOSED;
     }
 
+    /** Whether the plan is closed and its returned bike was not inspected yet (SCRUM-60). */
+    public boolean awaitsInspection() {
+        return status == PlanStatus.CLOSED && inspectedAt == null;
+    }
+
+    /** Whether the inspection is done and what is left of the deposit still has to go back (SCRUM-60). */
+    public boolean awaitsRefund() {
+        return inspectedAt != null && depositStatus == DepositStatus.HELD;
+    }
+
+    /**
+     * The operator inspected the returned bike (SCRUM-60, BR-22): {@code refund} is what the fines left of the deposit.
+     * A held deposit with nothing left is forfeited; otherwise it waits for its refund.
+     */
+    public void inspect(Instant at, BigDecimal refund) {
+        if (inspectedAt != null) {
+            throw new BusinessRuleViolationException(ALREADY_INSPECTED);
+        }
+        if (status != PlanStatus.CLOSED) {
+            throw new BusinessRuleViolationException(NOT_ACTIVE);
+        }
+        inspectedAt = at;
+        depositRefund = refund.setScale(2, RoundingMode.HALF_UP);
+        if (depositStatus == DepositStatus.HELD && refund.signum() == 0) {
+            depositStatus = DepositStatus.FORFEITED;
+        }
+    }
+
     /** BR-20: the deposit is fully taken by the fines of the plan, so nothing goes back. */
     public void forfeitDeposit() {
         if (depositStatus != DepositStatus.HELD) {
@@ -236,6 +273,10 @@ public class RentalPlan {
 
     public BigDecimal getDepositAmount() {
         return depositAmount;
+    }
+
+    public BigDecimal getDepositRefund() {
+        return depositRefund;
     }
 
     public DepositStatus getDepositStatus() {
