@@ -301,7 +301,8 @@ stateDiagram-v2
     MAINTENANCE --> AVAILABLE : activate, no open ticket
     AVAILABLE --> MAINTENANCE : deactivate or ticket opened
     AVAILABLE --> RESERVED : short reservation, offer or plan
-    RESERVED --> AVAILABLE : cancelled, no-show, offer expired or plan ended
+    RESERVED --> AVAILABLE : cancelled, no-show or offer expired
+    RESERVED --> MAINTENANCE : plan ended, waiting for the operator's inspection
     RESERVED --> IN_USE : ride started
     IN_USE --> AVAILABLE : ride ended at a terminal
     IN_USE --> RESERVED : plan holder docks the bike
@@ -596,15 +597,17 @@ The REST API is organised around the resources of the domain, under `/api`. All 
 | Resource collection | Main operations | Roles |
 |---|---|---|
 | `/api/auth` | Register, log in | Anonymous |
-| `/api/me` | Own profile, priority claims, activity (reservations, rides, plan, fines, payments) | End user |
-| `/api/terminals` | List terminals with availability and free docks; terminal details with its bikes; create and update terminals | Everyone reads; operator writes |
-| `/api/bikes` | Register bikes; change state (activate, deactivate, retire); relocate | Operator |
+| `/api/me` | Own profile, priority claims, activity (reservations, rides, plan, fines, payments), the payment card registered with the gateway (SCRUM-61) and problem reports with the status of their tickets (SCRUM-75) | End user |
+| `/api/terminals` | List terminals with availability and free docks; terminal details with its bikes; the nearest terminals with a bike or a free dock (`GET /api/terminals/nearest`, at most 50); create and update terminals | Everyone reads; operator writes |
+| `/api/bikes` | Register bikes; change state (activate, deactivate, retire); relocate; inspect a returned bike, fining its damage from the price list and refunding what is left of a plan's deposit (`POST /api/bikes/{id}/inspection`, SCRUM-60) | Operator |
 | `/api/reservations` | Create, list own, cancel | End user |
 | `/api/rides` | Start (`POST`), end at a terminal (`PATCH`), list own | End user |
-| `/api/plans` | Subscribe, list own, end or renew | End user |
+| `/api/plans` | Subscribe, pay the price and the deposit, list own, close an ended plan, end or renew | End user |
+| `/api/operator/late-returns` | Plan bikes still out after their last day, with their late-return fine and the deposit left | Operator |
+| `/api/operator/fleet-dashboard` | Fleet status: bikes per state and terminal, occupancy, docks not charging, low batteries, stale telemetry, open tickets by SLA deadline, plans not returned (SCRUM-73) | Operator, technician |
 | `/api/waiting-list-requests` | Join, see position, withdraw | End user |
 | `/api/offers` | Accept or decline an offer | End user |
-| `/api/fines` | List own fines, pay, contest; decide on contests | End user; client manager decides |
+| `/api/fines` | List own fines, pay, contest; decide on contests; no-shows in the window and the warning after the second | End user; client manager decides |
 | `/api/payments` | Payment status after checkout; refunds | End user; system |
 | `/api/tickets` | Open, assign, close maintenance tickets; work list | Operator, technician |
 | `/api/rules` | Read and change the rules of use; change history | Client manager |

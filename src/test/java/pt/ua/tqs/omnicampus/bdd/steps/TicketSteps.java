@@ -9,7 +9,6 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
 
-import io.cucumber.java.After;
 import io.cucumber.java.ParameterType;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
@@ -41,10 +40,6 @@ public class TicketSteps {
         return LocalDateTime.parse(value, DATE_TIME);
     }
 
-    @After("@SCRUM-76")
-    public void resetTheClock() {
-        clock.reset();
-    }
 
     @Given("the SLA is {int} hours for {string} and {int} hours for {string} tickets")
     public void theSlaIs(int firstHours, String first, int secondHours, String second) {

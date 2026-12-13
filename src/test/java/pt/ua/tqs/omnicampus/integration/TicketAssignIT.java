@@ -6,6 +6,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.sql.Timestamp;
+import java.time.Instant;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -101,6 +104,27 @@ class TicketAssignIT extends AbstractOmniCampusIT {
             .andExpect(jsonPath("$[1].id").value(normal));
         mvc.perform(get("/api/tickets/work-list").header("Authorization", api.bearer(api.user(Role.TECHNICIAN))))
             .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("Tickets with the same deadline are ordered by id, so the work list is always the same")
+    void testEqualDeadlines() throws Exception {
+        AppUser bruno = api.user(Role.TECHNICIAN);
+        String first = ticket("HIGH");
+        String second = ticket("HIGH");
+        // The fixture gives both tickets the same deadline and the later one the lowest id, so that neither
+        // insertion order nor the current order decides between them.
+        String tie = "00000000-0000-0000-0000-000000000000";
+        Timestamp deadline = Timestamp.from(Instant.parse("2030-01-01T00:00:00Z"));
+        jdbc.update("UPDATE maintenance_tickets SET deadline = ? WHERE id = ?", deadline, first);
+        jdbc.update("UPDATE maintenance_tickets SET deadline = ?, id = ? WHERE id = ?", deadline, tie, second);
+        assign(api.operator(), first, bruno.getId()).andExpect(status().isOk());
+        assign(api.operator(), tie, bruno.getId()).andExpect(status().isOk());
+
+        mvc.perform(get("/api/tickets/work-list").header("Authorization", api.bearer(bruno)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].id").value(tie))
+            .andExpect(jsonPath("$[1].id").value(first));
     }
 
     @Test

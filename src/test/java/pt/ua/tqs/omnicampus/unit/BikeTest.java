@@ -1,6 +1,7 @@
 package pt.ua.tqs.omnicampus.unit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -16,6 +17,7 @@ import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.Terminal;
 
 class BikeTest {
@@ -130,5 +132,56 @@ class BikeTest {
         ReflectionTestUtils.setField(bike, "lastTelemetryAt", NOW);
 
         assertThat(bike.isAvailableForShortUse(CRITERIA)).isFalse();
+    }
+
+    @Test
+    @DisplayName("A plan bike returned at the end of its plan waits in MAINTENANCE for the operator's inspection (SCRUM-53)")
+    void testReturnFromPlan() {
+        Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.PLAN, library);
+        ReflectionTestUtils.setField(bike, "state", BikeState.RESERVED);
+
+        bike.returnFromPlan();
+
+        assertThat(bike.getState()).isEqualTo(BikeState.MAINTENANCE);
+        assertThat(bike.getTerminal()).isEqualTo(library);
+    }
+
+    @Test
+    @DisplayName("A returned plan bike is activated only after its inspection, so the deposit is settled (SCRUM-60)")
+    void testActivateOnlyAfterTheInspection() {
+        Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.PLAN, library);
+        ReflectionTestUtils.setField(bike, "state", BikeState.RESERVED);
+        bike.returnFromPlan();
+
+        assertThatThrownBy(bike::activate).isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("the returned bike was not inspected yet");
+        assertThat(bike.getState()).isEqualTo(BikeState.MAINTENANCE);
+
+        bike.inspected();
+        bike.activate();
+        assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
+    }
+
+    @Test
+    @DisplayName("Closing the last ticket of a returned plan bike leaves it in MAINTENANCE until its inspection (SCRUM-60)")
+    void testTicketClosedBeforeTheInspection() {
+        Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.PLAN, library);
+        ReflectionTestUtils.setField(bike, "state", BikeState.RESERVED);
+        bike.returnFromPlan();
+        bike.ticketOpened();
+
+        bike.ticketClosed();
+
+        assertThat(bike.getState()).isEqualTo(BikeState.MAINTENANCE);
+    }
+
+    @Test
+    @DisplayName("A plan bike still in use is not returned (SCRUM-53)")
+    void testReturnFromPlanInUse() {
+        Bike bike = Bike.register("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.PLAN, library);
+        ReflectionTestUtils.setField(bike, "state", BikeState.IN_USE);
+
+        assertThatThrownBy(bike::returnFromPlan).isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("cannot move a bike from IN_USE to MAINTENANCE");
     }
 }

@@ -41,16 +41,12 @@ import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.BikeRequest;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.TerminalRepository;
-import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 import pt.ua.tqs.omnicampus.service.BikeService;
 
 class BikeIT extends AbstractOmniCampusIT {
 
     @Autowired
     private MockMvc mvc;
-
-    @Autowired
-    private JwtTokenProvider tokenProvider;
 
     @Autowired
     private BikeService bikeService;
@@ -67,7 +63,7 @@ class BikeIT extends AbstractOmniCampusIT {
     }
 
     private String bearer(Role role) {
-        return "Bearer " + tokenProvider.generateToken(role.name().toLowerCase() + "@uvs.example", role);
+        return bearerOf(role);
     }
 
     private String terminal(int docks) throws Exception {
@@ -257,7 +253,7 @@ class BikeIT extends AbstractOmniCampusIT {
                 }
             }
             assertThat(accepted).isEqualTo(1);
-            assertThat(bikeRepository.countByTerminalId(terminalId)).isEqualTo(1);
+            assertThat(bikeRepository.countDocksTaken(terminalId)).isEqualTo(1);
         } finally {
             pool.shutdownNow();
         }

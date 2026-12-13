@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -37,10 +38,24 @@ public class TicketController {
         return tickets.workList(authentication.getName());
     }
 
+    /** The operator's queue: open tickets, BREACHED and AT_RISK first (SCRUM-79, BR-30). */
+    @GetMapping("/queue")
+    @Operation(summary = "List the open tickets, breached and at-risk ones first (operator)")
+    public List<TicketResponse> queue() {
+        return tickets.queue();
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Get a ticket")
     public TicketResponse get(@PathVariable String id) {
         return tickets.get(id);
+    }
+
+    /** The tickets of a bike, the latest first (SCRUM-82): what its faults opened, whatever their status. */
+    @GetMapping
+    @Operation(summary = "List the tickets of a bike, the latest first (operator, technician)")
+    public List<TicketResponse> ofBike(@RequestParam String bikeId) {
+        return tickets.ofBike(bikeId);
     }
 
     /** Assigns a ticket to a technician (SCRUM-77, BR-31). */
@@ -48,6 +63,14 @@ public class TicketController {
     @Operation(summary = "Assign a ticket to a technician (operator)")
     public TicketResponse assign(@PathVariable String id, @Valid @RequestBody AssignTicketRequest request) {
         return tickets.assign(id, request);
+    }
+
+    /** The caller, the ticket's technician, closes it with what was done (SCRUM-78, BR-31). */
+    @PatchMapping("/{id}/close")
+    @Operation(summary = "Close a ticket assigned to the caller with its resolution (technician)")
+    public TicketResponse close(Authentication authentication, @PathVariable String id,
+                                @Valid @RequestBody CloseTicketRequest request) {
+        return tickets.close(id, authentication.getName(), request);
     }
 
     /** Opens a maintenance ticket for a bike, with its SLA deadline (SCRUM-76). */

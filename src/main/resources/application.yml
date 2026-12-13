@@ -29,10 +29,16 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # health for the deploy check and the probe (SLO7); prometheus for the scraper (SCRUM-85)
+        include: health,prometheus
   endpoint:
     health:
       show-details: never
+  # Latency histograms of every endpoint, for the p95 of SLO1 and SLO2 in Prometheus (SCRUM-85)
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
 
 springdoc:
   swagger-ui:
@@ -43,6 +49,22 @@ logging:
     pt.ua.tqs.omnicampus: INFO
 
 app:
+  # SCRUM-85: the SLO targets of the Product Specification (4.2) the technology metrics are checked against
+  analytics:
+    slo:
+      reserve-p95: ${SLO_RESERVE_P95:500ms}
+      map-p95: ${SLO_MAP_P95:300ms}
+      error-rate-percent: ${SLO_ERROR_RATE_PERCENT:1}
+      telemetry-lag-p95: ${SLO_TELEMETRY_LAG_P95:5s}
+    # SCRUM-83, BR-34: the contractual availability of the fleet and the date ranges of the business KPIs
+    kpis:
+      availability-target-percent: ${KPI_AVAILABILITY_TARGET:90}
+      max-range-days: ${KPI_MAX_RANGE_DAYS:92}
+      default-range-days: ${KPI_DEFAULT_RANGE_DAYS:7}
+  # The scheduled jobs, such as the no-show check (SCRUM-48) and the waiting-list sweep (SCRUM-55); the tests turn
+  # them off.
+  scheduling:
+    enabled: ${SCHEDULING_ENABLED:true}
   registration:
     allowed-domains: ${REGISTRATION_ALLOWED_DOMAINS:uvs.example,ua.pt}
   # Telemetry from the fleet simulator over MQTT (SCRUM-81); the platform starts without the broker.
@@ -51,6 +73,8 @@ app:
       enabled: ${TELEMETRY_MQTT_ENABLED:true}
       url: ${MQTT_URL:tcp://localhost:1883}
       topic: fleet/+/telemetry
+      # The fault events that open maintenance tickets (SCRUM-82, BR-29).
+      events-topic: fleet/+/events
       client-id: omnicampus-platform
   # BR-04: a bike is offered only if its last telemetry is younger than this and its battery is at least the
   # threshold (percentage, SCRUM-50).
@@ -60,28 +84,78 @@ app:
   # BR-10: a dock is flagged as not charging when its bike's battery has not risen for this long below 100 %.
   charging:
     not-charging-after: ${CHARGING_NOT_CHARGING_AFTER:60m}
-  # BR-06: the longest short reservation, and how far ahead it may start.
+  # BR-06: the longest short reservation, and how far ahead it may start. BR-09: a reservation not started this long
+  # after its start time expires as a no-show; the no-show check runs this often (SCRUM-48).
   reservations:
     max-duration: ${RESERVATION_MAX_DURATION:120m}
     max-lead-time: ${RESERVATION_MAX_LEAD_TIME:24h}
+    no-show-after: ${RESERVATION_NO_SHOW_AFTER:15m}
+    no-show-check: ${RESERVATION_NO_SHOW_CHECK:1m}
   # BR-19: overtime on a short ride is fined per started block, capped per ride (EUR).
+  # BR-20: a plan bike back late is fined per day, and after 30 days its deposit is forfeited (SCRUM-58).
   fines:
     overtime-per-block: ${FINES_OVERTIME_PER_BLOCK:0.50}
     overtime-block: ${FINES_OVERTIME_BLOCK:15m}
     overtime-cap: ${FINES_OVERTIME_CAP:10.00}
-  # BR-29: the time to repair a maintenance ticket, by severity.
+    late-return-per-day: ${FINES_LATE_RETURN_PER_DAY:2.00}
+    late-return-forfeit-days: ${FINES_LATE_RETURN_FORFEIT_DAYS:30}
+    # SCRUM-60, BR-22: the client's price list of damage found at the inspection of a returned bike (EUR)
+    damage:
+      prices:
+        BRAKES: 25.00
+        LIGHTS: 10.00
+        LOCK: 30.00
+        WHEEL: 40.00
+        SADDLE: 15.00
+        FRAME: 120.00
+        BATTERY: 150.00
+  # BR-33: defaults of the rules the policy module owns; the client manager changes them at runtime.
+  policy:
+    deposit: ${POLICY_DEPOSIT:50.00}
+    terminal-allowed-capacity: ${POLICY_TERMINAL_ALLOWED_CAPACITY:12}
+    # BR-21: a repeated no-show is fined from the third one in the window, and the second already warns.
+    no-show-amount: ${POLICY_NO_SHOW_AMOUNT:2.00}
+    no-show-fine-from: ${POLICY_NO_SHOW_FINE_FROM:3}
+    no-show-warn-from: ${POLICY_NO_SHOW_WARN_FROM:2}
+    no-show-window: ${POLICY_NO_SHOW_WINDOW:30}
+    # BR-15: a plan can be renewed in its last 7 days, its last day included.
+    renewal-window-days: ${POLICY_RENEWAL_WINDOW_DAYS:7}
+  # SCRUM-61, BR-25: the deadline of a call to the payment gateway, the calls made for one charge, and how often the
+  # fines that were never sent to the gateway are swept.
+  payments:
+    timeout: ${PAYMENTS_TIMEOUT:10s}
+    attempts: ${PAYMENTS_ATTEMPTS:2}
+    sweep-interval: ${PAYMENTS_SWEEP_INTERVAL:60s}
+  # BR-29: the time to repair a maintenance ticket, by severity, and the fault codes whose ticket is HIGH (SCRUM-82);
+  # every other code the fleet reports opens a NORMAL ticket.
   maintenance:
     sla:
       high: ${MAINTENANCE_SLA_HIGH:8h}
       normal: ${MAINTENANCE_SLA_NORMAL:48h}
-  # BR-11: rental plans, their prices (EUR) and the academic calendar 2026/27 (the client adds the next one with
-  # SCRUM-84); plans start and end on whole campus days.
+      # BR-30: a ticket with less than this share (%) of its SLA time left is AT_RISK
+      at-risk-percent: ${MAINTENANCE_SLA_AT_RISK_PERCENT:25}
+    faults:
+      high: ${MAINTENANCE_HIGH_FAULTS:BRAKE,LOCK}
+    # BR-29: the problem categories end users report that are safety problems (HIGH, bike out of service)
+    reports:
+      safety: ${MAINTENANCE_SAFETY_REPORTS:BRAKES,LOCK}
+      # how many safety reports one user may have open at once, as each takes a bike out of service
+      max-open-safety: ${MAINTENANCE_MAX_OPEN_SAFETY_REPORTS:3}
+  # BR-11: rental plans, their prices (EUR), the refundable deposit (BR-14) and the academic calendar 2026/27 (the
+  # client adds the next one with SCRUM-84); plans start and end on whole campus days.
   plans:
+    # How often free plan bikes are offered to the waiting list again, in case an offer was lost (SCRUM-55).
+    offer-sweep-interval: ${PLANS_OFFER_SWEEP_INTERVAL:PT1M}
+    # BR-18: how long an offer holds its plan bike before the next applicant gets it (SCRUM-56).
+    offer-validity: ${PLANS_OFFER_VALIDITY:PT48H}
     time-zone: Europe/Lisbon
     month-days: ${PLANS_MONTH_DAYS:30}
     month-price: ${PLANS_MONTH_PRICE:15.00}
     semester-price: ${PLANS_SEMESTER_PRICE:60.00}
     year-price: ${PLANS_YEAR_PRICE:100.00}
+    # BR-14: an unpaid plan holds its bike for this long before it expires, checked this often (US-12).
+    payment-validity: ${PLANS_PAYMENT_VALIDITY:PT48H}
+    payment-check: ${PLANS_PAYMENT_CHECK:1m}
     semester-ends: ${PLANS_SEMESTER_ENDS:2027-02-05,2027-07-31}
     academic-year-ends: ${PLANS_ACADEMIC_YEAR_ENDS:2027-07-31}
   # Demo accounts of every role (profile "demo", SCRUM-20); none are created without a password.

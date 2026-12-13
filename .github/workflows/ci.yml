@@ -1,5 +1,5 @@
 name: CI
- 
+
 on:
   push:
     branches: [ master, main ]
@@ -12,33 +12,37 @@ on:
         description: "Import the .feature files into Xray and create the Test issues"
         type: boolean
         default: false
- 
+
+# A newer push to the same pull request supersedes the run in progress. On main the run is never cancelled: it ends
+# with the Xray import and, when enabled, the deploy.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The jobs only read the repository; publish and deploy add the package permissions they need.
+permissions:
+  contents: read
+
+# The test jobs run in parallel: the frontend tests and build, the backend suite, the simulator and the images. The
+# backend serves the SPA in its end-to-end tests, so it waits for the SPA artifact of the frontend job. The `result`
+# job aggregates every one of them and is the single required check of the branch protection rule.
 jobs:
-  build:
-    # A manual dispatch only imports the .feature files (xray-features); the suite and the SonarCloud analysis would
-    # be an extra, useless run.
+  frontend:
+    name: Frontend build & tests
+    # A manual dispatch only imports the .feature files (xray-features); the suite would be an extra, useless run.
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-        with:
-          # Full history so SonarCloud attributes new code correctly.
-          fetch-depth: 0
- 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
- 
+
       - name: Set up Node 22
         uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
- 
+
       - name: Test and build SPA
         working-directory: frontend
         run: |
@@ -47,20 +51,57 @@ jobs:
           npm ci --ignore-scripts
           npm run test
           npm run build
- 
+
+      # Vite writes the SPA to target/classes/static; the backend downloads it for the Playwright journeys.
+      - name: Upload the built SPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: spa
+          path: target/classes/static
+          if-no-files-found: error
+          retention-days: 1
+
+  backend:
+    name: Backend build, tests and quality
+    if: github.event_name != 'workflow_dispatch'
+    needs: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history so SonarCloud attributes new code correctly.
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Download the built SPA
+        uses: actions/download-artifact@v4
+        with:
+          name: spa
+          path: target/classes/static
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pom.xml', 'frontend/package-lock.json') }}
+          restore-keys: playwright-${{ runner.os }}-
+
       - name: Install Playwright browser
         run: mvn -B exec:java -Dexec.args="install --with-deps chromium"
- 
+
       - name: Quality gate (tests + Checkstyle, SpotBugs, JaCoCo)
         run: mvn -B verify -Pquality
 
-      # The simulator is a separate Maven project (own container), with the same checks.
-      - name: Fleet simulator (tests + Checkstyle, SpotBugs, JaCoCo)
-        run: mvn -B -f simulator/pom.xml verify -Pquality
-
       # Q3: scan the dependencies of the platform, the simulator and the SPA on every build (QA Manual 3.4). It fails
       # on a HIGH or CRITICAL vulnerability that has a fixed version; accepted risks go in .trivyignore with a reason.
-      # It runs after the Maven builds and with --offline-scan, so the POMs are resolved from the local Maven cache:
+      # It runs after the Maven build and with --offline-scan, so the POMs are resolved from the local Maven cache:
       # Maven Central rate-limits Trivy's own requests. Trivy is installed from its release, with a pinned version and
       # a verified checksum, rather than through a third-party action.
       - name: Dependency vulnerability scan (Trivy)
@@ -89,7 +130,10 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "${status}"
 
+      # A fork or Dependabot pull request has no access to the SONAR_TOKEN, so the gate cannot run there; the build
+      # jobs still fail the run on any other problem.
       - name: SonarCloud analysis and blocking quality gate
+        if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
@@ -138,7 +182,7 @@ jobs:
         with:
           name: jacoco-report
           path: target/site/jacoco
- 
+
       - name: Publish coverage to job summary
         if: always()
         run: |
@@ -222,12 +266,35 @@ jobs:
           [ -z "${junit:-}" ] || echo "### JUnit import: \`$(jq -r .key <<< "${junit}")\`" >> "$GITHUB_STEP_SUMMARY"
           exit "${status}"
 
-  # Continuous delivery (SCRUM-20, QA Manual 4.2, practice D4). The images are built on every pull request, so a broken
-  # Dockerfile is caught before the merge, and published only on a push to main, after the build job passed. Pushes to
-  # main never come from forks, so no untrusted code runs with write access (SonarCloud githubactions:S7631).
-  images:
-    needs: build
+  # The simulator is a separate Maven project with its own container; it runs beside the platform's tests.
+  simulator:
+    name: Fleet simulator
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: simulator/pom.xml
+
+      - name: Fleet simulator (tests + Checkstyle, SpotBugs, JaCoCo)
+        run: mvn -B -f simulator/pom.xml verify -Pquality
+
+  # Continuous delivery (SCRUM-20, QA Manual 4.2, practice D4). The images are built and scanned beside the test jobs on
+  # every pull request and main, so a broken Dockerfile is caught before the merge. On main the scanned commit tag is
+  # pushed at once; `publish` moves the `main` tag only after `result` passed, and `deploy` runs last. Pushes to main
+  # never come from forks, so no untrusted code runs with write access (SonarCloud githubactions:S7631).
+  images:
+    name: Container images
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
@@ -250,7 +317,39 @@ jobs:
           docker build --pull -t "${APP_IMAGE}:${TAG}" .
           docker build --pull -t "${SIMULATOR_IMAGE}:${TAG}" simulator
 
-      - name: Publish the images
+      # Q6 (QA Manual 3.4, SCRUM-27): the images that would be deployed are scanned too, operating system packages
+      # included, so a vulnerable base image is caught before it is published. Same rule as the dependency scan: it
+      # fails on HIGH or CRITICAL with a fix, and accepted risks go in .trivyignore with a reason.
+      - name: Scan the images (Trivy)
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          TRIVY_VERSION: 0.76.2
+        run: |
+          set -euo pipefail
+          archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          base="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
+          curl --proto '=https' --tlsv1.2 -sSfL -o "${RUNNER_TEMP}/${archive}" "${base}/${archive}"
+          curl --proto '=https' --tlsv1.2 -sSfL -o "${RUNNER_TEMP}/checksums.txt" "${base}/trivy_${TRIVY_VERSION}_checksums.txt"
+          (cd "${RUNNER_TEMP}" && grep " ${archive}\$" checksums.txt | sha256sum -c -)
+          tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}" trivy
+
+          status=0
+          echo "## Image scan (Trivy ${TRIVY_VERSION}): HIGH and CRITICAL with a fix" >> "$GITHUB_STEP_SUMMARY"
+          for image in "${APP_IMAGE}" "${SIMULATOR_IMAGE}"; do
+            "${RUNNER_TEMP}/trivy" image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+              --format table --output image-report.txt "${image}:${TAG}" || status=$?
+            cat image-report.txt
+            {
+              echo "### ${image}"
+              echo '```'
+              cat image-report.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
+          exit "${status}"
+
+      # The commit tag is immutable and was just scanned; `publish` promotes it to `main` only after the tests pass.
+      - name: Push the commit-tagged images
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           TAG: ${{ steps.tag.outputs.tag }}
@@ -258,8 +357,58 @@ jobs:
         run: |
           echo "${REGISTRY_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
           for image in "${APP_IMAGE}" "${SIMULATOR_IMAGE}"; do
-            docker tag "${image}:${TAG}" "${image}:main"
             docker push "${image}:${TAG}"
+          done
+          echo "### Scanned images: \`${TAG}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  # The single required check once main is protected (QA Manual 4.1): a skipped, cancelled or failed job fails it.
+  result:
+    name: CI result
+    needs: [ backend, frontend, simulator, images ]
+    if: always() && github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check job results
+        env:
+          BACKEND: ${{ needs.backend.result }}
+          FRONTEND: ${{ needs.frontend.result }}
+          SIMULATOR: ${{ needs.simulator.result }}
+          IMAGES: ${{ needs.images.result }}
+        run: |
+          echo "backend=$BACKEND frontend=$FRONTEND simulator=$SIMULATOR images=$IMAGES"
+          for result in "$BACKEND" "$FRONTEND" "$SIMULATOR" "$IMAGES"; do
+            if [ "$result" != "success" ]; then
+              echo "::error::a CI job did not succeed"
+              exit 1
+            fi
+          done
+
+  # The commit-tagged images were pushed and scanned by `images`; only a commit whose tests passed gets the `main` tag
+  # that the VM pulls.
+  publish:
+    name: Publish main images
+    needs: [ images, result ]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      APP_IMAGE: ghcr.io/omnicampus/omnicampus-app
+      SIMULATOR_IMAGE: ghcr.io/omnicampus/omnicampus-simulator
+    steps:
+      - name: Promote the scanned images to main
+        env:
+          TAG: ${{ needs.images.outputs.tag }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "${REGISTRY_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          for image in "${APP_IMAGE}" "${SIMULATOR_IMAGE}"; do
+            docker pull "${image}:${TAG}"
+            docker tag "${image}:${TAG}" "${image}:main"
             docker push "${image}:main"
           done
           echo "### Published images: \`${TAG}\`" >> "$GITHUB_STEP_SUMMARY"
@@ -268,9 +417,10 @@ jobs:
   # VM is reachable only from the university network. Off until the repository variable DEPLOY_ENABLED is "true", so no
   # run waits for a runner that does not exist yet.
   deploy:
-    needs: images
+    needs: [ images, publish ]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
     runs-on: [self-hosted, omnicampus-vm]
+    timeout-minutes: 15
     concurrency:
       group: deploy-production
       cancel-in-progress: false

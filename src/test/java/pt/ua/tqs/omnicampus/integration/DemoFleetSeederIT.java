@@ -40,4 +40,16 @@ class DemoFleetSeederIT extends AbstractOmniCampusIT {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM bikes WHERE frame_number BETWEEN 'UVS-0001' AND 'UVS-0020'"
             + " AND state = 'AVAILABLE' AND terminal_id = 'library'", Long.class)).isEqualTo(4);
     }
+
+    @Test
+    @DisplayName("The demo fleet has every bike type for short use, and UVS-0016 to UVS-0019 are plan bikes (SCRUM-24)")
+    void testFleetIsRepresentative() {
+        new DemoFleetSeeder(dataSource).run(null);
+
+        assertThat(jdbc.queryForList("SELECT DISTINCT type FROM bikes WHERE id LIKE 'demo-%' AND bike_usage = 'SHORT'",
+            String.class)).containsExactlyInAnyOrder("E_BIKE", "CARGO_BIKE", "ADAPTED_BIKE");
+        assertThat(jdbc.queryForList("SELECT frame_number || ' ' || type FROM bikes WHERE id LIKE 'demo-%'"
+            + " AND bike_usage = 'PLAN' ORDER BY frame_number", String.class))
+            .containsExactly("UVS-0016 E_BIKE", "UVS-0017 E_BIKE", "UVS-0018 CARGO_BIKE", "UVS-0019 CARGO_BIKE");
+    }
 }

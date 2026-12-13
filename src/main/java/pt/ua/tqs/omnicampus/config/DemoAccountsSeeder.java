@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,7 +26,11 @@ import pt.ua.tqs.omnicampus.repository.AppUserRepository;
  */
 @Component
 @Profile("demo")
+@Order(DemoAccountsSeeder.ORDER)
 public class DemoAccountsSeeder implements ApplicationRunner {
+
+    /** The demo data loads in order: the fleet, the accounts, then their activity (SCRUM-24). */
+    static final int ORDER = DemoFleetSeeder.ORDER + 1;
 
     /** The same minimum as registration (SCRUM-64). */
     static final int MIN_PASSWORD_LENGTH = 8;

@@ -19,7 +19,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.jayway.jsonpath.JsonPath;
 
 import pt.ua.tqs.omnicampus.domain.Role;
-import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 
 /** The REST side of SCRUM-81: the ingestion counters and the telemetry fields of a bike. */
 class TelemetryApiIT extends AbstractOmniCampusIT {
@@ -29,11 +28,8 @@ class TelemetryApiIT extends AbstractOmniCampusIT {
     @Autowired
     private MockMvc mvc;
 
-    @Autowired
-    private JwtTokenProvider tokenProvider;
-
     private String bearer(Role role) {
-        return "Bearer " + tokenProvider.generateToken(role.name().toLowerCase() + "@uvs.example", role);
+        return bearerOf(role);
     }
 
     @Test

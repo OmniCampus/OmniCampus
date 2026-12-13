@@ -6,7 +6,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 
-import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
@@ -31,10 +30,6 @@ public class WaitingListSteps {
         this.rules = rules;
     }
 
-    @After("@SCRUM-54")
-    public void resetTheClock() {
-        clock.reset();
-    }
 
     @When("I ask for a {string} plan with an {string}")
     public void iAskForAPlanWithAn(String plan, String bikeType) {

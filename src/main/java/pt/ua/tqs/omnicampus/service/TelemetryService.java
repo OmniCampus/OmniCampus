@@ -11,14 +11,18 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import pt.ua.tqs.omnicampus.analytics.application.TelemetryLag;
 import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.DockCharging;
+import pt.ua.tqs.omnicampus.domain.FaultEvent;
 import pt.ua.tqs.omnicampus.domain.TelemetryOutcome;
 import pt.ua.tqs.omnicampus.domain.TelemetryReading;
 import pt.ua.tqs.omnicampus.domain.Terminal;
+import pt.ua.tqs.omnicampus.domain.VehicleFaultReported;
 import pt.ua.tqs.omnicampus.dto.TelemetryStatsResponse;
 import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.BikeTelemetryState;
@@ -34,13 +38,18 @@ public class TelemetryService implements TelemetryPort {
 
     private final BikeRepository bikeRepository;
     private final TerminalRepository terminalRepository;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final TelemetryLag lag;
     private final Map<TelemetryOutcome, AtomicLong> counters = new EnumMap<>(TelemetryOutcome.class);
 
-    public TelemetryService(BikeRepository bikeRepository, TerminalRepository terminalRepository, Clock clock) {
+    public TelemetryService(BikeRepository bikeRepository, TerminalRepository terminalRepository,
+                            ApplicationEventPublisher events, Clock clock, TelemetryLag lag) {
         this.bikeRepository = bikeRepository;
         this.terminalRepository = terminalRepository;
+        this.events = events;
         this.clock = clock;
+        this.lag = lag;
         for (TelemetryOutcome outcome : TelemetryOutcome.values()) {
             counters.put(outcome, new AtomicLong());
         }
@@ -80,7 +89,30 @@ public class TelemetryService implements TelemetryPort {
             before.batteryRoseAt(), reading.terminalId(), reading.batteryPct(), at);
         int updated = bikeRepository.applyTelemetry(before.id(), reading.batteryPct(), reading.charging(),
             reading.latitude(), reading.longitude(), reading.locked(), terminal, at, batteryRoseAt);
-        return updated == 1 ? TelemetryOutcome.APPLIED : TelemetryOutcome.OUT_OF_ORDER;
+        if (updated != 1) {
+            return TelemetryOutcome.OUT_OF_ORDER;
+        }
+        // SLO5: how long after the reading was taken the bike's state was updated (SCRUM-85).
+        lag.record(reading.timestamp());
+        return TelemetryOutcome.APPLIED;
+    }
+
+    /**
+     * A fault of a bike (SCRUM-82): the maintenance module opens a ticket for it, unless one of the same code is still
+     * open (BR-29). The fault is not a reading, so it does not change the bike's last known state.
+     */
+    @Override
+    @Transactional
+    public TelemetryOutcome acceptFault(FaultEvent event) {
+        Optional<BikeTelemetryState> bike = bikeRepository.findTelemetryStateByFrameNumber(
+            Bike.normaliseFrameNumber(event.frameNumber()));
+        if (bike.isEmpty()) {
+            LOG.debug("fault {} of an unregistered bike discarded", event.code());
+            return TelemetryOutcome.UNKNOWN_BIKE;
+        }
+        events.publishEvent(new VehicleFaultReported(bike.get().id(), event.code()));
+        LOG.info("fault {} of bike {}", event.code(), bike.get().id());
+        return TelemetryOutcome.APPLIED;
     }
 
     @Override

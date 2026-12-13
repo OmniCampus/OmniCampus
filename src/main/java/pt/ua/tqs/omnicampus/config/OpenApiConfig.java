@@ -29,10 +29,16 @@ public class OpenApiConfig {
     public static final String RIDES = "Rides";
     public static final String PLANS = "Rental plans";
     public static final String WAITING_LIST = "Waiting list";
+    public static final String OFFERS = "Offers";
     public static final String FINES = "Fines";
+    public static final String PAYMENTS = "Payments";
     public static final String TICKETS = "Maintenance tickets";
     public static final String OPERATOR = "Fleet monitoring";
     public static final String PRIORITY_CLAIMS = "Priority claims";
+    public static final String RULES = "Rules of use";
+    public static final String ACTIVITY = "Activity dashboard";
+    public static final String ACCOUNTS = "Accounts";
+    public static final String KPIS = "KPIs and metrics";
 
     @Bean
     public OpenAPI omniCampusOpenApi() {
@@ -54,16 +60,28 @@ public class OpenApiConfig {
                 tag(AUTH, "Register with an institutional email, log in and log out (anonymous)"),
                 tag(TERMINALS, "Terminals with their availability and free docks; operators register and "
                     + "deactivate them"),
-                tag(BIKES, "The fleet: operators register bikes and change their state"),
+                tag(BIKES, "The fleet: operators register bikes, change their state and relocate them"),
                 tag(RESERVATIONS, "End users reserve a bike and see their reservations"),
                 tag(RIDES, "End users start a ride, end it at a terminal and see their rides"),
                 tag(PLANS, "End users subscribe to a rental plan and see their plans"),
                 tag(WAITING_LIST, "The requests waiting for a plan bike, with their position"),
+                tag(OFFERS, "End users accept or decline the plan bike offered to them, within its 48 hours"),
                 tag(FINES, "End users see their fines"),
+                tag(PAYMENTS, "End users register their card and pay a fine with it; each charge carries an "
+                    + "idempotency key, so a retry is never charged twice (BR-25)"),
                 tag(TICKETS, "Operators open and assign maintenance tickets; technicians see their work list"),
-                tag(OPERATOR, "Docks that are not charging and telemetry counters, for operators and technicians"),
+                tag(OPERATOR, "The fleet dashboard, docks that are not charging and telemetry counters, for operators and "
+                    + "technicians"),
                 tag(PRIORITY_CLAIMS, "End users declare the criteria that give priority in the waiting list, and "
-                    + "the client manager verifies or rejects them (BR-03)")));
+                    + "the client manager verifies or rejects them (BR-03)"),
+                tag(RULES, "The client manager reads and changes the rules of use, and reads their audit trail "
+                    + "(BR-33)"),
+                tag(ACTIVITY, "The end user's own activity: current reservation or ride, plan or waiting request, "
+                    + "past rides and money movements (BR-02)"),
+                tag(ACCOUNTS, "The platform admin searches accounts, changes their role and enables or disables them; "
+                    + "every change is recorded (BR-02)"),
+                tag(KPIS, "The client manager follows the business KPIs and the technology metrics; computed from what "
+                    + "the platform recorded (BR-34)")));
     }
 
     private static Tag tag(String name, String description) {

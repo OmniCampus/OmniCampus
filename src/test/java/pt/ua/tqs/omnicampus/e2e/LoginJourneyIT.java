@@ -103,8 +103,19 @@ class LoginJourneyIT {
         return "http://localhost:" + port + path;
     }
 
+    /** The end user's home is the activity dashboard (SCRUM-68); the staff roles still land on the placeholder. */
     private static String homePath(Role role) {
-        return "/home/" + role.name().toLowerCase(Locale.ROOT).replace('_', '-');
+        return role == Role.END_USER ? "/activity" : "/home/" + role.name().toLowerCase(Locale.ROOT).replace('_', '-');
+    }
+
+    private static String homeHeading(Role role) {
+        return switch (role) {
+            case END_USER -> "My activity";
+            case OPERATOR -> "Operator area";
+            case TECHNICIAN -> "Technician area";
+            case CLIENT_MANAGER -> "Client manager area";
+            case ADMIN -> "Admin area";
+        };
     }
 
     private String account(Role role) {
@@ -117,7 +128,7 @@ class LoginJourneyIT {
         page.navigate(url("/login"));
         page.getByLabel("Email").fill(email);
         page.getByLabel("Password").fill(password);
-        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Log in")).click();
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sign in")).click();
     }
 
     @ParameterizedTest(name = "{0}")
@@ -127,7 +138,8 @@ class LoginJourneyIT {
         logIn(account(role), PASSWORD);
 
         assertThat(page).hasURL(url(homePath(role)));
-        assertThat(page.getByRole(AriaRole.HEADING)).hasText(role.name() + " home");
+        assertThat(page.getByRole(AriaRole.HEADING,
+            new Page.GetByRoleOptions().setLevel(1).setName(homeHeading(role)))).isVisible();
     }
 
     @Test
@@ -160,7 +172,7 @@ class LoginJourneyIT {
         page.getByLabel("Full name").fill("Ines Carvalho");
         page.getByLabel("Email").fill(email);
         page.getByLabel("Password").fill(PASSWORD);
-        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Register")).click();
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Create account")).click();
         assertThat(page.getByRole(AriaRole.STATUS)).containsText(email);
 
         logIn(email, PASSWORD);
@@ -175,7 +187,7 @@ class LoginJourneyIT {
         page.getByLabel("Full name").fill("Someone");
         page.getByLabel("Email").fill("someone." + UUID.randomUUID() + "@other.example");
         page.getByLabel("Password").fill(PASSWORD);
-        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Register")).click();
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Create account")).click();
 
         assertThat(page.getByRole(AriaRole.ALERT)).containsText("email domain not allowed");
     }
@@ -189,7 +201,7 @@ class LoginJourneyIT {
         page.getByLabel("Full name").fill("Ines Carvalho");
         page.getByLabel("Email").fill(email);
         page.getByLabel("Password").fill(PASSWORD);
-        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Register")).click();
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Create account")).click();
 
         assertThat(page.getByRole(AriaRole.STATUS)).containsText(email);
     }

@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -13,8 +14,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import pt.ua.tqs.omnicampus.domain.Bike;
+import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.BikeType;
+import pt.ua.tqs.omnicampus.domain.BikeUsage;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.PlanBikeFreed;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.Terminal;
 import pt.ua.tqs.omnicampus.dto.BikeRequest;
@@ -34,13 +38,15 @@ public class BikeService {
     private final TerminalRepository terminalRepository;
     private final ChargingRules charging;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     public BikeService(BikeRepository bikeRepository, TerminalRepository terminalRepository, ChargingRules charging,
-                       Clock clock) {
+                       Clock clock, ApplicationEventPublisher events) {
         this.bikeRepository = bikeRepository;
         this.terminalRepository = terminalRepository;
         this.charging = charging;
         this.clock = clock;
+        this.events = events;
     }
 
     /** Registers a bike docked at a terminal (BR-05, BR-26, BR-27). */
@@ -59,7 +65,7 @@ public class BikeService {
         }
         // Every bike docked here takes a dock, whatever its state: a bike in MAINTENANCE still sits in it, and a
         // bike leaves its dock (terminal cleared) when a ride starts or it is retired (SCRUM-72).
-        if (bikeRepository.countByTerminalId(terminal.getId()) >= terminal.getDocks()) {
+        if (bikeRepository.countDocksTaken(terminal.getId()) >= terminal.getDocks()) {
             throw new BusinessRuleViolationException("terminal is full");
         }
 
@@ -93,6 +99,18 @@ public class BikeService {
         return change(id, Bike::ticketOpened);
     }
 
+    /** Records that a ticket of the bike was closed (SCRUM-78): it goes back into service if no other is open. */
+    @Transactional
+    public BikeResponse ticketClosed(String id) {
+        return change(id, Bike::ticketClosed);
+    }
+
+    /** Whether the bike is retired, and so never returns to service (SCRUM-72, BR-26). */
+    @Transactional(readOnly = true)
+    public boolean isRetired(String id) {
+        return bikeRepository.findById(id).map(bike -> bike.getState() == BikeState.RETIRED).orElse(false);
+    }
+
     /** Holds a free plan bike of this type for a new plan, if there is one (SCRUM-51, BR-13). */
     @Transactional
     public Optional<BikeResponse> holdFreePlanBike(BikeType type) {
@@ -102,10 +120,23 @@ public class BikeService {
         });
     }
 
-    /** Puts a bike in MAINTENANCE with no open ticket back into service (SCRUM-72, BR-26). */
+    /** Releases the plan bike held for an offer that was declined or expired (SCRUM-56, BR-18). */
+    @Transactional
+    public void releasePlanHold(String bikeId) {
+        change(bikeId, Bike::releasePlanHold);
+    }
+
+    /**
+     * Puts a bike in MAINTENANCE with no open ticket back into service (SCRUM-72, BR-26). A plan bike that becomes free
+     * is announced, so that the waiting list offers it first (SCRUM-55, BR-17).
+     */
     @Transactional
     public BikeResponse activate(String id) {
-        return change(id, Bike::activate);
+        BikeResponse bike = change(id, Bike::activate);
+        if (bike.usage() == BikeUsage.PLAN && bike.state() == BikeState.AVAILABLE) {
+            events.publishEvent(new PlanBikeFreed(bike.id(), bike.type()));
+        }
+        return bike;
     }
 
     /** Takes an AVAILABLE bike out of service (SCRUM-72). */
@@ -129,6 +160,41 @@ public class BikeService {
         } catch (OptimisticLockingFailureException e) {
             throw new BusinessRuleViolationException(CHANGED);
         }
+    }
+
+    /**
+     * BR-14: an unpaid plan expired, so its bike is free again. Like an activated bike, a free plan bike is announced
+     * so that the waiting list offers it to the next applicant first (BR-17, SCRUM-55).
+     */
+    @Transactional
+    public void releaseFromPlan(String bikeId) {
+        BikeResponse bike = change(bikeId, Bike::releaseFromPlan);
+        if (bike.usage() == BikeUsage.PLAN && bike.state() == BikeState.AVAILABLE) {
+            events.publishEvent(new PlanBikeFreed(bike.id(), bike.type()));
+        }
+    }
+
+    /**
+     * The holder ended the plan with its bike docked (SCRUM-53): the bike waits in MAINTENANCE for the operator, whose
+     * activation after the inspection offers it to the waiting list first (BR-17).
+     */
+    @Transactional
+    public void returnFromPlan(String bikeId) {
+        change(bikeId, Bike::returnFromPlan);
+    }
+
+    /** The bike, locked until the caller's transaction ends: it is not ridden, reserved or retired meanwhile. */
+    @Transactional
+    public BikeResponse lock(String id) {
+        return bikeRepository.findByIdForUpdate(id)
+            .map(BikeResponse::of)
+            .orElseThrow(() -> new ResourceNotFoundException("bike not found"));
+    }
+
+    /** The operator inspected the bike returned from a plan (SCRUM-60), so it can be activated again. */
+    @Transactional
+    public void inspected(String bikeId) {
+        change(bikeId, Bike::inspected);
     }
 
     @Transactional(readOnly = true)
