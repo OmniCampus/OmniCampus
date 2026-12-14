@@ -70,7 +70,7 @@ class ActivityServiceTest {
 
     private static FineResponse fine(String id, String rideId, String amount) {
         return new FineResponse(id, FineType.OVERTIME, new BigDecimal(amount), "overtime of 10 minutes", rideId, null,
-            null, FineStatus.UNPAID, NOW.minusSeconds(60), true);
+            null, FineStatus.UNPAID, NOW.minusSeconds(60), true, true, null);
     }
 
     @ParameterizedTest(name = "due in {0} s -> {1} minutes left")

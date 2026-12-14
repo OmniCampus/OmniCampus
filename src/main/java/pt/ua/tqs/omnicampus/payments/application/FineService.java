@@ -2,9 +2,13 @@ package pt.ua.tqs.omnicampus.payments.application;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -38,6 +42,9 @@ public class FineService {
 
     /** BR-23: the answer to a user with an unpaid fine (SCRUM-62). */
     public static final String UNPAID_FINES = "unpaid fines";
+
+    /** A fine still owed, also while its contest is under review (BR-24). */
+    private static final Set<FineStatus> OWED = EnumSet.of(FineStatus.UNPAID, FineStatus.CONTESTED);
 
     private static final Logger LOG = LoggerFactory.getLogger(FineService.class);
 
@@ -91,10 +98,13 @@ public class FineService {
             event.userId());
     }
 
-    /** BR-20: the user's late-return fines still unpaid, which a plan close takes from the deposit. */
-    @Transactional(readOnly = true)
+    /**
+     * BR-20: the user's late-return fines still unpaid, which a plan close takes from the deposit. One under review is
+     * taken too, because the deposit is settled now; if its contest is accepted later, it is refunded (BR-24).
+     */
+    @Transactional
     public List<Fine> unpaidLateReturns(String userId) {
-        return fineRepository.findByUserIdAndTypeAndStatus(userId, FineType.LATE_RETURN, FineStatus.UNPAID);
+        return fineRepository.findByUserIdAndTypeAndStatusIn(userId, FineType.LATE_RETURN, OWED);
     }
 
     /** Whether the user owes a fine that is not a late-return one, so the plan cannot be closed on its deposit. */
@@ -116,14 +126,14 @@ public class FineService {
 
     /**
      * Records the late-return fine of a plan (BR-20), or keeps the one of a previous daily run up to date: a plan has
-     * one late-return fine however often the job runs. A fine already paid is never repriced. The amount is taken from
+     * one late-return fine however often the job runs. A fine already paid or cancelled is never repriced. The amount is taken from
      * the plan's deposit when the plan closes, never charged to the card (SCRUM-52).
      */
     @Transactional
     public void recordLateReturn(String planId, String userId, long daysLate, BigDecimal amount) {
         Optional<Fine> existing = fineRepository.findByPlanIdAndType(planId, FineType.LATE_RETURN);
         if (existing.isPresent()) {
-            if (existing.get().getStatus() == FineStatus.UNPAID) {
+            if (OWED.contains(existing.get().getStatus())) {
                 existing.get().repriceLateReturn(daysLate, amount);
             }
             return;
@@ -152,11 +162,14 @@ public class FineService {
         return recorded;
     }
 
-    /** What the late-return fine of the plan took from its deposit when the plan closed (BR-20). */
+    /**
+     * What the late-return fine of the plan took from its deposit when the plan closed (BR-20), also after a contest
+     * gave it back to the card, so the same amount never returns with the deposit too.
+     */
     @Transactional(readOnly = true)
     public BigDecimal lateReturnTakenFrom(String planId) {
         return fineRepository.findByPlanIdAndType(planId, FineType.LATE_RETURN)
-            .filter(fine -> fine.getStatus() == FineStatus.PAID).map(Fine::getAmount).orElse(BigDecimal.ZERO);
+            .filter(fine -> fine.wasTaken()).map(Fine::getAmount).orElse(BigDecimal.ZERO);
     }
 
     /** The damage fines recorded for the plan (SCRUM-60). */
@@ -178,11 +191,13 @@ public class FineService {
         return new NoShowStanding((int) noShowsInWindow, policy.noShowWarning(noShowsInWindow));
     }
 
-    /** The caller's fines, the latest first. */
+    /** The caller's fines, the latest first, and whether they can still contest each one (BR-24). */
     @Transactional(readOnly = true)
     public List<FineResponse> listOwn(String email) {
+        Instant now = clock.instant();
+        Duration window = policy.contestWindow();
         return fineRepository.findByUserIdOrderByCreatedAtDesc(users.idOf(email)).stream()
-            .map(FineResponse::of)
+            .map(fine -> FineResponse.of(fine, fine.isContestable(now, window)))
             .toList();
     }
 }

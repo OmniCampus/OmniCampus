@@ -67,6 +67,11 @@ public class PaymentAttempts {
         return "fine-%s-%d".formatted(fineId, attempt);
     }
 
+    /** The idempotency key of the {@code attempt}-th refund of a fine, counting from 0 (SCRUM-63, BR-25). */
+    public static String fineRefundKey(String fineId, long attempt) {
+        return "refund-fine-%s-%d".formatted(fineId, attempt);
+    }
+
     /** The caller's next step for one of their fines; throws when they may not pay it. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public ChargeStep begin(String fineId, String email) {
@@ -80,11 +85,11 @@ public class PaymentAttempts {
         return next(fine, card);
     }
 
-    /** The next step for a fine that became due, or empty when it needs no charge (paid, or no card). */
+    /** The next step for a fine that became due, or empty when it needs no charge (not unpaid, or no card). */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<ChargeStep> beginQuietly(String fineId) {
         Optional<Fine> fine = fines.findByIdForUpdate(fineId);
-        if (fine.isEmpty() || fine.get().getStatus() == FineStatus.PAID) {
+        if (fine.isEmpty() || fine.get().getStatus() != FineStatus.UNPAID) {
             return Optional.empty();
         }
         return cards.findById(fine.get().getUserId()).map(card -> next(fine.get(), card));
@@ -111,11 +116,50 @@ public class PaymentAttempts {
         payments.save(payment);
         Fine fine = fines.findByIdForUpdate(payment.getFineId())
             .orElseThrow(() -> new ResourceNotFoundException("fine not found"));
-        if (outcome == ChargeOutcome.AUTHORISED && fine.getStatus() != FineStatus.PAID) {
+        if (outcome == ChargeOutcome.AUTHORISED && fine.getStatus() == FineStatus.UNPAID) {
             fine.markPaid();
             fines.save(fine);
         }
         return fine;
+    }
+
+    /** Whether a charge of the fine was sent and not answered yet, so the money may have been taken (BR-25). */
+    @Transactional(readOnly = true)
+    public boolean hasOpenCharge(String fineId) {
+        return payments.findFirstByFineIdAndKindOrderByCreatedAtDesc(fineId, PaymentKind.CHARGE)
+            .filter(Payment::isOpen).isPresent();
+    }
+
+    /** Whether a refund of the fine was sent and not answered yet, so it may have been made (BR-25). */
+    @Transactional(readOnly = true)
+    public boolean hasOpenRefund(String fineId) {
+        return payments.findFirstByFineIdAndKindOrderByCreatedAtDesc(fineId, PaymentKind.REFUND)
+            .filter(Payment::isOpen).isPresent();
+    }
+
+    /** The next step to give a paid fine back to its user's card (SCRUM-63, BR-24), under a key of its own (BR-25). */
+    @Transactional
+    public ChargeStep beginFineRefund(Fine fine) {
+        PaymentCard card = cards.findById(fine.getUserId())
+            .orElseThrow(() -> new BusinessRuleViolationException(NO_CARD));
+        Optional<Payment> last = payments.findFirstByFineIdAndKindOrderByCreatedAtDesc(fine.getId(),
+            PaymentKind.REFUND);
+        if (last.isPresent() && last.get().isOpen()) {
+            return new ChargeStep(last.get().getId(), card.getCardToken(), fine.getAmount(),
+                last.get().getIdempotencyKey(), false);
+        }
+        String key = fineRefundKey(fine.getId(), payments.countByFineIdAndKind(fine.getId(), PaymentKind.REFUND));
+        Payment payment = payments.save(Payment.refundOf(UUID.randomUUID().toString(), fine, key, clock.instant()));
+        return new ChargeStep(payment.getId(), card.getCardToken(), fine.getAmount(), key, true);
+    }
+
+    /** Records the answer of the gateway to a fine's refund; the caller applies it to the fine. */
+    @Transactional
+    public void settleFineRefund(String paymentId, ChargeOutcome outcome) {
+        Payment payment = payments.findById(paymentId)
+            .orElseThrow(() -> new ResourceNotFoundException("payment not found"));
+        payment.settle(statusOf(outcome));
+        payments.save(payment);
     }
 
     /**
