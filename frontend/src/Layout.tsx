@@ -32,6 +32,7 @@ function navigation(role: string): NavItem[] {
   return [
     ...(operatorArea ? [{ label: 'Dashboard', to: '/operator/dashboard' }] : []),
     ...staff,
+    ...(role === 'CLIENT_MANAGER' || role === 'ADMIN' ? [{ label: 'KPIs', to: '/client/kpis' }] : []),
     { label: 'Map', to: '/map' },
     { label: 'Home', to: homePath(role) },
   ]
