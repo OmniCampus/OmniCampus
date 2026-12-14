@@ -415,12 +415,14 @@ jobs:
 
   # Runs the published images on the course VM through a self-hosted runner (labels: self-hosted, omnicampus-vm), as the
   # VM is reachable only from the university network. Off until the repository variable DEPLOY_ENABLED is "true", so no
-  # run waits for a runner that does not exist yet.
+  # run waits for a runner that does not exist yet. The `production` environment shows each deployment on GitHub and can
+  # limit them to `main`.
   deploy:
     needs: [ images, publish ]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
     runs-on: [self-hosted, omnicampus-vm]
     timeout-minutes: 15
+    environment: production
     concurrency:
       group: deploy-production
       cancel-in-progress: false
@@ -430,7 +432,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Deploy and wait for the platform to be healthy
+      # Goes back to the last good version by itself when the new one does not work (docs/deployment.md).
+      - name: Deploy, check and go back if it fails
         env:
           IMAGE_TAG: ${{ needs.images.outputs.tag }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
@@ -440,22 +443,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "${REGISTRY_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
-          compose="docker compose -p omnicampus -f docker-compose.yml -f docker-compose.prod.yml"
-          ${compose} pull app simulator
-          # Flyway migrates the schema when the platform starts.
-          ${compose} up -d --no-build --remove-orphans
-
-          for attempt in $(seq 1 36); do
-            if curl -fsS http://localhost:8080/actuator/health | grep -q '"status":"UP"'; then
-              echo "### Deployed \`${IMAGE_TAG}\`: health UP after ${attempt} checks" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "::error::the platform did not report UP within 3 minutes"
-          ${compose} ps
-          ${compose} logs --tail 200 app
-          exit 1
+          scripts/deploy.sh
 
   # One-off creation of the Test issues from the scenarios (PM5), triggered by hand from the Actions tab. It is its
   # own job so the dispatch does not wait for the test suite (and is not blocked by a flaky test). It never runs on a
