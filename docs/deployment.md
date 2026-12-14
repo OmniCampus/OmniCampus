@@ -1,6 +1,6 @@
 # Deploying OmniCampus to the course VM
 
-After each merge to `main`, the [CI workflow](../.github/workflows/ci.yml) tests the code, publishes the two images and, once the steps below are done, runs [scripts/deploy.sh](../scripts/deploy.sh) on the VM. The runner on the VM asks GitHub for work, so the VM needs no port open to the Internet.
+After each merge to `main`, the [CI workflow](../.github/workflows/ci.yml) tests the code, publishes the two images and, once the steps below are done, runs [scripts/deploy.sh](../scripts/deploy.sh) on the VM. The runner on the VM asks GitHub for work, so no port has to be open for it.
 
 ## 1. Prepare the VM (once)
 
@@ -76,4 +76,5 @@ Going back does not undo a migration. An earlier version runs on the newer schem
 | `not set: …` | A secret of step 2 is missing |
 | `password authentication failed` in the logs | `DB_PASSWORD` was changed after the first start. PostgreSQL keeps the first one: put it back, or change it in the database too |
 | `the demo operator cannot log in` | `DEMO_PASSWORD` was changed after the first start, and the accounts keep the first one: put it back |
+| `… failed and there is no earlier version to go back to` | The first deployment failed, and its containers are left running so the cause can be seen: `docker compose -p omnicampus logs app`. Fix it and deploy again |
 | Start again with fresh demo data | On the VM, `docker compose -p omnicampus down --volumes`, then deploy. **It deletes the whole database** |
