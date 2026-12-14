@@ -97,6 +97,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/offers/**").hasRole("END_USER")
                 // Only end users pay their fines (SCRUM-61)
                 .requestMatchers(HttpMethod.POST, "/api/fines/*/payment").hasRole("END_USER")
+                // BR-24: the client manager alone decides on the contests of fines (SCRUM-63), so an admin gets 403 here
+                .requestMatchers("/api/fines/contests", "/api/fines/*/contest/decision").hasRole("CLIENT_MANAGER")
                 // Fines are the end user's own (Product Specification 5); the no-show standing is part of them (BR-21)
                 .requestMatchers("/api/fines", "/api/fines/**").hasRole("END_USER")
                 // Operators and admins open maintenance tickets (SCRUM-76); technicians work on them

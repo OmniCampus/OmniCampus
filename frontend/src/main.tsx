@@ -10,6 +10,7 @@ import OperatorTicketsPage from './OperatorTicketsPage'
 import WorkListPage from './WorkListPage'
 import ClientRulesPage from './ClientRulesPage'
 import ClientClaimsPage from './ClientClaimsPage'
+import ClientContestsPage from './ClientContestsPage'
 import PlanPage from './PlanPage'
 import ProfilePage from './ProfilePage'
 import RegisterPage from './RegisterPage'
@@ -30,6 +31,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/technician/work-list" element={<WorkListPage />} />
         <Route path="/client/rules" element={<ClientRulesPage />} />
         <Route path="/client/claims" element={<ClientClaimsPage />} />
+        <Route path="/client/contests" element={<ClientContestsPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/activity" element={<ActivityPage />} />
         <Route path="/terminals/:id" element={<TerminalDetails />} />

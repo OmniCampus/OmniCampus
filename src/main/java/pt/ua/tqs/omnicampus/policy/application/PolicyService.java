@@ -174,6 +174,11 @@ public class PolicyService {
         return Integer.parseInt(effective(RuleKey.RENEWAL_WINDOW));
     }
 
+    /** BR-24: how long after a fine its user can contest it. */
+    public Duration contestWindow() {
+        return fines.contestWindow();
+    }
+
     /** BR-05: the most bikes a terminal may hold. */
     public int terminalAllowedCapacity() {
         return Integer.parseInt(effective(RuleKey.TERMINAL_ALLOWED_CAPACITY));

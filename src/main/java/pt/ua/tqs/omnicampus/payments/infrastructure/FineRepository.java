@@ -1,5 +1,6 @@
 package pt.ua.tqs.omnicampus.payments.infrastructure;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Repository;
 
 import jakarta.persistence.LockModeType;
 
+import pt.ua.tqs.omnicampus.payments.domain.ContestStatus;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
 import pt.ua.tqs.omnicampus.payments.domain.FineType;
@@ -31,8 +33,15 @@ public interface FineRepository extends JpaRepository<Fine, String> {
 
     boolean existsByUserIdAndStatus(String userId, FineStatus status);
 
-    /** A user's fines of one type still to be paid: the late-return ones are taken from the deposit (BR-20). */
-    List<Fine> findByUserIdAndTypeAndStatus(String userId, FineType type, FineStatus status);
+    /**
+     * A user's fines of one type in these states, locked until the transaction ends: the late-return ones are taken
+     * from the deposit (BR-20), and a decision on their contest waits for it (SCRUM-63).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<Fine> findByUserIdAndTypeAndStatusIn(String userId, FineType type, Collection<FineStatus> statuses);
+
+    /** The fines whose contest is in this state, the oldest contest first: the client manager's queue (SCRUM-63). */
+    List<Fine> findByContestStatusOrderByContestContestedAtAsc(ContestStatus status);
 
     /** Whether the user owes a fine that is not of this type, so it cannot be settled from the deposit. */
     boolean existsByUserIdAndStatusAndTypeNot(String userId, FineStatus status, FineType type);

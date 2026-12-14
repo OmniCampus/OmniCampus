@@ -66,7 +66,7 @@ public class OpenApiConfig {
                 tag(PLANS, "End users subscribe to a rental plan and see their plans"),
                 tag(WAITING_LIST, "The requests waiting for a plan bike, with their position"),
                 tag(OFFERS, "End users accept or decline the plan bike offered to them, within its 48 hours"),
-                tag(FINES, "End users see their fines"),
+                tag(FINES, "End users see their fines and contest one they think is wrong; the client manager decides (BR-24)"),
                 tag(PAYMENTS, "End users register their card and pay a fine with it; each charge carries an "
                     + "idempotency key, so a retry is never charged twice (BR-25)"),
                 tag(TICKETS, "Operators open and assign maintenance tickets; technicians see their work list"),

@@ -314,9 +314,10 @@ stateDiagram-v2
 
 A bike in the state AVAILABLE is offered to users only if its battery is at or above the reservation threshold (20 % by default) and its telemetry is less than 5 minutes old. Charging is a property of a docked bike, not a state of its lifecycle.
 
-Two other lifecycles carry business rules and are tested in the same way:
+Three other lifecycles carry business rules and are tested in the same way:
 
 - **Waiting-list request:** WAITING, then OFFERED, then ACTIVE (when the offer is accepted and the plan paid). It can also end as EXPIRED (offer not answered in 48 hours) or WITHDRAWN (the user leaves the list).
+- **Fine:** UNPAID, then PAID. While an unpaid fine is contested it is CONTESTED, and neither blocks the user nor is charged; a paid one stays PAID. A rejected contest leaves it as it was, and an accepted one ends it as CANCELLED, or as REFUNDED when it was paid.
 - **Maintenance ticket:** OPEN, then ASSIGNED, then CLOSED. Independently of its status, a ticket is flagged AT_RISK when less than 25 % of its SLA time is left and BREACHED when its deadline passes.
 
 ---
@@ -607,7 +608,7 @@ The REST API is organised around the resources of the domain, under `/api`. All 
 | `/api/operator/fleet-dashboard` | Fleet status: bikes per state and terminal, occupancy, docks not charging, low batteries, stale telemetry, open tickets by SLA deadline, plans not returned (SCRUM-73) | Operator, technician |
 | `/api/waiting-list-requests` | Join, see position, withdraw | End user |
 | `/api/offers` | Accept or decline an offer | End user |
-| `/api/fines` | List own fines, pay, contest; decide on contests; no-shows in the window and the warning after the second | End user; client manager decides |
+| `/api/fines` | List own fines, pay, contest (`POST /api/fines/{id}/contest`); list the contests and decide on them (`GET /api/fines/contests`, `POST /api/fines/{id}/contest/decision`, SCRUM-63); no-shows in the window and the warning after the second | End user; client manager decides |
 | `/api/payments` | Payment status after checkout; refunds | End user; system |
 | `/api/tickets` | Open, assign, close maintenance tickets; work list | Operator, technician |
 | `/api/rules` | Read and change the rules of use; change history | Client manager |

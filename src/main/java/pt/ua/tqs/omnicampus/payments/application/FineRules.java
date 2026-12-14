@@ -18,12 +18,14 @@ import pt.ua.tqs.omnicampus.payments.domain.OvertimeFine;
  * @param lateReturnPerDay the fine of each day a plan bike is late (BR-20, default 2.00 EUR)
  * @param lateReturnForfeitDays the days after the end of a plan at which its deposit is forfeited and the plan is
  *     flagged NOT_RETURNED (BR-20, default 30)
+ * @param contestWindow how long after a fine its user can contest it (BR-24, default 7 days)
  */
 @ConfigurationProperties("app.fines")
 public record FineRules(@DefaultValue("0.50") BigDecimal overtimePerBlock, @DefaultValue("15m") Duration overtimeBlock,
                         @DefaultValue("10.00") BigDecimal overtimeCap,
                         @DefaultValue("2.00") BigDecimal lateReturnPerDay,
-                        @DefaultValue("30") int lateReturnForfeitDays) {
+                        @DefaultValue("30") int lateReturnForfeitDays,
+                        @DefaultValue("7d") Duration contestWindow) {
 
     public BigDecimal overtimeAmount(long overtimeMinutes) {
         return OvertimeFine.amount(overtimeMinutes, overtimePerBlock, overtimeBlock, overtimeCap);
