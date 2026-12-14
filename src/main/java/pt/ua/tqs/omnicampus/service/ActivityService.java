@@ -83,13 +83,13 @@ public class ActivityService {
         return myRides.stream()
             .filter(r -> r.status() == RideStatus.IN_PROGRESS)
             .findFirst()
-            .map(r -> new CurrentUse(ActivityResponse.CurrentKind.RIDE, r.id(), r.bikeId(), r.startedAt(), r.dueAt(),
-                minutesLeft(r.dueAt(), now)))
+            .map(r -> new CurrentUse(ActivityResponse.CurrentKind.RIDE, r.id(), r.bikeId(), r.frameNumber(),
+                r.startedAt(), r.dueAt(), minutesLeft(r.dueAt(), now)))
             .orElseGet(() -> reservations.list(email, null).stream()
                 .filter(r -> r.status() == ReservationStatus.CONFIRMED && r.end().isAfter(now))
                 .findFirst()
-                .map(r -> new CurrentUse(ActivityResponse.CurrentKind.RESERVATION, r.id(), r.bikeId(), r.start(),
-                    r.end(), minutesLeft(r.end(), now)))
+                .map(r -> new CurrentUse(ActivityResponse.CurrentKind.RESERVATION, r.id(), r.bikeId(),
+                    r.frameNumber(), r.start(), r.end(), minutesLeft(r.end(), now)))
                 .orElse(null));
     }
 
