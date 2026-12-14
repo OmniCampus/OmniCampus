@@ -5,6 +5,7 @@ import ActivityPage from './ActivityPage'
 import HomePage from './HomePage'
 import LoginPage from './LoginPage'
 import MapPage from './MapPage'
+import OperatorDashboardPage from './OperatorDashboardPage'
 import OperatorFleetPage from './OperatorFleetPage'
 import OperatorTicketsPage from './OperatorTicketsPage'
 import WorkListPage from './WorkListPage'
@@ -25,6 +26,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/map" element={<MapPage />} />
         <Route path="/plans" element={<PlanPage />} />
+        <Route path="/operator/dashboard" element={<OperatorDashboardPage />} />
         <Route path="/operator/fleet" element={<OperatorFleetPage />} />
         <Route path="/operator/tickets" element={<OperatorTicketsPage />} />
         <Route path="/technician/work-list" element={<WorkListPage />} />
