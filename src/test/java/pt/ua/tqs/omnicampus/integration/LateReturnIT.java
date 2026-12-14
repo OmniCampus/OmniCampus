@@ -182,6 +182,7 @@ class LateReturnIT extends AbstractOmniCampusIT {
 
         Map<String, Object> entry = entryOf(plan.plan().getId());
         assertThat(entry.get("daysLate")).isEqualTo(1);
+        assertThat(entry.get("frameNumber")).isEqualTo(api.frameOf((String) entry.get("bikeId")));
         assertThat(new BigDecimal(entry.get("fine").toString())).isEqualByComparingTo("2.00");
         assertThat(new BigDecimal(entry.get("refund").toString())).isEqualByComparingTo("48.00");
 

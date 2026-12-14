@@ -1016,6 +1016,20 @@ tbody tr:hover {
   background: var(--surface-2);
 }
 
+.damage-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.damage-list label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
 .use-side .btn {
   padding: 7px 10px;
   font-size: 12px;
@@ -1084,6 +1098,10 @@ dl.kv dd {
 }
 
 /* ---------- work list ---------- */
+.ticket-queue {
+  margin-bottom: 16px;
+}
+
 .ticket-card {
   display: grid;
 }
