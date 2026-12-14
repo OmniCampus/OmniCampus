@@ -62,7 +62,7 @@ public class FineContests {
             throw new BusinessRuleViolationException(PAYMENT_IN_PROGRESS);
         }
         fine.contest(reason.trim(), clock.instant(), policy.contestWindow());
-        LOG.info("fine {} contested by user {}", fineId, fine.getUserId());
+        LOG.info("fine {} contested by user {}", fine.getId(), fine.getUserId());
         return fine;
     }
 
@@ -108,7 +108,7 @@ public class FineContests {
         }
         String managerId = users.idOf(managerEmail);
         fine.rejectContest(reply.trim(), managerId, clock.instant());
-        LOG.info("contest of fine {} rejected by manager {}", fineId, managerId);
+        LOG.info("contest of fine {} rejected by manager {}", fine.getId(), managerId);
     }
 
     @Transactional(readOnly = true)
