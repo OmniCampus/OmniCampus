@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react'
 import { api } from './api'
 import Layout from './Layout'
+import TicketQueue from './TicketQueue'
 
 interface Ticket {
   id: string
@@ -26,6 +27,8 @@ export default function OperatorTicketsPage() {
   const [loadedBike, setLoadedBike] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  /** Counts the tickets opened here, so the queue is read again after each one. */
+  const [opened, setOpened] = useState(0)
 
   async function openTicket(event: FormEvent) {
     event.preventDefault()
@@ -36,6 +39,7 @@ export default function OperatorTicketsPage() {
         method: 'POST',
         body: JSON.stringify({ bikeId, severity, description }),
       })
+      setOpened((count) => count + 1)
       const list = await api<Ticket[]>(`/api/tickets?bikeId=${encodeURIComponent(bikeId)}`)
       setTickets(list)
       setLoadedBike(bikeId)
@@ -52,11 +56,13 @@ export default function OperatorTicketsPage() {
       <header className="page-head">
         <div>
           <h1>Tickets</h1>
-          <p className="lede">Open a maintenance ticket for a bike. The SLA clock starts when it is opened.</p>
+          <p className="lede">Assign each ticket to a technician, the most urgent first, or open one for a bike.</p>
         </div>
       </header>
 
       {error && <p className="alert" role="alert">Error: {error}</p>}
+
+      <TicketQueue key={opened} />
 
       <div className="tickets-layout">
         <section className="panel" aria-labelledby="open-ticket-heading">

@@ -45,6 +45,13 @@ public class TicketController {
         return tickets.queue();
     }
 
+    /** The technicians a ticket can be assigned to (SCRUM-77, BR-31). */
+    @GetMapping("/technicians")
+    @Operation(summary = "List the enabled technicians, to assign a ticket to one (operator)")
+    public List<TechnicianResponse> technicians() {
+        return tickets.technicians();
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Get a ticket")
     public TicketResponse get(@PathVariable String id) {

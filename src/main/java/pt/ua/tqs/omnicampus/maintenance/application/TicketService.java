@@ -18,6 +18,7 @@ import pt.ua.tqs.omnicampus.domain.VehicleFaultReported;
 import pt.ua.tqs.omnicampus.maintenance.api.AssignTicketRequest;
 import pt.ua.tqs.omnicampus.maintenance.api.CloseTicketRequest;
 import pt.ua.tqs.omnicampus.maintenance.api.OpenTicketRequest;
+import pt.ua.tqs.omnicampus.maintenance.api.TechnicianResponse;
 import pt.ua.tqs.omnicampus.maintenance.api.TicketResponse;
 import pt.ua.tqs.omnicampus.maintenance.domain.MaintenanceTicket;
 import pt.ua.tqs.omnicampus.maintenance.domain.TicketSeverity;
@@ -132,6 +133,12 @@ public class TicketService {
     @Transactional(readOnly = true)
     public List<TicketResponse> ofBike(String bikeId) {
         return ticketRepository.findByBikeIdOrderByOpenedAtDescIdAsc(bikeId).stream().map(this::response).toList();
+    }
+
+    /** The technicians a ticket can be assigned to, by name. */
+    @Transactional(readOnly = true)
+    public List<TechnicianResponse> technicians() {
+        return users.technicians().stream().map(TechnicianResponse::of).toList();
     }
 
     /** The caller's work list: the tickets assigned to them, the nearest deadline first. */
