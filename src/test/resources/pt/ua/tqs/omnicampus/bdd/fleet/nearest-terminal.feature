@@ -11,20 +11,24 @@ Feature: SCRUM-44 Nearest terminal with a bike or a free dock
   Background:
     Given I am at a spot with the terminals "Canteen" 100 m, "Library" 300 m and "Rectory" 600 m away
 
+  @SCRUM-941
   Scenario: Terminals ordered by distance
     When I look for the terminals nearest to me
     Then they are listed in the order "Canteen", "Library", "Rectory"
 
+  @SCRUM-939
   Scenario: Nearest terminal with an available bike of a given type
     Given "Library" has an available "E_BIKE" and "Canteen" has none
     When I look for the nearest terminal with an available "E_BIKE"
     Then the nearest is "Library"
 
+  @SCRUM-938
   Scenario: Nearest terminal with a free dock
     Given "Canteen" has no free dock
     When I look for the nearest terminal with a free dock
     Then the nearest is "Library"
 
+  @SCRUM-940
   Scenario: Location not shared
     When I do not share my location and choose "Rectory" as the starting terminal
     Then they are listed in the order "Rectory", "Library", "Canteen"
