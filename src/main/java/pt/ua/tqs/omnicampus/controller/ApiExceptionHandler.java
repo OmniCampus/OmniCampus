@@ -32,6 +32,7 @@ import pt.ua.tqs.omnicampus.domain.TicketAccessDeniedException;
 import pt.ua.tqs.omnicampus.payments.domain.FineAccessDeniedException;
 import pt.ua.tqs.omnicampus.payments.domain.PaymentGatewayUnavailableException;
 import pt.ua.tqs.omnicampus.plans.domain.PlanAccessDeniedException;
+import pt.ua.tqs.omnicampus.plans.domain.WaitingRequestAccessDeniedException;
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
@@ -86,6 +87,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(PlanAccessDeniedException.class)
     public ResponseEntity<ProblemDetail> handlePlanAccessDenied(PlanAccessDeniedException exception) {
+        return problem(HttpStatus.FORBIDDEN, exception.getMessage());
+    }
+
+    @ExceptionHandler(WaitingRequestAccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleWaitingRequestAccessDenied(WaitingRequestAccessDeniedException exception) {
         return problem(HttpStatus.FORBIDDEN, exception.getMessage());
     }
 

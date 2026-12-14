@@ -185,6 +185,21 @@ export default function PlanPage() {
     }
   }
 
+  async function leaveList(request: WaitingRequest) {
+    version.current += 1
+    setBusy(`leave-${request.id}`)
+    setError(null)
+    try {
+      await api(`/api/waiting-list-requests/${request.id}/withdraw`, { method: 'POST' })
+      setWaiting((current) => current.map((item) => item.id === request.id
+        ? { ...item, status: 'WITHDRAWN', position: null, offeredBikeId: null, offerExpiresAt: null } : item))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
   async function subscribe(event: FormEvent) {
     event.preventDefault()
     version.current += 1
@@ -329,17 +344,22 @@ export default function PlanPage() {
                         <td>{request.planType}</td>
                         <td>{typeLabel(request.bikeType)}</td>
                         <td><span className="state state-warn">{request.status.toLowerCase()}</span></td>
-                        <td>position {request.position}</td>
+                        <td>{request.position === null ? '—' : `position ${request.position}`}</td>
                         <td>tier {request.priorityTier}</td>
                         <td className="row-actions">
-                          {request.status === 'OFFERED' ? (
+                          {request.status === 'WAITING' && (
+                            <button className="btn btn-ghost" type="button" disabled={busy === `leave-${request.id}`}
+                              onClick={() => leaveList(request)}>Leave the waiting list</button>
+                          )}
+                          {request.status === 'OFFERED' && (
                             <div className="actions">
                               <button className="btn btn-primary" type="button" disabled={busy === `accept-${request.id}`}
                                 onClick={() => acceptOffer(request)}>Accept</button>
                               <button className="btn btn-ghost" type="button" disabled={busy === `decline-${request.id}`}
                                 onClick={() => declineOffer(request)}>Decline</button>
                             </div>
-                          ) : (
+                          )}
+                          {request.status !== 'WAITING' && request.status !== 'OFFERED' && (
                             <span className="state state-empty">No action</span>
                           )}
                           {request.offerExpiresAt && <span className="offer-deadline">Offer expires {when(request.offerExpiresAt)}</span>}

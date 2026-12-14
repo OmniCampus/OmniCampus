@@ -36,6 +36,7 @@ import pt.ua.tqs.omnicampus.plans.domain.PlanStatus;
 import pt.ua.tqs.omnicampus.plans.domain.PlanType;
 import pt.ua.tqs.omnicampus.plans.domain.RentalPlan;
 import pt.ua.tqs.omnicampus.plans.domain.WaitingListRequest;
+import pt.ua.tqs.omnicampus.plans.domain.WaitingRequestAccessDeniedException;
 import pt.ua.tqs.omnicampus.plans.domain.WaitingStatus;
 import pt.ua.tqs.omnicampus.plans.infrastructure.RentalPlanRepository;
 import pt.ua.tqs.omnicampus.plans.infrastructure.WaitingListRepository;
@@ -50,6 +51,7 @@ public class PlanService {
 
     public static final String ACTIVE_PLAN = "user already has an active plan or waiting request";
     public static final String OFFER_NOT_FOUND = "offer not found";
+    private static final String REQUEST_NOT_FOUND = "waiting-list request not found";
     public static final String REFUND_DECLINED = "deposit refund declined";
     public static final String HIGHER_PRIORITY_WAITING =
         "an applicant with a higher priority is waiting for this bike type";
@@ -317,6 +319,29 @@ public class PlanService {
         bikes.releasePlanHold(bikeId);
         LOG.info("offer of bike {} declined by user {}", bikeId, offer.getUserId());
         offerFreePlanBikes(offer.getBikeType());
+    }
+
+    /**
+     * The caller leaves the waiting list (SCRUM-86): the request is WITHDRAWN and those behind it move up, because a
+     * position counts only the requests still waiting. With an open offer the bike is released and offered to the next
+     * applicant now (BR-18). The row is locked, so a bike freed at the same moment is not offered to who is leaving.
+     */
+    @Transactional
+    public void withdraw(String email, String requestId) {
+        WaitingListRequest request = waitingList.findByIdForUpdate(requestId)
+            .orElseThrow(() -> new ResourceNotFoundException(REQUEST_NOT_FOUND));
+        if (!request.getUserId().equals(users.idOf(email))) {
+            throw new WaitingRequestAccessDeniedException();
+        }
+        String offeredBikeId = request.getOfferedBikeId();
+        request.withdraw();
+        waitingList.save(request);
+        waitingList.flush();
+        LOG.info("user {} left the waiting list (request {})", request.getUserId(), request.getId());
+        if (offeredBikeId != null) {
+            bikes.releasePlanHold(offeredBikeId);
+            offerFreePlanBikes(request.getBikeType());
+        }
     }
 
     /** The caller's open offer, locked so that an answer and the sweep cannot both take it, and never another's. */
