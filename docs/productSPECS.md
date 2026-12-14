@@ -604,6 +604,7 @@ The REST API is organised around the resources of the domain, under `/api`. All 
 | `/api/rides` | Start (`POST`), end at a terminal (`PATCH`), list own | End user |
 | `/api/plans` | Subscribe, pay the price and the deposit, list own, close an ended plan, end or renew | End user |
 | `/api/operator/late-returns` | Plan bikes still out after their last day, with their late-return fine and the deposit left | Operator |
+| `/api/bikes/in-transit` | The bikes being relocated, whose arrival is still to be confirmed (SCRUM-74) | Operator |
 | `/api/operator/fleet-dashboard` | Fleet status: bikes per state and terminal, occupancy, docks not charging, low batteries, stale telemetry, open tickets by SLA deadline, plans not returned (SCRUM-73) | Operator, technician |
 | `/api/waiting-list-requests` | Join, see position, withdraw | End user |
 | `/api/offers` | Accept or decline an offer | End user |
