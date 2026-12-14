@@ -11,9 +11,7 @@ public final class PostgresTestContainer {
     private static final PostgreSQLContainer CONTAINER;
 
     static {
-        // Every cached Spring context keeps its own connection pool; together they pass the default limit of 100.
-        CONTAINER = new PostgreSQLContainer(DockerImageName.parse("postgres:16-alpine"))
-            .withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=300");
+        CONTAINER = new PostgreSQLContainer(DockerImageName.parse("postgres:16-alpine"));
         CONTAINER.start();
         Runtime.getRuntime().addShutdownHook(new Thread(CONTAINER::stop));
     }

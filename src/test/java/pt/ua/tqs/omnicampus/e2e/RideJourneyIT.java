@@ -220,7 +220,7 @@ class RideJourneyIT {
         page.navigate(url("/terminals/" + fromId));
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(Pattern.compile("^Reserve "))).click();
         button("Confirm reservation").click();
-        assertThat(page.getByRole(AriaRole.ALERT)).containsText("fine");
+        assertThat(page.getByRole(AriaRole.ALERT)).containsText("unpaid fines");
 
         page.navigate(url("/activity"));
         button("Pay the fine of 1.50 EUR for overtime of 30 minutes").click();
