@@ -22,6 +22,13 @@ const TERMINALS = [
   { id: 'full', name: 'Rectory', freeDocks: 0, active: true },
   { id: 'off', name: 'Old gate', freeDocks: 5, active: false },
 ]
+const BIKES = [
+  { id: 'b-1', frameNumber: 'UVS-0001', offer: 'AVAILABLE' },
+  { id: 'b-3', frameNumber: 'UVS-0003', offer: 'IN_MAINTENANCE' },
+  { id: 'b-4', frameNumber: 'UVS-0004', offer: 'PLAN_BIKE' },
+  { id: 'b-5', frameNumber: 'UVS-0005', offer: 'RESERVED' },
+  { id: 'b-6', frameNumber: 'UVS-0006', offer: 'UNAVAILABLE' },
+]
 const MOVING = { bikeId: 'b-2', frameNumber: 'UVS-0002', toTerminalId: 'eng', startedAt: '2026-12-14T10:00:00Z' }
 
 function answers(moving: unknown[], change: () => Promise<unknown> = () => Promise.resolve({})) {
@@ -32,7 +39,7 @@ function answers(moving: unknown[], change: () => Promise<unknown> = () => Promi
     switch (path) {
       case '/api/terminals': return Promise.resolve(TERMINALS)
       case '/api/bikes/in-transit': return Promise.resolve(moving)
-      default: return Promise.resolve({ bikes: [{ id: 'b-1', frameNumber: 'UVS-0001' }] })
+      default: return Promise.resolve({ bikes: BIKES })
     }
   })
 }
@@ -68,6 +75,16 @@ describe('OperatorRelocationsPage', () => {
     expect(mocks.api).toHaveBeenCalledWith('/api/bikes/b-1/relocations', {
       method: 'POST', body: JSON.stringify({ toTerminalId: 'eng' }),
     })
+  })
+
+  it('offers only the bikes that can be moved, not a reserved one', async () => {
+    answers([])
+
+    renderPage()
+    await fillIn()
+
+    const options = Array.from((screen.getByLabelText('Bike') as HTMLSelectElement).options).map((option) => option.text)
+    expect(options).toEqual(['Choose a bike', 'UVS-0001', 'UVS-0003', 'UVS-0004'])
   })
 
   it('offers only active terminals with a free dock, other than the one the bike leaves', async () => {

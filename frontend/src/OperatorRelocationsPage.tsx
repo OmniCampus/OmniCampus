@@ -12,6 +12,7 @@ interface Terminal {
 interface Bike {
   id: string
   frameNumber: string
+  offer: string
 }
 
 interface InTransit {
@@ -26,6 +27,9 @@ function when(instant: string): string {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Lisbon',
   })
 }
+
+/** The offers of a bike that cannot be moved: it is held for a user, in use or retired (BR-26). */
+const NOT_MOVABLE = ['RESERVED', 'UNAVAILABLE']
 
 /** SCRUM-74: the operator sends a bike to another terminal and confirms when it arrives. */
 export default function OperatorRelocationsPage() {
@@ -59,7 +63,7 @@ export default function OperatorRelocationsPage() {
     }
     let active = true
     api<{ bikes: Bike[] }>(`/api/terminals/${from}`)
-      .then((details) => active && setBikes(details.bikes))
+      .then((details) => active && setBikes(details.bikes.filter((each) => !NOT_MOVABLE.includes(each.offer))))
       .catch((e: Error) => active && setError(e.message))
     return () => {
       active = false
@@ -131,7 +135,7 @@ export default function OperatorRelocationsPage() {
               <div className="field">
                 <label htmlFor="move-bike">Bike</label>
                 <select id="move-bike" required disabled={!bikes?.length} value={bike} onChange={(e) => setBike(e.target.value)}>
-                  <option value="">{bikes?.length === 0 ? 'No bike in its docks' : 'Choose a bike'}</option>
+                  <option value="">{bikes?.length === 0 ? 'No bike can be moved from here' : 'Choose a bike'}</option>
                   {bikes?.map((each) => <option key={each.id} value={each.id}>{each.frameNumber}</option>)}
                 </select>
               </div>
