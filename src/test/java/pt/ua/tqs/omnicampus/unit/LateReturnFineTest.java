@@ -21,7 +21,7 @@ class LateReturnFineTest {
     private static final BigDecimal DEPOSIT = new BigDecimal("50.00");
 
     private final FineRules rules = new FineRules(new BigDecimal("0.50"), Duration.ofMinutes(15), new BigDecimal("10.00"),
-        new BigDecimal("2.00"), 30);
+        new BigDecimal("2.00"), 30, Duration.ofDays(7));
 
     @ParameterizedTest(name = "{0} days late -> fine {1} EUR, refund {2} EUR")
     @DisplayName("A late plan return is fined 2.00 EUR per day, taken from the 50.00 EUR deposit and capped by it (BR-20)")

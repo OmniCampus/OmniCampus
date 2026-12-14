@@ -55,7 +55,7 @@ class PolicyServiceTest {
             Duration.ofHours(48), List.of(LocalDate.parse("2027-02-05")), List.of(LocalDate.parse("2027-07-31")),
             Duration.ofHours(48)),
         new FineRules(new BigDecimal("0.50"), Duration.ofMinutes(15), new BigDecimal("10.00"),
-            new BigDecimal("2.00"), 30),
+            new BigDecimal("2.00"), 30, Duration.ofDays(7)),
         new PolicyDefaults(new BigDecimal("50.00"), 12, new BigDecimal("2.00"), 3, 2, 30, 7), users,
         Clock.fixed(NOW, ZoneOffset.UTC));
 
