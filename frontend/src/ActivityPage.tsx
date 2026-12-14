@@ -118,7 +118,8 @@ export default function ActivityPage() {
   const [cancelling, setCancelling] = useState(false)
   const [starting, setStarting] = useState(false)
   const [ending, setEnding] = useState(false)
-  const [terminals, setTerminals] = useState<RideTerminal[]>([])
+  /** Null until they are loaded: only a loaded, empty list means that no terminal is open. */
+  const [terminals, setTerminals] = useState<RideTerminal[] | null>(null)
   const [dockAt, setDockAt] = useState('')
   const [payingFine, setPayingFine] = useState<string | null>(null)
   const [cardToken, setCardToken] = useState('')
@@ -241,7 +242,7 @@ export default function ActivityPage() {
 
   useEffect(() => {
     if (!signedIn || current?.kind !== 'RIDE') {
-      setTerminals([])
+      setTerminals(null)
       setTerminalsLoading(false)
       return
     }
@@ -364,12 +365,12 @@ export default function ActivityPage() {
                     <label htmlFor="dock-at">Dock at</label>
                     <select id="dock-at" value={dockAt} onChange={(e) => setDockAt(e.target.value)}>
                       <option value="">Choose a terminal</option>
-                      {terminals.map((terminal) => (
+                      {terminals?.map((terminal) => (
                         <option key={terminal.id} value={terminal.id}>{terminal.name}</option>
                       ))}
                     </select>
                     {terminalsLoading && <p className="fine">Loading the terminals…</p>}
-                    {!terminalsLoading && terminals.length === 0 && !error && (
+                    {!terminalsLoading && terminals?.length === 0 && !error && (
                       <p className="fine">No terminal is open to dock. Try again when a terminal is available.</p>
                     )}
                   </div>
