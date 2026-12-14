@@ -227,4 +227,30 @@ describe('PlanPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('an active plan already exists')
   })
+
+  it('leaves the waiting list while waiting', async () => {
+    mocks.api.mockImplementation((path: string) => path === '/api/waiting-list-requests'
+      ? Promise.resolve([WAITING]) : path === '/api/plans' ? Promise.resolve([]) : Promise.resolve(undefined))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /leave the waiting list/i }))
+
+    await waitFor(() => expect(mocks.api)
+      .toHaveBeenCalledWith('/api/waiting-list-requests/w-1/withdraw', { method: 'POST' }))
+    expect(await screen.findByText('withdrawn')).toBeInTheDocument()
+    expect(screen.queryByText(/position 3/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /leave the waiting list/i })).not.toBeInTheDocument()
+  })
+
+  it('keeps the request when leaving the list fails', async () => {
+    mocks.api.mockImplementation((path: string) => path === '/api/waiting-list-requests'
+      ? Promise.resolve([WAITING]) : path === '/api/plans' ? Promise.resolve([])
+        : Promise.reject(new Error('request is no longer in the waiting list')))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /leave the waiting list/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('request is no longer in the waiting list')
+    expect(screen.getByText(/position 3/i)).toBeInTheDocument()
+  })
 })

@@ -1,9 +1,13 @@
 package pt.ua.tqs.omnicampus.payments.domain;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 
+import org.hibernate.annotations.DynamicUpdate;
+
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -11,14 +15,25 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 
-/** An amount a user owes (Product Specification, Fine); it is UNPAID until paid (SCRUM-61). */
+/**
+ * An amount a user owes (Product Specification, Fine); it is UNPAID until paid (SCRUM-61), and its user can contest it
+ * once (SCRUM-63). Only the changed columns are written, so the daily repricing of a late return never undoes a
+ * contest or a decision made at the same moment.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "fines")
 public class Fine {
 
     public static final String ALREADY_PAID = "fine is already paid";
     /** BR-20: a late-return fine is taken from the plan deposit, so it is never charged to the card. */
     public static final String LATE_RETURN_FROM_DEPOSIT = "late-return fines are taken from the plan deposit";
+
+    public static final String UNDER_REVIEW = "fine is under review";
+    public static final String CANCELLED = "fine was cancelled";
+    public static final String ALREADY_CONTESTED = "fine was already contested";
+    public static final String CONTEST_TOO_LATE = "fine can no longer be contested";
+    public static final String NO_PENDING_CONTEST = "fine has no contest to decide";
 
     @Id
     private String id;
@@ -51,6 +66,10 @@ public class Fine {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    // Null until the user contests the fine (BR-24).
+    @Embedded
+    private FineContest contest;
 
     protected Fine() {
     }
@@ -132,20 +151,84 @@ public class Fine {
 
     /** The same rule for the payment endpoint, which says why a fine cannot be paid with the card (SCRUM-61). */
     public void requirePayableByCard() {
-        if (status == FineStatus.PAID) {
-            throw new BusinessRuleViolationException(ALREADY_PAID);
+        requireOwed();
+        if (status == FineStatus.CONTESTED) {
+            throw new BusinessRuleViolationException(UNDER_REVIEW);
         }
         if (!isPayableByCard()) {
             throw new BusinessRuleViolationException(LATE_RETURN_FROM_DEPOSIT);
         }
     }
 
-    /** The fine was paid through the payment gateway (SCRUM-61). */
+    /**
+     * The fine was paid, through the payment gateway (SCRUM-61) or from the plan deposit (BR-20). A late return is
+     * taken from the deposit when the plan closes even under review: an accepted contest then refunds it.
+     */
     public void markPaid() {
+        requireOwed();
+        status = FineStatus.PAID;
+    }
+
+    private void requireOwed() {
         if (status == FineStatus.PAID) {
             throw new BusinessRuleViolationException(ALREADY_PAID);
         }
-        status = FineStatus.PAID;
+        if (status == FineStatus.CANCELLED || status == FineStatus.REFUNDED) {
+            throw new BusinessRuleViolationException(CANCELLED);
+        }
+    }
+
+    /** Whether its amount was taken from the user, also when an accepted contest gave it back later. */
+    public boolean wasTaken() {
+        return status == FineStatus.PAID || status == FineStatus.REFUNDED;
+    }
+
+    /** Whether the user can contest the fine at {@code now} (BR-24): once, until {@code window} after it was given. */
+    public boolean isContestable(Instant now, Duration window) {
+        return contest == null && !now.isAfter(createdAt.plus(window));
+    }
+
+    /**
+     * The user contests the fine (SCRUM-63, BR-24). An unpaid one neither blocks them nor is charged while it is under
+     * review; a paid one stays paid until the decision.
+     */
+    public void contest(String why, Instant now, Duration window) {
+        if (contest != null) {
+            throw new BusinessRuleViolationException(ALREADY_CONTESTED);
+        }
+        if (!isContestable(now, window)) {
+            throw new BusinessRuleViolationException(CONTEST_TOO_LATE);
+        }
+        contest = new FineContest(why, now);
+        if (status == FineStatus.UNPAID) {
+            status = FineStatus.CONTESTED;
+        }
+    }
+
+    public boolean hasPendingContest() {
+        return contest != null && contest.getStatus() == ContestStatus.PENDING;
+    }
+
+    public void requirePendingContest() {
+        if (!hasPendingContest()) {
+            throw new BusinessRuleViolationException(NO_PENDING_CONTEST);
+        }
+    }
+
+    /** The client manager accepts the contest: the fine is cancelled, or refunded when it was already paid (BR-24). */
+    public void acceptContest(String reply, String managerId, Instant now) {
+        requirePendingContest();
+        contest.decide(ContestStatus.ACCEPTED, reply, managerId, now);
+        status = status == FineStatus.PAID ? FineStatus.REFUNDED : FineStatus.CANCELLED;
+    }
+
+    /** The client manager rejects the contest: a fine that was unpaid is owed again and blocks the user (BR-23). */
+    public void rejectContest(String reply, String managerId, Instant now) {
+        requirePendingContest();
+        contest.decide(ContestStatus.REJECTED, reply, managerId, now);
+        if (status == FineStatus.CONTESTED) {
+            status = FineStatus.UNPAID;
+        }
     }
 
     public String getId() {
@@ -186,5 +269,9 @@ public class Fine {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public FineContest getContest() {
+        return contest;
     }
 }

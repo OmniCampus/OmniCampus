@@ -2,6 +2,7 @@ package pt.ua.tqs.omnicampus.maintenance.application;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -63,7 +64,8 @@ public class ProblemReportService {
     @Transactional
     public ProblemReportResponse report(String reporterEmail, ProblemReportRequest request) {
         String reporterId = users.lockedIdOf(reporterEmail);
-        requireReportable(bikes.lock(request.bikeId()), reporterId);
+        BikeResponse bike = bikes.lock(request.bikeId());
+        requireReportable(bike, reporterId);
         TicketSeverity severity = reports.severityOf(request.category());
         requireNewReport(request, severity, reporterId);
         boolean safety = severity == TicketSeverity.HIGH;
@@ -78,7 +80,7 @@ public class ProblemReportService {
             sla.of(severity), safety));
         LOG.info("user {} reported {} on bike {}: {} ticket {}", reporterId, request.category(), request.bikeId(),
             severity, ticket.getId());
-        return ProblemReportResponse.of(ticket);
+        return ProblemReportResponse.of(ticket, bike.frameNumber());
     }
 
     private void requireReportable(BikeResponse bike, String reporterId) {
@@ -105,7 +107,9 @@ public class ProblemReportService {
     /** The caller's reports, the latest first, with the status of their tickets. */
     @Transactional(readOnly = true)
     public List<ProblemReportResponse> mine(String reporterEmail) {
-        return ticketRepository.findByReporterIdOrderByOpenedAtDescIdAsc(users.idOf(reporterEmail)).stream()
-            .map(ProblemReportResponse::of).toList();
+        List<MaintenanceTicket> tickets =
+            ticketRepository.findByReporterIdOrderByOpenedAtDescIdAsc(users.idOf(reporterEmail));
+        Map<String, String> frames = bikes.frameNumbers(tickets.stream().map(MaintenanceTicket::getBikeId).distinct().toList());
+        return tickets.stream().map(ticket -> ProblemReportResponse.of(ticket, frames.get(ticket.getBikeId()))).toList();
     }
 }

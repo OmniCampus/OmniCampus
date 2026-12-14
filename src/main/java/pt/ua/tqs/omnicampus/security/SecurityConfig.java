@@ -67,7 +67,7 @@ public class SecurityConfig {
                 // The pages of the SPA (SpaController): a link or a reload carries no token, so the page decides; the
                 // data stays behind the rules of /api
                 .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/fonts/**", "/login", "/register",
-                    "/map", "/activity", "/plans", "/profile", "/terminals/*", "/home/*",
+                    "/map", "/activity", "/plans", "/problems", "/profile", "/terminals/*", "/home/*",
                     "/operator/*", "/technician/*", "/client/*").permitAll()
                 // Role-based access control per area
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
@@ -93,18 +93,20 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PATCH, "/api/rides/**").hasRole("END_USER")
                 // Only end users subscribe to plans (SCRUM-51); everyone reads only their own plans
                 .requestMatchers(HttpMethod.POST, "/api/plans/**").hasRole("END_USER")
-                // Only end users answer the offer made to them (SCRUM-56)
-                .requestMatchers(HttpMethod.POST, "/api/offers/**").hasRole("END_USER")
+                // Only end users answer the offer made to them (SCRUM-56) and leave the waiting list (SCRUM-86)
+                .requestMatchers(HttpMethod.POST, "/api/offers/**", "/api/waiting-list-requests/**").hasRole("END_USER")
                 // Only end users pay their fines (SCRUM-61)
                 .requestMatchers(HttpMethod.POST, "/api/fines/*/payment").hasRole("END_USER")
+                // BR-24: the client manager alone decides on the contests of fines (SCRUM-63), so an admin gets 403 here
+                .requestMatchers("/api/fines/contests", "/api/fines/*/contest/decision").hasRole("CLIENT_MANAGER")
                 // Fines are the end user's own (Product Specification 5); the no-show standing is part of them (BR-21)
                 .requestMatchers("/api/fines", "/api/fines/**").hasRole("END_USER")
                 // Operators and admins open maintenance tickets (SCRUM-76); technicians work on them
                 .requestMatchers(HttpMethod.POST, "/api/tickets").hasAnyRole("OPERATOR", "ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/tickets/*/assignee").hasAnyRole("OPERATOR", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/tickets/work-list").hasRole("TECHNICIAN")
-                // The operator's queue of open tickets by SLA flag (SCRUM-79)
-                .requestMatchers(HttpMethod.GET, "/api/tickets/queue").hasAnyRole("OPERATOR", "ADMIN")
+                // The operator's queue of open tickets by SLA flag (SCRUM-79) and whom to assign them to (SCRUM-77)
+                .requestMatchers(HttpMethod.GET, "/api/tickets/queue", "/api/tickets/technicians").hasAnyRole("OPERATOR", "ADMIN")
                 // The tickets of a bike (SCRUM-82), for the operator and the technicians who repair them
                 .requestMatchers(HttpMethod.GET, "/api/tickets").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
                 // BR-31 narrows the area: only a technician closes a ticket, and the service refuses one assigned to

@@ -15,18 +15,25 @@ function navigation(role: string): NavItem[] {
       { label: 'Find a bike', to: '/map' },
       { label: 'Plans', to: '/plans' },
       { label: 'My activity', to: '/activity' },
+      { label: 'Problems', to: '/problems' },
       { label: 'Profile', to: '/profile' },
     ]
   }
   const staff = role === 'OPERATOR'
-    ? [{ label: 'Fleet', to: '/operator/fleet' }, { label: 'Tickets', to: '/operator/tickets' }]
+    ? [{ label: 'Fleet', to: '/operator/fleet' }, { label: 'Relocations', to: '/operator/relocations' },
+      { label: 'Tickets', to: '/operator/tickets' }]
     : role === 'TECHNICIAN'
       ? [{ label: 'Work list', to: '/technician/work-list' }]
       : role === 'CLIENT_MANAGER'
-        ? [{ label: 'Rules', to: '/client/rules' }, { label: 'Claims', to: '/client/claims' }]
+        ? [{ label: 'Rules', to: '/client/rules' }, { label: 'Claims', to: '/client/claims' },
+          { label: 'Contests', to: '/client/contests' }]
         : []
+  // SCRUM-73: the operator area is open to operators, technicians and admins
+  const operatorArea = role === 'OPERATOR' || role === 'TECHNICIAN' || role === 'ADMIN'
   return [
+    ...(operatorArea ? [{ label: 'Dashboard', to: '/operator/dashboard' }] : []),
     ...staff,
+    ...(role === 'CLIENT_MANAGER' || role === 'ADMIN' ? [{ label: 'KPIs', to: '/client/kpis' }] : []),
     { label: 'Map', to: '/map' },
     { label: 'Home', to: homePath(role) },
   ]

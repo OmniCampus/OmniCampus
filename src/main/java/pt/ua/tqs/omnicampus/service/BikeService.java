@@ -1,10 +1,13 @@
 package pt.ua.tqs.omnicampus.service;
 
 import java.time.Clock;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.NestedExceptionUtils;
@@ -109,6 +112,12 @@ public class BikeService {
     @Transactional(readOnly = true)
     public boolean isRetired(String id) {
         return bikeRepository.findById(id).map(bike -> bike.getState() == BikeState.RETIRED).orElse(false);
+    }
+
+    /** The frame numbers of these bikes by id, for the lists of other modules: people know a bike by its frame. */
+    @Transactional(readOnly = true)
+    public Map<String, String> frameNumbers(Collection<String> ids) {
+        return bikeRepository.findAllById(ids).stream().collect(Collectors.toMap(Bike::getId, Bike::getFrameNumber));
     }
 
     /** Holds a free plan bike of this type for a new plan, if there is one (SCRUM-51, BR-13). */

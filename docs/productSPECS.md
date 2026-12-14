@@ -314,9 +314,10 @@ stateDiagram-v2
 
 A bike in the state AVAILABLE is offered to users only if its battery is at or above the reservation threshold (20 % by default) and its telemetry is less than 5 minutes old. Charging is a property of a docked bike, not a state of its lifecycle.
 
-Two other lifecycles carry business rules and are tested in the same way:
+Three other lifecycles carry business rules and are tested in the same way:
 
 - **Waiting-list request:** WAITING, then OFFERED, then ACTIVE (when the offer is accepted and the plan paid). It can also end as EXPIRED (offer not answered in 48 hours) or WITHDRAWN (the user leaves the list).
+- **Fine:** UNPAID, then PAID. While an unpaid fine is contested it is CONTESTED, and neither blocks the user nor is charged; a paid one stays PAID. A rejected contest leaves it as it was, and an accepted one ends it as CANCELLED, or as REFUNDED when it was paid.
 - **Maintenance ticket:** OPEN, then ASSIGNED, then CLOSED. Independently of its status, a ticket is flagged AT_RISK when less than 25 % of its SLA time is left and BREACHED when its deadline passes.
 
 ---
@@ -599,17 +600,18 @@ The REST API is organised around the resources of the domain, under `/api`. All 
 | `/api/auth` | Register, log in | Anonymous |
 | `/api/me` | Own profile, priority claims, activity (reservations, rides, plan, fines, payments), the payment card registered with the gateway (SCRUM-61) and problem reports with the status of their tickets (SCRUM-75) | End user |
 | `/api/terminals` | List terminals with availability and free docks; terminal details with its bikes; the nearest terminals with a bike or a free dock (`GET /api/terminals/nearest`, at most 50); create and update terminals | Everyone reads; operator writes |
-| `/api/bikes` | Register bikes; change state (activate, deactivate, retire); relocate; inspect a returned bike, fining its damage from the price list and refunding what is left of a plan's deposit (`POST /api/bikes/{id}/inspection`, SCRUM-60) | Operator |
+| `/api/bikes` | Register bikes; change state (activate, deactivate, retire); relocate; inspect a returned bike, fining its damage from the price list and refunding what is left of a plan's deposit (`POST /api/bikes/{id}/inspection`, with the price list at `GET /api/bikes/damage-prices`, SCRUM-60) | Operator |
 | `/api/reservations` | Create, list own, cancel | End user |
 | `/api/rides` | Start (`POST`), end at a terminal (`PATCH`), list own | End user |
 | `/api/plans` | Subscribe, pay the price and the deposit, list own, close an ended plan, end or renew | End user |
 | `/api/operator/late-returns` | Plan bikes still out after their last day, with their late-return fine and the deposit left | Operator |
+| `/api/bikes/in-transit` | The bikes being relocated, whose arrival is still to be confirmed (SCRUM-74) | Operator |
 | `/api/operator/fleet-dashboard` | Fleet status: bikes per state and terminal, occupancy, docks not charging, low batteries, stale telemetry, open tickets by SLA deadline, plans not returned (SCRUM-73) | Operator, technician |
 | `/api/waiting-list-requests` | Join, see position, withdraw | End user |
 | `/api/offers` | Accept or decline an offer | End user |
-| `/api/fines` | List own fines, pay, contest; decide on contests; no-shows in the window and the warning after the second | End user; client manager decides |
+| `/api/fines` | List own fines, pay, contest (`POST /api/fines/{id}/contest`); list the contests and decide on them (`GET /api/fines/contests`, `POST /api/fines/{id}/contest/decision`, SCRUM-63); no-shows in the window and the warning after the second | End user; client manager decides |
 | `/api/payments` | Payment status after checkout; refunds | End user; system |
-| `/api/tickets` | Open, assign, close maintenance tickets; work list | Operator, technician |
+| `/api/tickets` | Open, assign, close maintenance tickets; work list; the technicians a ticket can be assigned to (`GET /api/tickets/technicians`, SCRUM-77, operator and admin) | Operator, technician |
 | `/api/rules` | Read and change the rules of use; change history | Client manager |
 | `/api/kpis` | Business KPIs and technology metrics | Client manager |
 | `/api/users` | List accounts, change roles, enable or disable | Admin |

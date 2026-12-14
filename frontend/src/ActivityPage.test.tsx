@@ -20,7 +20,7 @@ vi.mock('./api', () => ({
 }))
 
 const RIDE = {
-  kind: 'RIDE', id: 'r-1', bikeId: 'b-1',
+  kind: 'RIDE', id: 'r-1', bikeId: 'b-1', frameNumber: 'UVS-0001',
   start: '2026-12-07T13:00:00Z', end: '2026-12-07T14:00:00Z', minutesLeft: 25,
 }
 
@@ -103,6 +103,24 @@ describe('ActivityPage', () => {
     await screen.findByLabelText(/dock at/i)
 
     expect(await screen.findByText(/no terminal is open to dock/i)).toBeInTheDocument()
+  })
+
+  it('never says that no terminal is open before the terminals are loaded', async () => {
+    const shown: string[] = []
+    // Removed nodes count too: a message shown for an instant is already gone when the observer is called.
+    const observer = new MutationObserver((changes) => changes.forEach((change) =>
+      [...change.addedNodes, ...change.removedNodes].forEach((node) => shown.push(node.textContent ?? ''))))
+    observer.observe(document.body, { childList: true, subtree: true })
+    mocks.api.mockImplementation((path: string) => Promise.resolve(path === '/api/terminals'
+      ? [{ id: 'lib', name: 'Library', active: true }]
+      : path === '/api/fines/no-shows' ? { noShowsInWindow: 0, warned: false } : activity()))
+
+    renderPage()
+    await screen.findByRole('option', { name: 'Library' })
+    observer.disconnect()
+
+    expect(shown.join(' ')).toContain('Dock at')
+    expect(shown.join(' ')).not.toMatch(/no terminal is open/i)
   })
 
   it('shows the plan with its end date and price', async () => {
@@ -380,5 +398,58 @@ describe('ActivityPage', () => {
     renderPage()
 
     expect(screen.queryByRole('heading', { name: /my activity/i })).not.toBeInTheDocument()
+  })
+
+  it('contests a fine with a reason and shows it under review', async () => {
+    const contested = {
+      ...MONEY[0], status: 'CONTESTED', payable: false, contestable: false,
+      contest: { status: 'PENDING', reason: 'the dock was full', reply: null },
+    }
+    let sent = false
+    mocks.api.mockImplementation((path: string) => {
+      if (path === '/api/fines/f-1/contest') {
+        sent = true
+        return Promise.resolve(contested)
+      }
+      return Promise.resolve(path === '/api/me/activity'
+        ? activity({ money: [sent ? contested : { ...MONEY[0], contestable: true }] }) : [])
+    })
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /contest the fine of 0\.50 EUR/i }))
+    expect(screen.getByRole('button', { name: /send contest/i })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText(/why is this fine wrong/i), { target: { value: ' the dock was full ' } })
+    fireEvent.click(screen.getByRole('button', { name: /send contest/i }))
+
+    expect(await screen.findByText('under review')).toBeInTheDocument()
+    expect(mocks.api).toHaveBeenCalledWith('/api/fines/f-1/contest', {
+      method: 'POST', body: JSON.stringify({ reason: 'the dock was full' }),
+    })
+    expect(screen.getByText('nothing to pay while under review')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /contest the fine/i })).not.toBeInTheDocument()
+  })
+
+  it('shows why a contest was refused and keeps the form', async () => {
+    mocks.api.mockImplementation((path: string) => path === '/api/fines/f-1/contest'
+      ? Promise.reject(new Error('fine can no longer be contested'))
+      : Promise.resolve(path === '/api/me/activity' ? activity({ money: [{ ...MONEY[0], contestable: true }] }) : []))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /contest the fine/i }))
+    fireEvent.change(screen.getByLabelText(/why is this fine wrong/i), { target: { value: 'wrong' } })
+    fireEvent.click(screen.getByRole('button', { name: /send contest/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('fine can no longer be contested')
+    expect(screen.getByLabelText(/why is this fine wrong/i)).toHaveValue('wrong')
+  })
+
+  it('shows the reply to a decided contest', async () => {
+    mocks.api.mockImplementation((path: string) => Promise.resolve(path === '/api/me/activity'
+      ? activity({ money: [{ ...PAID, contest: { status: 'REJECTED', reason: 'x', reply: 'there were free docks' } }] })
+      : []))
+
+    renderPage()
+
+    expect(await screen.findByText('rejected: there were free docks')).toBeInTheDocument()
   })
 })

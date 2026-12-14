@@ -19,6 +19,7 @@ import pt.ua.tqs.omnicampus.domain.PriorityTier;
 public class WaitingListRequest {
 
     public static final String NO_OPEN_OFFER = "offer is no longer open";
+    private static final String NOT_IN_THE_LIST = "request is no longer in the waiting list";
     public static final String OFFER_EXPIRED = "offer has expired";
 
     @Id
@@ -99,6 +100,17 @@ public class WaitingListRequest {
         endOffer(WaitingStatus.WITHDRAWN);
     }
 
+    /**
+     * The applicant leaves the list, whether still waiting or with an offer open (SCRUM-86). Unlike an answer to the
+     * offer it has no deadline: an offer past its 48 hours ends the same way, before the sweep finds it.
+     */
+    public void withdraw() {
+        if (status != WaitingStatus.WAITING && status != WaitingStatus.OFFERED) {
+            throw new BusinessRuleViolationException(NOT_IN_THE_LIST);
+        }
+        end(WaitingStatus.WITHDRAWN);
+    }
+
     /** An offer not answered within its 48 hours ends, and the bike goes to the next applicant (BR-18). */
     public void expire() {
         endOffer(WaitingStatus.EXPIRED);
@@ -119,6 +131,10 @@ public class WaitingListRequest {
         if (status != WaitingStatus.OFFERED) {
             throw new BusinessRuleViolationException(NO_OPEN_OFFER);
         }
+        end(end);
+    }
+
+    private void end(WaitingStatus end) {
         this.status = end;
         this.offeredBikeId = null;
         this.offerExpiresAt = null;

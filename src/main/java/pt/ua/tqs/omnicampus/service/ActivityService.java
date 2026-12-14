@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,7 @@ import pt.ua.tqs.omnicampus.dto.ActivityResponse.PastRide;
 import pt.ua.tqs.omnicampus.dto.RideResponse;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
+import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
 import pt.ua.tqs.omnicampus.plans.api.PlanResponse;
 import pt.ua.tqs.omnicampus.plans.api.WaitingRequestResponse;
 import pt.ua.tqs.omnicampus.plans.application.PlanService;
@@ -36,6 +38,9 @@ import pt.ua.tqs.omnicampus.repository.TerminalRepository;
  */
 @Service
 public class ActivityService {
+
+    /** A fine an accepted contest took back is not a cost of its ride any more (BR-24). */
+    private static final Set<FineStatus> GIVEN_UP = EnumSet.of(FineStatus.CANCELLED, FineStatus.REFUNDED);
 
     private final ReservationService reservations;
     private final RideService rides;
@@ -83,19 +88,19 @@ public class ActivityService {
         return myRides.stream()
             .filter(r -> r.status() == RideStatus.IN_PROGRESS)
             .findFirst()
-            .map(r -> new CurrentUse(ActivityResponse.CurrentKind.RIDE, r.id(), r.bikeId(), r.startedAt(), r.dueAt(),
-                minutesLeft(r.dueAt(), now)))
+            .map(r -> new CurrentUse(ActivityResponse.CurrentKind.RIDE, r.id(), r.bikeId(), r.frameNumber(),
+                r.startedAt(), r.dueAt(), minutesLeft(r.dueAt(), now)))
             .orElseGet(() -> reservations.list(email, null).stream()
                 .filter(r -> r.status() == ReservationStatus.CONFIRMED && r.end().isAfter(now))
                 .findFirst()
-                .map(r -> new CurrentUse(ActivityResponse.CurrentKind.RESERVATION, r.id(), r.bikeId(), r.start(),
-                    r.end(), minutesLeft(r.end(), now)))
+                .map(r -> new CurrentUse(ActivityResponse.CurrentKind.RESERVATION, r.id(), r.bikeId(),
+                    r.frameNumber(), r.start(), r.end(), minutesLeft(r.end(), now)))
                 .orElse(null));
     }
 
     private List<PastRide> pastRides(List<RideResponse> myRides, List<FineResponse> myFines) {
         Map<String, BigDecimal> fineByRide = myFines.stream()
-            .filter(f -> f.rideId() != null)
+            .filter(f -> f.rideId() != null && !GIVEN_UP.contains(f.status()))
             .collect(Collectors.toMap(FineResponse::rideId, FineResponse::amount, BigDecimal::add));
         List<RideResponse> ended = myRides.stream().filter(r -> r.status() == RideStatus.ENDED).toList();
         Set<String> terminalIds = new HashSet<>();

@@ -56,7 +56,7 @@ class PolicyServiceTest {
             Duration.ofHours(48)),
         new FineRules(new BigDecimal("0.50"), Duration.ofMinutes(15), new BigDecimal("10.00"),
             new BigDecimal("2.00"), 30),
-        new PolicyDefaults(new BigDecimal("50.00"), 12, new BigDecimal("2.00"), 3, 2, 30, 7), users,
+        new PolicyDefaults(new BigDecimal("50.00"), 12, new BigDecimal("2.00"), 3, 2, 30, 7, 7), users,
         Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
@@ -85,6 +85,7 @@ class PolicyServiceTest {
         assertThat(service.planPrice(PlanType.SEMESTER)).isEqualByComparingTo("60.00");
         assertThat(service.overtimeFineAmount(30)).isEqualByComparingTo("1.00");
         assertThat(service.renewalWindowDays()).isEqualTo(7);
+        assertThat(service.contestWindow()).isEqualTo(Duration.ofDays(7));
         assertThat(service.allowedBikeTypes(UserGroup.STUDENT)).containsExactlyInAnyOrder(BikeType.values());
         assertThat(service.rules()).extracting(RuleResponse::key)
             .contains("max-short-reservation", "deposit", "semester-end");
@@ -131,12 +132,15 @@ class PolicyServiceTest {
             .thenReturn(Optional.of(new RuleOverride("semester-end", "2027-03-31")));
         when(overrides.findById("renewal-window"))
             .thenReturn(Optional.of(new RuleOverride("renewal-window", "10")));
+        when(overrides.findById("contest-window"))
+            .thenReturn(Optional.of(new RuleOverride("contest-window", "3")));
 
         assertThat(service.maxShortReservation()).isEqualTo(Duration.ofMinutes(90));
         assertThat(service.planPrice(PlanType.SEMESTER)).isEqualByComparingTo("55.00");
         assertThat(service.calendar().endOf(PlanType.SEMESTER, LocalDate.parse("2026-11-20")))
             .isEqualTo(LocalDate.parse("2027-03-31"));
         assertThat(service.renewalWindowDays()).isEqualTo(10);
+        assertThat(service.contestWindow()).isEqualTo(Duration.ofDays(3));
     }
 
     @Test

@@ -76,6 +76,13 @@ public class Payment {
         return payment;
     }
 
+    /** An attempt to give a paid fine back, after its contest was accepted (SCRUM-63, BR-24). */
+    public static Payment refundOf(String id, Fine fine, String idempotencyKey, Instant createdAt) {
+        Payment payment = new Payment(id, fine, idempotencyKey, createdAt);
+        payment.kind = PaymentKind.REFUND;
+        return payment;
+    }
+
     /** The answer of the gateway to this attempt. */
     public void settle(PaymentStatus outcome) {
         this.status = outcome;
