@@ -39,7 +39,7 @@ jobs:
       # The synthetic load-test accounts (k6-*@uvs.example) use the demo password, never one from the repository.
       K6_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install k6 (checksum verified)
         run: |
@@ -69,7 +69,7 @@ jobs:
 
       - name: Keep the summaries
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: k6-summaries
           path: k6-*-summary.json
