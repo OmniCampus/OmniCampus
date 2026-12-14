@@ -70,9 +70,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     /** A full terminal also names the nearest terminals with a free dock (SCRUM-47). */
     @ExceptionHandler(TerminalFullException.class)
     public ResponseEntity<ProblemDetail> handleTerminalFull(TerminalFullException exception) {
-        ResponseEntity<ProblemDetail> response = problem(HttpStatus.CONFLICT, exception.getMessage());
-        response.getBody().setProperty("nearestTerminals", exception.getNearest());
-        return response;
+        ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+        body.setProperty("nearestTerminals", exception.getNearest());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
     }
 
     @ExceptionHandler(RideAccessDeniedException.class)
