@@ -599,7 +599,7 @@ The REST API is organised around the resources of the domain, under `/api`. All 
 | `/api/auth` | Register, log in | Anonymous |
 | `/api/me` | Own profile, priority claims, activity (reservations, rides, plan, fines, payments), the payment card registered with the gateway (SCRUM-61) and problem reports with the status of their tickets (SCRUM-75) | End user |
 | `/api/terminals` | List terminals with availability and free docks; terminal details with its bikes; the nearest terminals with a bike or a free dock (`GET /api/terminals/nearest`, at most 50); create and update terminals | Everyone reads; operator writes |
-| `/api/bikes` | Register bikes; change state (activate, deactivate, retire); relocate; inspect a returned bike, fining its damage from the price list and refunding what is left of a plan's deposit (`POST /api/bikes/{id}/inspection`, SCRUM-60) | Operator |
+| `/api/bikes` | Register bikes; change state (activate, deactivate, retire); relocate; inspect a returned bike, fining its damage from the price list and refunding what is left of a plan's deposit (`POST /api/bikes/{id}/inspection`, with the price list at `GET /api/bikes/damage-prices`, SCRUM-60) | Operator |
 | `/api/reservations` | Create, list own, cancel | End user |
 | `/api/rides` | Start (`POST`), end at a terminal (`PATCH`), list own | End user |
 | `/api/plans` | Subscribe, pay the price and the deposit, list own, close an ended plan, end or renew | End user |

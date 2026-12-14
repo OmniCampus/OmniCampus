@@ -15,6 +15,7 @@ function navigation(role: string): NavItem[] {
       { label: 'Find a bike', to: '/map' },
       { label: 'Plans', to: '/plans' },
       { label: 'My activity', to: '/activity' },
+      { label: 'Problems', to: '/problems' },
       { label: 'Profile', to: '/profile' },
     ]
   }
