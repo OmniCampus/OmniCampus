@@ -1,12 +1,13 @@
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { getSession, homePath } from './api'
+import AccountsPanel from './AccountsPanel'
 import Layout from './Layout'
 
 const AREA: Record<string, { title: string; text: string }> = {
   OPERATOR: { title: 'Operator area', text: 'Keep the fleet moving: terminals, bikes and the fault queue.' },
   TECHNICIAN: { title: 'Technician area', text: 'Your work list, nearest deadline first.' },
   CLIENT_MANAGER: { title: 'Client manager area', text: 'The rules of use, priority claims and the fleet at a glance.' },
-  ADMIN: { title: 'Admin area', text: 'The platform at a glance.' },
+  ADMIN: { title: 'Admin area', text: 'Who can use the platform, and as what.' },
 }
 
 /** The staff home; end users land on /activity instead. */
@@ -29,6 +30,8 @@ export default function HomePage() {
           <p className="lede">{area.text}</p>
         </div>
       </header>
+
+      {session.role === 'ADMIN' && <AccountsPanel />}
 
       <section className="panel home-start" aria-labelledby="start-heading">
         <div className="panel-head">
