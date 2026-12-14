@@ -7,11 +7,13 @@ import LoginPage from './LoginPage'
 import MapPage from './MapPage'
 import OperatorDashboardPage from './OperatorDashboardPage'
 import OperatorFleetPage from './OperatorFleetPage'
+import OperatorRelocationsPage from './OperatorRelocationsPage'
 import OperatorTicketsPage from './OperatorTicketsPage'
 import WorkListPage from './WorkListPage'
 import ClientRulesPage from './ClientRulesPage'
 import ClientClaimsPage from './ClientClaimsPage'
 import PlanPage from './PlanPage'
+import ProblemsPage from './ProblemsPage'
 import ProfilePage from './ProfilePage'
 import RegisterPage from './RegisterPage'
 import TerminalDetails from './TerminalDetails'
@@ -28,12 +30,14 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/plans" element={<PlanPage />} />
         <Route path="/operator/dashboard" element={<OperatorDashboardPage />} />
         <Route path="/operator/fleet" element={<OperatorFleetPage />} />
+        <Route path="/operator/relocations" element={<OperatorRelocationsPage />} />
         <Route path="/operator/tickets" element={<OperatorTicketsPage />} />
         <Route path="/technician/work-list" element={<WorkListPage />} />
         <Route path="/client/rules" element={<ClientRulesPage />} />
         <Route path="/client/claims" element={<ClientClaimsPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/activity" element={<ActivityPage />} />
+        <Route path="/problems" element={<ProblemsPage />} />
         <Route path="/terminals/:id" element={<TerminalDetails />} />
         <Route path="/home/:role" element={<HomePage />} />
         <Route path="*" element={<Navigate to="/login" replace />} />

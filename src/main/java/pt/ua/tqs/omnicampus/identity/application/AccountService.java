@@ -4,8 +4,10 @@ import java.time.Clock;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -91,7 +93,10 @@ public class AccountService {
     @Transactional(readOnly = true)
     public List<AccountChangeResponse> changes(String userId) {
         find(userId);
-        return changes.findByUserIdOrderByChangedAtAscIdAsc(userId).stream().map(AccountChangeResponse::of).toList();
+        List<AccountChange> recorded = changes.findByUserIdOrderByChangedAtAscIdAsc(userId);
+        Map<String, String> names = users.findAllById(recorded.stream().map(AccountChange::getChangedBy).distinct().toList())
+            .stream().collect(Collectors.toMap(AppUser::getId, AppUser::getFullName));
+        return recorded.stream().map(each -> AccountChangeResponse.of(each, names.get(each.getChangedBy()))).toList();
     }
 
     /** Refuses to take away the last enabled admin. */

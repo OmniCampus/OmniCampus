@@ -15,11 +15,13 @@ function navigation(role: string): NavItem[] {
       { label: 'Find a bike', to: '/map' },
       { label: 'Plans', to: '/plans' },
       { label: 'My activity', to: '/activity' },
+      { label: 'Problems', to: '/problems' },
       { label: 'Profile', to: '/profile' },
     ]
   }
   const staff = role === 'OPERATOR'
-    ? [{ label: 'Fleet', to: '/operator/fleet' }, { label: 'Tickets', to: '/operator/tickets' }]
+    ? [{ label: 'Fleet', to: '/operator/fleet' }, { label: 'Relocations', to: '/operator/relocations' },
+      { label: 'Tickets', to: '/operator/tickets' }]
     : role === 'TECHNICIAN'
       ? [{ label: 'Work list', to: '/technician/work-list' }]
       : role === 'CLIENT_MANAGER'
