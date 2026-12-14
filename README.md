@@ -31,7 +31,7 @@ All members are developers. Roles: Team Coordinator, Product Owner, QA Engineer,
 | Epics, user stories and business rules | [docs/requirements/epics-and-user-stories.md](docs/requirements/epics-and-user-stories.md) |
 | Architecture proposal | [docs/architecture/architecture-proposal.md](docs/architecture/architecture-proposal.md) |
 | CI pipeline | [GitHub Actions](https://github.com/OmniCampus/OmniCampus/actions) |
-| API documentation (Swagger UI) | *available after the first deployment* |
+| API documentation (Swagger UI) | http://deti-tqs-07.ua.pt:8080/swagger-ui/index.html |
 | Static analysis dashboard (SonarCloud) | https://sonarcloud.io/dashboard?id=OmniCampus_OmniCampus |
 | Observability dashboard | *to be added* |
-| Deployed application | *available after the first deployment (course VM)* |
+| Deployed application | http://deti-tqs-07.ua.pt:8080/ (course VM) |
