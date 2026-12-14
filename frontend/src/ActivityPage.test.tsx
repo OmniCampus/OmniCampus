@@ -20,7 +20,7 @@ vi.mock('./api', () => ({
 }))
 
 const RIDE = {
-  kind: 'RIDE', id: 'r-1', bikeId: 'b-1',
+  kind: 'RIDE', id: 'r-1', bikeId: 'b-1', frameNumber: 'UVS-0001',
   start: '2026-12-07T13:00:00Z', end: '2026-12-07T14:00:00Z', minutesLeft: 25,
 }
 

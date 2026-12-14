@@ -6,6 +6,7 @@ import Layout from './Layout'
 interface Report {
   ticketId: string
   bikeId: string
+  frameNumber: string
   category: string
   description: string | null
   severity: 'HIGH' | 'NORMAL'
@@ -15,7 +16,7 @@ interface Report {
 
 /** The part of the activity that says which bikes the user has. */
 interface Activity {
-  current: { bikeId: string } | null
+  current: { bikeId: string, frameNumber: string } | null
   plan: { bikeId: string, frameNumber: string } | null
 }
 
@@ -44,7 +45,7 @@ function when(instant: string): string {
 function choices(activity: Activity | null, docked: DockedBike[]): BikeChoice[] {
   const all = [
     ...(activity?.plan ? [{ id: activity.plan.bikeId, label: `${activity.plan.frameNumber} (your plan)` }] : []),
-    ...(activity?.current ? [{ id: activity.current.bikeId, label: `${activity.current.bikeId} (in use or reserved)` }] : []),
+    ...(activity?.current ? [{ id: activity.current.bikeId, label: `${activity.current.frameNumber} (in use or reserved)` }] : []),
     ...docked.map((bike) => ({ id: bike.id, label: bike.frameNumber })),
   ]
   return all.filter((bike, index) => all.findIndex((other) => other.id === bike.id) === index)
@@ -186,7 +187,7 @@ export default function ProblemsPage() {
                   {reports.map((each) => (
                     <tr key={each.ticketId}>
                       <td>{when(each.reportedAt)}</td>
-                      <td>{each.bikeId}</td>
+                      <td className="frame">{each.frameNumber}</td>
                       <td>{each.category.toLowerCase()}{each.severity === 'HIGH' && ', safety'}</td>
                       <td>{each.description ?? 'none'}</td>
                       <td><span className={each.status === 'CLOSED' ? 'state' : 'state state-warn'}>{STATUS[each.status]}</span></td>

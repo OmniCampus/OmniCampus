@@ -17,7 +17,7 @@ vi.mock('./api', () => ({
 }))
 
 const REPORT = {
-  ticketId: 't-1', bikeId: 'b-1', category: 'BRAKES', description: 'no grip', severity: 'HIGH', status: 'ASSIGNED',
+  ticketId: 't-1', bikeId: 'b-1', frameNumber: 'UVS-0001', category: 'BRAKES', description: 'no grip', severity: 'HIGH', status: 'ASSIGNED',
   reportedAt: '2026-12-14T10:00:00Z',
 }
 const PLAN = { bikeId: 'b-9', frameNumber: 'UVS-0009' }
@@ -63,7 +63,7 @@ describe('ProblemsPage', () => {
   })
 
   it('offers the bikes the user has, each once, and needs no description', async () => {
-    answers({ current: { bikeId: 'b-9' }, plan: PLAN }, [], () => Promise.resolve({ ...REPORT, severity: 'NORMAL' }))
+    answers({ current: PLAN, plan: PLAN }, [], () => Promise.resolve({ ...REPORT, severity: 'NORMAL' }))
 
     renderPage()
     expect(await screen.findByRole('option', { name: 'UVS-0009 (your plan)' })).toBeInTheDocument()
@@ -76,6 +76,14 @@ describe('ProblemsPage', () => {
     expect(mocks.api).toHaveBeenCalledWith('/api/me/problem-reports', {
       method: 'POST', body: JSON.stringify({ bikeId: 'b-9', category: 'LIGHTS', description: null }),
     })
+  })
+
+  it('names the bike in use by its frame number, not its id', async () => {
+    answers({ current: { bikeId: 'b-7', frameNumber: 'UVS-0007' }, plan: PLAN }, [])
+
+    renderPage()
+
+    expect(await screen.findByRole('option', { name: 'UVS-0007 (in use or reserved)' })).toHaveValue('b-7')
   })
 
   it('says why a report was refused and keeps what was written', async () => {
@@ -97,6 +105,7 @@ describe('ProblemsPage', () => {
 
     expect(await screen.findByText('being repaired')).toBeInTheDocument()
     expect(screen.getByText('brakes, safety')).toBeInTheDocument()
+    expect(screen.getByText('UVS-0001')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /open the terminal on the map/i })).toHaveAttribute('href', '/map')
   })
 
