@@ -7,6 +7,7 @@ interface CurrentUse {
   kind: 'RESERVATION' | 'RIDE'
   id: string
   bikeId: string
+  frameNumber: string
   start: string
   end: string
   /** Whole minutes before overtime; negative once the use is overdue. */
@@ -338,7 +339,7 @@ export default function ActivityPage() {
                   <div>
                     <h3>{current.kind === 'RIDE' ? 'Ride in progress' : 'Reservation'}</h3>
                     <p>
-                      Bike {current.bikeId}, from {when(current.start)} to {when(current.end)}
+                      Bike {current.frameNumber}, from {when(current.start)} to {when(current.end)}
                     </p>
                   </div>
                   <div className="use-side">
