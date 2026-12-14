@@ -27,6 +27,17 @@ interface TerminalDetails {
   bikes: Bike[]
 }
 
+interface DamagePrice {
+  item: string
+  price: number
+}
+
+interface Inspection {
+  fines: { amount: number, status: string }[]
+  /** What was left of the plan's deposit; null when the bike came from a short ride. */
+  depositRefund: number | null
+}
+
 const TYPES = [
   { value: 'E_BIKE', label: 'E-bike' },
   { value: 'CARGO_BIKE', label: 'Cargo bike' },
@@ -40,6 +51,18 @@ const USAGES = [
 
 function typeText(type: string): string {
   return type.toLowerCase().replace(/_/g, '-')
+}
+
+function money(amount: number): string {
+  return `${Number(amount).toFixed(2)} EUR`
+}
+
+/** The result of an inspection in words: what was fined and what went back to the user (BR-22). */
+function inspectionNote(bike: Bike, inspection: Inspection): string {
+  const fined = inspection.fines.reduce((total, fine) => total + Number(fine.amount), 0)
+  const damage = fined > 0 ? `damage fined: ${money(fined)}` : 'no damage'
+  const deposit = inspection.depositRefund === null ? '' : `, deposit refunded: ${money(inspection.depositRefund)}`
+  return `Bike ${bike.frameNumber} inspected, ${damage}${deposit}.`
 }
 
 export default function OperatorFleetPage() {
@@ -56,6 +79,10 @@ export default function OperatorFleetPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [inspecting, setInspecting] = useState<Bike | null>(null)
+  const [prices, setPrices] = useState<DamagePrice[]>([])
+  const [damage, setDamage] = useState<string[]>([])
+  const [inspected, setInspected] = useState<string | null>(null)
   const selectedRef = useRef('')
 
   const loadTerminals = useCallback(async () => {
@@ -72,6 +99,10 @@ export default function OperatorFleetPage() {
   }, [])
 
   const loadDetails = useCallback(async () => {
+    // Another terminal, another list of bikes: an open inspection never stays for a bike that is not shown.
+    if (selectedRef.current !== selected) {
+      setInspecting(null)
+    }
     selectedRef.current = selected
     setDetails(null)
     if (!selected) {
@@ -153,6 +184,35 @@ export default function OperatorFleetPage() {
       await api(`/api/bikes/${bike.id}/${action}`, { method: 'PATCH' })
       await Promise.all([loadDetails(), loadTerminals()])
     })
+  }
+
+  /** SCRUM-60: opens the inspection of a returned bike with the client's price list. */
+  async function startInspection(bike: Bike) {
+    await run(async () => {
+      setInspected(null)
+      setPrices(await api<DamagePrice[]>('/api/bikes/damage-prices'))
+      setDamage([])
+      setInspecting(bike)
+    })
+  }
+
+  async function finishInspection(event: FormEvent) {
+    event.preventDefault()
+    if (!inspecting) {
+      return
+    }
+    await run(async () => {
+      const result = await api<Inspection>(`/api/bikes/${inspecting.id}/inspection`, {
+        method: 'POST', body: JSON.stringify({ damage }),
+      })
+      setInspected(inspectionNote(inspecting, result))
+      setInspecting(null)
+      await Promise.all([loadDetails(), loadTerminals()])
+    })
+  }
+
+  function toggleDamage(item: string) {
+    setDamage((current) => current.includes(item) ? current.filter((each) => each !== item) : [...current, item])
   }
 
   return (
@@ -253,6 +313,26 @@ export default function OperatorFleetPage() {
             </form>
           </div>
 
+          {inspected && <p className="notice" role="status">{inspected}</p>}
+          {inspecting && (
+            <form className="fine-payment form-grid" aria-label={`Inspection of ${inspecting.frameNumber}`} onSubmit={finishInspection}>
+              <fieldset className="damage-list">
+                <legend>Damage found on {inspecting.frameNumber}</legend>
+                {prices.map((each) => (
+                  <label key={each.item}>
+                    <input type="checkbox" checked={damage.includes(each.item)} onChange={() => toggleDamage(each.item)} />
+                    {each.item.toLowerCase().replace(/_/g, ' ')}, {money(each.price)}
+                  </label>
+                ))}
+              </fieldset>
+              <p className="fine">The damage is fined to the last user, from a plan deposit first. Leave all unticked when there is none.</p>
+              <div className="actions">
+                <button className="btn btn-primary" type="submit" disabled={busy}>Finish inspection</button>
+                <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => setInspecting(null)}>Cancel</button>
+              </div>
+            </form>
+          )}
+
           {details && (
             details.bikes.length === 0 ? (
               <p className="empty">No bike is docked at this terminal.</p>
@@ -268,6 +348,8 @@ export default function OperatorFleetPage() {
                         <td><span className="state state-empty">{bike.offer.toLowerCase().replace(/_/g, ' ')}</span></td>
                         <td className="row-actions">
                           <div className="actions">
+                            <button className="btn btn-ghost" type="button" aria-label={`Inspect ${bike.frameNumber}`} disabled={busy}
+                              onClick={() => void startInspection(bike)}>Inspect</button>
                             <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => void lifecycle(bike, 'activate')}>Activate</button>
                             <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => void lifecycle(bike, 'deactivate')}>Deactivate</button>
                             <button className="btn btn-danger" type="button" disabled={busy} onClick={() => void lifecycle(bike, 'retire')}>Retire</button>
