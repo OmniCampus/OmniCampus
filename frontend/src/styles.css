@@ -1098,6 +1098,10 @@ dl.kv dd {
 }
 
 /* ---------- work list ---------- */
+.ticket-queue {
+  margin-bottom: 16px;
+}
+
 .ticket-card {
   display: grid;
 }
