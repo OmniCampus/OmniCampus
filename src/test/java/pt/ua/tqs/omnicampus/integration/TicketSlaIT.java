@@ -98,6 +98,17 @@ class TicketSlaIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("The queue names each bike by the number on its frame")
+    void testQueueFrameNumbers() throws Exception {
+        String ticket = ticketOpened("HIGH", Duration.ofHours(1));
+
+        Map<String, Object> entry = JsonPath.<List<Map<String, Object>>>read(queue(), "$[?(@.id == '" + ticket + "')]")
+            .getFirst();
+
+        assertThat(entry.get("frameNumber")).isEqualTo(api.frameOf((String) entry.get("bikeId")));
+    }
+
+    @Test
     @DisplayName("The operator's queue lists the open tickets with BREACHED first, then AT_RISK, then ON_TRACK")
     void testQueueOrder() throws Exception {
         String onTrack = ticketOpened("NORMAL", Duration.ofHours(1));

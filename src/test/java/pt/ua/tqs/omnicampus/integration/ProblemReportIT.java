@@ -73,6 +73,7 @@ class ProblemReportIT extends AbstractOmniCampusIT {
     void testSafetyReport() throws Exception {
         String body = report(rider, bike, "BRAKES").andExpect(status().isCreated())
             .andExpect(jsonPath("$.bikeId").value(bike)).andExpect(jsonPath("$.category").value("BRAKES"))
+            .andExpect(jsonPath("$.frameNumber").value(api.frameOf(bike)))
             .andExpect(jsonPath("$.severity").value("HIGH")).andExpect(jsonPath("$.status").value("OPEN"))
             .andExpect(jsonPath("$.description").value("squeaks"))
             .andReturn().getResponse().getContentAsString();
@@ -114,6 +115,7 @@ class ProblemReportIT extends AbstractOmniCampusIT {
 
         List<String> categories = JsonPath.read(body, "$[*].category");
         List<String> statuses = JsonPath.read(body, "$[*].status");
+        assertThat(JsonPath.<List<String>>read(body, "$[*].frameNumber")).containsExactly(api.frameOf(bike));
         assertThat(categories).containsExactly("LIGHTS");
         assertThat(statuses).containsExactly("OPEN");
     }

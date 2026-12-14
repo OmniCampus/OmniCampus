@@ -67,7 +67,7 @@ public class SecurityConfig {
                 // The pages of the SPA (SpaController): a link or a reload carries no token, so the page decides; the
                 // data stays behind the rules of /api
                 .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/fonts/**", "/login", "/register",
-                    "/map", "/activity", "/plans", "/profile", "/terminals/*", "/home/*",
+                    "/map", "/activity", "/plans", "/problems", "/profile", "/terminals/*", "/home/*",
                     "/operator/*", "/technician/*", "/client/*").permitAll()
                 // Role-based access control per area
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
@@ -105,8 +105,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/tickets").hasAnyRole("OPERATOR", "ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/tickets/*/assignee").hasAnyRole("OPERATOR", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/tickets/work-list").hasRole("TECHNICIAN")
-                // The operator's queue of open tickets by SLA flag (SCRUM-79)
-                .requestMatchers(HttpMethod.GET, "/api/tickets/queue").hasAnyRole("OPERATOR", "ADMIN")
+                // The operator's queue of open tickets by SLA flag (SCRUM-79) and whom to assign them to (SCRUM-77)
+                .requestMatchers(HttpMethod.GET, "/api/tickets/queue", "/api/tickets/technicians").hasAnyRole("OPERATOR", "ADMIN")
                 // The tickets of a bike (SCRUM-82), for the operator and the technicians who repair them
                 .requestMatchers(HttpMethod.GET, "/api/tickets").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
                 // BR-31 narrows the area: only a technician closes a ticket, and the service refuses one assigned to

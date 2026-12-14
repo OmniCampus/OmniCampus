@@ -2,7 +2,9 @@ package pt.ua.tqs.omnicampus.fleet.application;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -17,6 +19,7 @@ import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.PlanBikeFreed;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.Terminal;
+import pt.ua.tqs.omnicampus.fleet.api.BikeInTransitResponse;
 import pt.ua.tqs.omnicampus.fleet.api.RelocateBikeRequest;
 import pt.ua.tqs.omnicampus.fleet.api.RelocationResponse;
 import pt.ua.tqs.omnicampus.fleet.domain.BikeRelocation;
@@ -93,6 +96,16 @@ public class RelocationService {
     public List<RelocationResponse> history(String bikeId) {
         bike(bikeId);
         return relocations.findByBikeIdOrderByStartedAtDescIdDesc(bikeId).stream().map(RelocationResponse::of).toList();
+    }
+
+    /** The bikes in transit, the longest on their way first. */
+    @Transactional(readOnly = true)
+    public List<BikeInTransitResponse> inTransit() {
+        List<BikeRelocation> open = relocations.findByArrivedAtIsNullOrderByStartedAtAscIdAsc();
+        Map<String, String> frames = bikes.findAllById(open.stream().map(BikeRelocation::getBikeId).toList()).stream()
+            .collect(Collectors.toMap(Bike::getId, Bike::getFrameNumber));
+        return open.stream().map(relocation -> new BikeInTransitResponse(relocation.getBikeId(),
+            frames.get(relocation.getBikeId()), relocation.getToTerminalId(), relocation.getStartedAt())).toList();
     }
 
     private Bike bike(String id) {

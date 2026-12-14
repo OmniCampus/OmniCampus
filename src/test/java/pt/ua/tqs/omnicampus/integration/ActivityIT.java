@@ -81,6 +81,7 @@ class ActivityIT extends AbstractOmniCampusIT {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.current.kind").value("RIDE"))
             .andExpect(jsonPath("$.current.bikeId").value(bike))
+            .andExpect(jsonPath("$.current.frameNumber").value(api.frameOf(bike)))
             .andExpect(jsonPath("$.current.minutesLeft").isNumber());
     }
 
