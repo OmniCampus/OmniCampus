@@ -15,6 +15,7 @@ Feature: SCRUM-45 Reserve a bike for a period
     When I reserve a bike from 14:00 to 17:00
     Then the reservation is rejected with the message "maximum duration exceeded"
 
+  @SCRUM-954
   Scenario: Period that starts too far ahead
     Given a reservation can start at most 24 hours ahead
     When I reserve a bike from 15:00 to 16:00 tomorrow
