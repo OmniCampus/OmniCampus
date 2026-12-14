@@ -4,6 +4,7 @@ Feature: SCRUM-86 Follow or leave the waiting list
   Scenario: My status and position
     When I am first in the waiting list
     Then I see my request "WAITING" in position 1
+    And the applicant behind me is in position 2
 
   Scenario: Leave the list while waiting
     Given I am first in the waiting list

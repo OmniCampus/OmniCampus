@@ -155,7 +155,6 @@ public class OfferSteps {
         JsonNode request = myRequest(myToken);
         assertThat(request.get("status").asString()).isEqualTo(status);
         assertThat(request.get("position").asInt()).isEqualTo(position);
-        assertThat(myRequest(nextToken).get("position").asInt()).as("the applicant behind").isEqualTo(position + 1);
     }
 
     @When("I leave the waiting list")
