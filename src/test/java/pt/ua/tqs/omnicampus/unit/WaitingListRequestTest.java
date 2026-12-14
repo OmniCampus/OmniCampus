@@ -138,4 +138,48 @@ class WaitingListRequestTest {
         assertThatThrownBy(() -> PriorityTier.ofRank(5)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> PriorityTier.ofRank(0)).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    @DisplayName("A waiting request leaves the list as WITHDRAWN (SCRUM-86)")
+    void testWithdrawWhileWaiting() {
+        WaitingListRequest request = WaitingListRequest.join("w-1", "u-1", PlanType.MONTH, BikeType.E_BIKE,
+            PriorityTier.TIER_3, NOW);
+
+        request.withdraw();
+
+        assertThat(request.getStatus()).isEqualTo(WaitingStatus.WITHDRAWN);
+    }
+
+    @Test
+    @DisplayName("Leaving with an offer open gives the offer up (SCRUM-86, BR-18)")
+    void testWithdrawWhileOffered() {
+        WaitingListRequest request = WaitingListRequest.join("w-1", "u-1", PlanType.MONTH, BikeType.E_BIKE,
+            PriorityTier.TIER_3, NOW);
+        request.offer("b-1", NOW.plus(VALIDITY));
+
+        request.withdraw();
+
+        assertThat(request.getStatus()).isEqualTo(WaitingStatus.WITHDRAWN);
+        assertThat(request.getOfferedBikeId()).isNull();
+        assertThat(request.getOfferExpiresAt()).isNull();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("A request that already left the list cannot be withdrawn, and keeps how it ended (SCRUM-86)")
+    @EnumSource(value = WaitingStatus.class, names = {"ACTIVE", "EXPIRED", "WITHDRAWN"})
+    void testWithdrawAfterTheEnd(WaitingStatus end) {
+        WaitingListRequest request = WaitingListRequest.join("w-1", "u-1", PlanType.MONTH, BikeType.E_BIKE,
+            PriorityTier.TIER_3, NOW);
+        request.offer("b-1", NOW.plus(VALIDITY));
+        switch (end) {
+            case ACTIVE -> request.accept(NOW);
+            case EXPIRED -> request.expire();
+            default -> request.decline(NOW);
+        }
+
+        assertThatThrownBy(request::withdraw)
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("request is no longer in the waiting list");
+        assertThat(request.getStatus()).isEqualTo(end);
+    }
 }
