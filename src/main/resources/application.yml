@@ -120,6 +120,8 @@ app:
     no-show-window: ${POLICY_NO_SHOW_WINDOW:30}
     # BR-15: a plan can be renewed in its last 7 days, its last day included.
     renewal-window-days: ${POLICY_RENEWAL_WINDOW_DAYS:7}
+    # BR-24: for how many days after a fine its user can contest it
+    contest-window-days: ${POLICY_CONTEST_WINDOW_DAYS:7}
   # SCRUM-61, BR-25: the deadline of a call to the payment gateway, the calls made for one charge, and how often the
   # fines that were never sent to the gateway are swept.
   payments:

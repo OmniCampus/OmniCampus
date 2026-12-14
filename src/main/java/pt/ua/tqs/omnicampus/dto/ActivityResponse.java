@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
+import pt.ua.tqs.omnicampus.payments.api.ContestResponse;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
 import pt.ua.tqs.omnicampus.plans.api.PlanResponse;
 import pt.ua.tqs.omnicampus.plans.api.WaitingRequestResponse;
@@ -42,14 +43,16 @@ public record ActivityResponse(CurrentUse current, PlanResponse plan, WaitingReq
     /**
      * An amount owed or paid, with its reason and status. The status is the name of the movement's own status, since a
      * fine and, later, a payment or a refund each have their own lifecycle. {@code payable} is what shows the pay
-     * action on the dashboard (SCRUM-61).
+     * action on the dashboard (SCRUM-61) and {@code contestable} the contest one; {@code contest} is the user's reason
+     * and, once decided, the reply (SCRUM-63).
      */
     public record MoneyMovement(MoneyKind kind, String id, BigDecimal amount, String reason, String status,
-                                Instant at, boolean payable) {
+                                Instant at, boolean payable, boolean contestable,
+                                ContestResponse contest) {
 
         public static MoneyMovement fine(FineResponse fine) {
             return new MoneyMovement(MoneyKind.FINE, fine.id(), fine.amount(), fine.reason(), fine.status().name(),
-                fine.createdAt(), fine.payable());
+                fine.createdAt(), fine.payable(), fine.contestable(), fine.contest());
         }
     }
 }

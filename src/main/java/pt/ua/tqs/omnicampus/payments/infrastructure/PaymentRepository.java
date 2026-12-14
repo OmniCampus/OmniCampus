@@ -14,6 +14,12 @@ public interface PaymentRepository extends JpaRepository<Payment, String> {
     /** The latest attempt to charge a fine, whose key decides the next step (SCRUM-61, BR-25). */
     Optional<Payment> findFirstByFineIdOrderByCreatedAtDesc(String fineId);
 
+    /** The latest attempt of this kind for a fine: its refund is asked for once (SCRUM-63, BR-25). */
+    Optional<Payment> findFirstByFineIdAndKindOrderByCreatedAtDesc(String fineId, PaymentKind kind);
+
+    /** How many attempts of this kind a fine already had, so a new one gets the next key. */
+    long countByFineIdAndKind(String fineId, PaymentKind kind);
+
     /** How many attempts a fine already had, so a new charge gets the next key. */
     long countByFineId(String fineId);
 

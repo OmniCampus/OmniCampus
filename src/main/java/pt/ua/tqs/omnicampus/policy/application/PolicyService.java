@@ -174,6 +174,11 @@ public class PolicyService {
         return Integer.parseInt(effective(RuleKey.RENEWAL_WINDOW));
     }
 
+    /** BR-24: how long after a fine its user can contest it; read at the contest. */
+    public Duration contestWindow() {
+        return Duration.ofDays(Long.parseLong(effective(RuleKey.CONTEST_WINDOW)));
+    }
+
     /** BR-05: the most bikes a terminal may hold. */
     public int terminalAllowedCapacity() {
         return Integer.parseInt(effective(RuleKey.TERMINAL_ALLOWED_CAPACITY));
@@ -193,6 +198,7 @@ public class PolicyService {
             case NO_SHOW_WARN_FROM -> Integer.toString(defaults.noShowWarnFrom());
             case NO_SHOW_WINDOW -> Integer.toString(defaults.noShowWindowDays());
             case RENEWAL_WINDOW -> Integer.toString(defaults.renewalWindowDays());
+            case CONTEST_WINDOW -> Integer.toString(defaults.contestWindowDays());
             case TERMINAL_ALLOWED_CAPACITY -> Integer.toString(defaults.terminalAllowedCapacity());
             case PLAN_PRICE_MONTH -> money(plans.priceOf(PlanType.MONTH));
             case PLAN_PRICE_SEMESTER -> money(plans.priceOf(PlanType.SEMESTER));

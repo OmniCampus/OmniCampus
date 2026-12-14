@@ -25,7 +25,8 @@ function navigation(role: string): NavItem[] {
     : role === 'TECHNICIAN'
       ? [{ label: 'Work list', to: '/technician/work-list' }]
       : role === 'CLIENT_MANAGER'
-        ? [{ label: 'Rules', to: '/client/rules' }, { label: 'Claims', to: '/client/claims' }]
+        ? [{ label: 'Rules', to: '/client/rules' }, { label: 'Claims', to: '/client/claims' },
+          { label: 'Contests', to: '/client/contests' }]
         : []
   // SCRUM-73: the operator area is open to operators, technicians and admins
   const operatorArea = role === 'OPERATOR' || role === 'TECHNICIAN' || role === 'ADMIN'

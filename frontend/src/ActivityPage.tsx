@@ -65,6 +65,9 @@ interface MoneyMovement {
   at: string
   /** Whether the user can pay it with their card: an unpaid fine that is not taken from the plan deposit. */
   payable: boolean
+  /** Whether the user can still contest it: once, within 7 days (BR-24). */
+  contestable?: boolean
+  contest?: { status: 'PENDING' | 'ACCEPTED' | 'REJECTED', reason: string, reply: string | null } | null
 }
 
 interface Activity {
@@ -89,7 +92,18 @@ const REFRESH_MS = 30_000
 
 /** What the user can do about one fine, in words when there is no action (a late return, BR-20). */
 function payNote(movement: MoneyMovement): string {
+  if (movement.status === 'CONTESTED') {
+    return 'nothing to pay while under review'
+  }
   return movement.status === 'UNPAID' ? 'taken from the plan deposit' : 'nothing to pay'
+}
+
+/** Where the contest of a fine stands, with the reply once it is decided (SCRUM-63). */
+function contestNote(contest: NonNullable<MoneyMovement['contest']>): string {
+  if (contest.status === 'PENDING') {
+    return 'under review'
+  }
+  return `${contest.status.toLowerCase()}: ${contest.reply}`
 }
 
 function when(instant: string): string {
@@ -128,6 +142,10 @@ export default function ActivityPage() {
   const [payingId, setPayingId] = useState<string | null>(null)
   const [paid, setPaid] = useState<string | null>(null)
   const [payError, setPayError] = useState<string | null>(null)
+  const [contesting, setContesting] = useState<MoneyMovement | null>(null)
+  const [contestReason, setContestReason] = useState('')
+  const [sendingContest, setSendingContest] = useState(false)
+  const [contestError, setContestError] = useState<string | null>(null)
   const [noShows, setNoShows] = useState<NoShows | null>(null)
   const [terminalsLoading, setTerminalsLoading] = useState(false)
   const current = activity?.current ?? null
@@ -238,6 +256,31 @@ export default function ActivityPage() {
     const fine = activity?.money.find((movement) => movement.id === payingFine)
     if (fine) {
       await pay(fine)
+    }
+  }
+
+  /** SCRUM-63: contests one fine with a reason; the row then shows it under review. */
+  async function contest(event: FormEvent) {
+    event.preventDefault()
+    if (!contesting) {
+      return
+    }
+    setSendingContest(true)
+    setContestError(null)
+    try {
+      const fine = await api<Pick<MoneyMovement, 'status' | 'payable' | 'contest'>>(
+        `/api/fines/${contesting.id}/contest`, { method: 'POST', body: JSON.stringify({ reason: contestReason.trim() }) })
+      setActivity((current) => current && {
+        ...current,
+        money: current.money.map((m) => (m.id === contesting.id
+          ? { ...m, status: fine.status, payable: fine.payable, contest: fine.contest, contestable: false } : m)),
+      })
+      setContesting(null)
+      refresh()
+    } catch (e) {
+      setContestError((e as Error).message)
+    } finally {
+      setSendingContest(false)
     }
   }
 
@@ -462,6 +505,7 @@ export default function ActivityPage() {
                       <th scope="col">Reason</th>
                       <th scope="col">Status</th>
                       <th scope="col">Payment</th>
+                      <th scope="col">Contest</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -484,11 +528,46 @@ export default function ActivityPage() {
                             payNote(movement)
                           )}
                         </td>
+                        <td>
+                          {movement.contest && contestNote(movement.contest)}
+                          {movement.contestable && (
+                            <button className="btn btn-ghost" type="button"
+                              aria-label={`Contest the fine of ${money(movement.amount)} for ${movement.reason}`}
+                              onClick={() => {
+                                setContesting(movement)
+                                setContestReason('')
+                                setContestError(null)
+                              }}>
+                              Contest
+                            </button>
+                          )}
+                          {!movement.contest && !movement.contestable && 'no longer possible'}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+            )}
+            {contesting && (
+              <form className="fine-payment form-grid" aria-label="Contest a fine" onSubmit={contest}>
+                <p className="notice">
+                  Contesting the fine of {money(contesting.amount)} for {contesting.reason}. It does not block you while
+                  the Mobility Office reviews it.
+                </p>
+                <div className="field">
+                  <label htmlFor="contest-reason">Why is this fine wrong?</label>
+                  <input id="contest-reason" required maxLength={255} value={contestReason}
+                    onChange={(e) => setContestReason(e.target.value)} />
+                </div>
+                {contestError && <p className="alert" role="alert">The fine was not contested: {contestError}</p>}
+                <div className="actions">
+                  <button className="btn btn-primary" type="submit" disabled={sendingContest || !contestReason.trim()}>
+                    {sendingContest ? 'Sending…' : 'Send contest'}
+                  </button>
+                  <button className="btn btn-ghost" type="button" onClick={() => setContesting(null)}>Cancel</button>
+                </div>
+              </form>
             )}
             {payingFine && (
               <form className="fine-payment form-grid" onSubmit={payWithCard}>
