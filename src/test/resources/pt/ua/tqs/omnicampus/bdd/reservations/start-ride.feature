@@ -23,7 +23,7 @@ Feature: SCRUM-46 Start a ride
     Then the operation is rejected
 
   @SCRUM-168
-  Scenario: User with unpaid fines
+  Scenario: User with unpaid fines cannot start a ride
     Given I have an unpaid fine
     And an available e-bike at the terminal "Library"
     When I start an immediate use of that bike
