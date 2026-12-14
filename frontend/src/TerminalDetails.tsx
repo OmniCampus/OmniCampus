@@ -228,6 +228,12 @@ export default function TerminalDetails() {
                 </table>
               </div>
             )}
+            {session.role === 'END_USER' && details.bikes.length > 0 && (
+              <p className="section-body">
+                Something wrong with a bike?{' '}
+                <Link to={`/problems?terminal=${encodeURIComponent(details.id)}`}>Report a problem with a bike here</Link>
+              </p>
+            )}
           </section>
 
           <section className="panel reserve-panel" aria-labelledby="reserve-heading">

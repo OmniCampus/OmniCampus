@@ -2,6 +2,7 @@ package pt.ua.tqs.omnicampus.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -16,6 +17,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -303,5 +305,30 @@ class InspectionIT extends AbstractOmniCampusIT {
         String bike = api.bike(api.terminal(4), "SHORT");
 
         inspect(bike, "", api.bearer(api.user(role))).andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("The operator reads the price list, and every item of it can be recorded at an inspection")
+    void testDamagePrices() throws Exception {
+        String prices = mvc.perform(get("/api/bikes/damage-prices").header("Authorization", api.operator()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.item == 'BRAKES')].price").value(25.00))
+            .andReturn().getResponse().getContentAsString();
+        List<String> items = JsonPath.read(prices, "$[*].item");
+        assertThat(items).isSorted().contains("LIGHTS", "FRAME");
+
+        AppUser holder = api.endUser();
+        inspect(bikeOf(closedPlan(holder)), items.stream().map("\"%s\""::formatted).collect(Collectors.joining(",")))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Only operators and admins read the price list: anonymous is 401, an end user 403")
+    void testDamagePricesAccess() throws Exception {
+        mvc.perform(get("/api/bikes/damage-prices")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/bikes/damage-prices").header("Authorization", api.bearer(api.endUser())))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/bikes/damage-prices").header("Authorization", api.bearer(api.user(Role.ADMIN))))
+            .andExpect(status().isOk());
     }
 }

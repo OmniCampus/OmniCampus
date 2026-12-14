@@ -223,6 +223,7 @@ class AccountAdminIT extends AbstractOmniCampusIT {
             .andExpect(jsonPath("$[0].field").value("ROLE")).andExpect(jsonPath("$[0].oldValue").value("END_USER"))
             .andExpect(jsonPath("$[0].newValue").value("OPERATOR"))
             .andExpect(jsonPath("$[0].changedBy").value(admin.getId()))
+            .andExpect(jsonPath("$[0].changedByName").value(admin.getFullName()))
             .andExpect(jsonPath("$[0].changedAt").isNotEmpty());
     }
 

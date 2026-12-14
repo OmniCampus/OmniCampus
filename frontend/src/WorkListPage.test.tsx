@@ -20,7 +20,7 @@ vi.mock('./api', () => ({
 }))
 
 const OPEN_TICKET = {
-  id: 't-1', bikeId: 'b-1', severity: 'HIGH', status: 'OPEN', deadline: '2026-12-09T18:00:00Z',
+  id: 't-1', bikeId: 'b-1', frameNumber: 'UVS-0001', severity: 'HIGH', status: 'OPEN', deadline: '2026-12-09T18:00:00Z',
   assignedTechnicianId: 'tech-1', resolution: null,
 }
 

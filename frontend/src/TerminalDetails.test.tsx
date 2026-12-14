@@ -92,6 +92,20 @@ describe('TerminalDetails', () => {
     expect(await screen.findByText('No bike in its docks.')).toBeInTheDocument()
   })
 
+  it('lets an end user report a problem with a bike, and nobody else', async () => {
+    mocks.api.mockResolvedValue(LIBRARY)
+
+    const page = renderDetails()
+    expect(await screen.findByRole('link', { name: /report a problem/i }))
+      .toHaveAttribute('href', '/problems?terminal=lib')
+
+    page.unmount()
+    mocks.getSession.mockReturnValue({ token: 'token', email: 'op@uvs.example', role: 'OPERATOR' })
+    renderDetails()
+    await screen.findByRole('heading', { level: 1, name: 'Library' })
+    expect(screen.queryByRole('link', { name: /report a problem/i })).not.toBeInTheDocument()
+  })
+
   it('links back to the map', async () => {
     mocks.api.mockResolvedValue(LIBRARY)
 
