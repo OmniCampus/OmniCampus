@@ -11,6 +11,7 @@ import WorkListPage from './WorkListPage'
 import ClientRulesPage from './ClientRulesPage'
 import ClientClaimsPage from './ClientClaimsPage'
 import PlanPage from './PlanPage'
+import ProblemsPage from './ProblemsPage'
 import ProfilePage from './ProfilePage'
 import RegisterPage from './RegisterPage'
 import TerminalDetails from './TerminalDetails'
@@ -32,6 +33,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/client/claims" element={<ClientClaimsPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/activity" element={<ActivityPage />} />
+        <Route path="/problems" element={<ProblemsPage />} />
         <Route path="/terminals/:id" element={<TerminalDetails />} />
         <Route path="/home/:role" element={<HomePage />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
