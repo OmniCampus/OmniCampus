@@ -101,6 +101,11 @@ public final class ApiFixture {
                 .formatted(unique("IT"), type, usage, terminalId))));
     }
 
+    /** The number on the frame of a bike, as people read it. */
+    public String frameOf(String bikeId) {
+        return jdbc.queryForObject("SELECT frame_number FROM bikes WHERE id = ?", String.class, bikeId);
+    }
+
     /**
      * A plan bike of this type, docked and activated: free for a new plan (SCRUM-51). Activating a plan bike offers it to
      * the waiting list first (SCRUM-55, BR-17), so the list of the type is emptied before.

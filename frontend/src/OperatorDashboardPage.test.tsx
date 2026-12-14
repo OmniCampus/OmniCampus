@@ -33,7 +33,7 @@ const DASHBOARD = {
   notReturnedPlans: [],
 }
 const LATE = {
-  planId: 'p-1', bikeId: 'b-9', endDate: '2026-12-10', daysLate: 3, fine: 6, refund: 44, status: 'NOT_RETURNED',
+  planId: 'p-1', bikeId: 'b-9', frameNumber: 'UVS-0009', endDate: '2026-12-10', daysLate: 3, fine: 6, refund: 44, status: 'NOT_RETURNED',
 }
 
 function answers(dashboard: unknown, notCharging: unknown[], late: unknown[]) {
@@ -94,9 +94,9 @@ describe('OperatorDashboardPage', () => {
 
     renderPage()
 
-    await screen.findByText('b-9')
-    expect(row('b-9').getByText('6.00 EUR')).toBeInTheDocument()
-    expect(row('b-9').getByText('not returned')).toBeInTheDocument()
+    await screen.findByText('UVS-0009')
+    expect(row('UVS-0009').getByText('6.00 EUR')).toBeInTheDocument()
+    expect(row('UVS-0009').getByText('not returned')).toBeInTheDocument()
     expect(row('UVS-0005').getByText('40%')).toBeInTheDocument()
   })
 
@@ -120,6 +120,17 @@ describe('OperatorDashboardPage', () => {
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('backend is down'))
     expect(screen.getByText('Library')).toBeInTheDocument()
+  })
+
+  it('keeps the rest of the page when one list cannot be loaded, and names the list', async () => {
+    mocks.api.mockImplementation((path: string) => path.endsWith('late-returns')
+      ? Promise.reject(new Error('backend is down')) : Promise.resolve(path.endsWith('fleet-dashboard') ? DASHBOARD : []))
+
+    renderPage()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Plan bikes still out: backend is down')
+    expect(screen.getByText('Library')).toBeInTheDocument()
+    expect(screen.queryByText('Every plan bike is back.')).not.toBeInTheDocument()
   })
 
   it('is in the navigation of technicians and admins, not of client managers', async () => {
