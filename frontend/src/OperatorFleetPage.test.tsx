@@ -223,4 +223,30 @@ describe('OperatorFleetPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('the bike has no return to inspect')
     expect(screen.getByLabelText(/brakes/i)).toBeChecked()
   })
+
+  it('offers no inspection of a plan bike that was not returned', async () => {
+    mocks.api.mockImplementation((path: string) => Promise.resolve(path === '/api/terminals' ? [TERMINAL]
+      : { ...LIB_DETAILS, bikes: [BIKE, { ...BIKE, id: 'b-8', frameNumber: 'UVS-0008', offer: 'PLAN_BIKE' }] }))
+
+    renderPage()
+
+    expect(await screen.findByRole('button', { name: 'Inspect UVS-0009' })).toBeInTheDocument()
+    expect(screen.getByText('UVS-0008')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Inspect UVS-0008' })).not.toBeInTheDocument()
+  })
+
+  it('takes away the result of an inspection when another terminal is chosen', async () => {
+    inspectionApi(() => Promise.resolve({ fines: [], depositRefund: null }))
+    const answer = mocks.api.getMockImplementation()!
+    mocks.api.mockImplementation((path: string) => path === '/api/terminals'
+      ? Promise.resolve([TERMINAL, { ...TERMINAL, id: 'eng', name: 'Engineering' }]) : answer(path))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Inspect UVS-0009' }))
+    fireEvent.click(await screen.findByRole('button', { name: /finish inspection/i }))
+    expect(await screen.findByText('Bike UVS-0009 inspected, no damage.')).toBeInTheDocument()
+    fireEvent.change(document.getElementById('fleet-terminal') as HTMLElement, { target: { value: 'eng' } })
+
+    await waitFor(() => expect(screen.queryByText('Bike UVS-0009 inspected, no damage.')).not.toBeInTheDocument())
+  })
 })

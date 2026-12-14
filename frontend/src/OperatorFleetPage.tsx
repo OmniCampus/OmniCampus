@@ -102,6 +102,7 @@ export default function OperatorFleetPage() {
     // Another terminal, another list of bikes: an open inspection never stays for a bike that is not shown.
     if (selectedRef.current !== selected) {
       setInspecting(null)
+      setInspected(null)
     }
     selectedRef.current = selected
     setDetails(null)
@@ -348,8 +349,11 @@ export default function OperatorFleetPage() {
                         <td><span className="state state-empty">{bike.offer.toLowerCase().replace(/_/g, ' ')}</span></td>
                         <td className="row-actions">
                           <div className="actions">
-                            <button className="btn btn-ghost" type="button" aria-label={`Inspect ${bike.frameNumber}`} disabled={busy}
-                              onClick={() => void startInspection(bike)}>Inspect</button>
+                            {/* A returned plan bike waits in maintenance: one still offered to plans has no return to inspect. */}
+                            {bike.offer !== 'PLAN_BIKE' && (
+                              <button className="btn btn-ghost" type="button" aria-label={`Inspect ${bike.frameNumber}`} disabled={busy}
+                                onClick={() => void startInspection(bike)}>Inspect</button>
+                            )}
                             <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => void lifecycle(bike, 'activate')}>Activate</button>
                             <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => void lifecycle(bike, 'deactivate')}>Deactivate</button>
                             <button className="btn btn-danger" type="button" disabled={busy} onClick={() => void lifecycle(bike, 'retire')}>Retire</button>
