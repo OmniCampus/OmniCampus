@@ -132,6 +132,21 @@ class FineContestIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("When the client manager widens the window to 10 days, a fine of 8 days ago is contested (BR-24, BR-33)")
+    void testChangedWindow() throws Exception {
+        String fine = fine();
+        jdbc.update("UPDATE fines SET created_at = now() - interval '8 days' WHERE id = ?", fine);
+        fines().andExpect(jsonPath("$[0].contestable").value(false));
+        try {
+            jdbc.update("INSERT INTO rule_overrides (rule_key, value) VALUES ('contest-window', '10')");
+            fines().andExpect(jsonPath("$[0].contestable").value(true));
+            contest(fine).andExpect(status().isOk());
+        } finally {
+            jdbc.update("DELETE FROM rule_overrides WHERE rule_key = 'contest-window'");
+        }
+    }
+
+    @Test
     @DisplayName("AC1: after 7 days the contest is refused")
     void testTooLate() throws Exception {
         String fine = fine();

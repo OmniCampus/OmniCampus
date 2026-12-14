@@ -99,8 +99,6 @@ app:
     overtime-cap: ${FINES_OVERTIME_CAP:10.00}
     late-return-per-day: ${FINES_LATE_RETURN_PER_DAY:2.00}
     late-return-forfeit-days: ${FINES_LATE_RETURN_FORFEIT_DAYS:30}
-    # BR-24: how long after a fine its user can contest it
-    contest-window: ${FINES_CONTEST_WINDOW:7d}
     # SCRUM-60, BR-22: the client's price list of damage found at the inspection of a returned bike (EUR)
     damage:
       prices:
@@ -122,6 +120,8 @@ app:
     no-show-window: ${POLICY_NO_SHOW_WINDOW:30}
     # BR-15: a plan can be renewed in its last 7 days, its last day included.
     renewal-window-days: ${POLICY_RENEWAL_WINDOW_DAYS:7}
+    # BR-24: for how many days after a fine its user can contest it
+    contest-window-days: ${POLICY_CONTEST_WINDOW_DAYS:7}
   # SCRUM-61, BR-25: the deadline of a call to the payment gateway, the calls made for one charge, and how often the
   # fines that were never sent to the gateway are swept.
   payments:

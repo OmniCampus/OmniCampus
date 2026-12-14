@@ -34,7 +34,8 @@ public enum RuleKey {
     E_BIKE_GROUPS("e-bike-groups"),
     CARGO_BIKE_GROUPS("cargo-bike-groups"),
     ADAPTED_BIKE_GROUPS("adapted-bike-groups"),
-    RENEWAL_WINDOW("renewal-window");
+    RENEWAL_WINDOW("renewal-window"),
+    CONTEST_WINDOW("contest-window");
 
     /** No campus terminal has more than 50 docks, so a larger allowed capacity is a typo. */
     private static final int MAX_TERMINAL_CAPACITY = 50;
@@ -63,7 +64,7 @@ public enum RuleKey {
                  PLAN_PRICE_YEAR -> money(value);
             case TERMINAL_ALLOWED_CAPACITY -> capacity(value);
             case NO_SHOW_FINE_FROM, NO_SHOW_WARN_FROM -> positiveWholeNumber(value, "no-shows");
-            case NO_SHOW_WINDOW, RENEWAL_WINDOW -> positiveWholeNumber(value, "days");
+            case NO_SHOW_WINDOW, RENEWAL_WINDOW, CONTEST_WINDOW -> positiveWholeNumber(value, "days");
             case SEMESTER_END -> date(value);
             case E_BIKE_GROUPS, CARGO_BIKE_GROUPS, ADAPTED_BIKE_GROUPS -> groups(value);
         };

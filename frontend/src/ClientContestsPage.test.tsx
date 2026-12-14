@@ -54,9 +54,9 @@ describe('ClientContestsPage', () => {
 
     renderPage()
     expect(await screen.findByText('the dock was full')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: button })).toBeDisabled()
-    fireEvent.change(screen.getByLabelText('Reply'), { target: { value: ' we checked ' } })
-    fireEvent.click(screen.getByRole('button', { name: button }))
+    expect(screen.getByRole('button', { name: new RegExp(`^${button} the contest of the fine for `) })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText(/^Reply about the fine for /), { target: { value: ' we checked ' } })
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${button} the contest of the fine for `) }))
 
     expect(await screen.findByText(/no contested fine is waiting/i)).toBeInTheDocument()
     expect(mocks.api).toHaveBeenCalledWith('/api/fines/f-1/contest/decision', {
@@ -69,10 +69,10 @@ describe('ClientContestsPage', () => {
       ? Promise.reject(new Error('fine refund declined')) : Promise.resolve([FINE]))
 
     renderPage()
-    fireEvent.change(await screen.findByLabelText('Reply'), { target: { value: 'ok' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Accept' }))
+    fireEvent.change(await screen.findByLabelText(/^Reply about the fine for /), { target: { value: 'ok' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Accept the contest of the fine for / }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('fine refund declined')
-    expect(screen.getByLabelText('Reply')).toHaveValue('ok')
+    expect(screen.getByLabelText(/^Reply about the fine for /)).toHaveValue('ok')
   })
 })

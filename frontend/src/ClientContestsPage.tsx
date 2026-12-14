@@ -89,6 +89,8 @@ export default function ClientContestsPage() {
               </thead>
               <tbody>
                 {fines.map((fine) => {
+                  // Names the fine in every control of its row, for a screen reader.
+                  const about = `the fine for ${fine.reason} of ${when(fine.createdAt)}`
                   const ready = busy !== fine.id && Boolean(replies[fine.id]?.trim())
                   return (
                     <tr key={fine.id}>
@@ -97,7 +99,7 @@ export default function ClientContestsPage() {
                       <td>{fine.contest.reason}</td>
                       <td>{when(fine.contest.contestedAt)}</td>
                       <td>
-                        <label className="sr-only" htmlFor={`reply-${fine.id}`}>Reply</label>
+                        <label className="sr-only" htmlFor={`reply-${fine.id}`}>Reply about {about}</label>
                         <input id={`reply-${fine.id}`} className="claim-reason" placeholder="Reply to the rider"
                           maxLength={255} value={replies[fine.id] ?? ''}
                           onChange={(e) => setReplies((current) => ({ ...current, [fine.id]: e.target.value }))} />
@@ -105,9 +107,9 @@ export default function ClientContestsPage() {
                       <td className="row-actions">
                         <div className="actions">
                           <button className="btn btn-primary" type="button" disabled={!ready}
-                            onClick={() => void decide(fine, true)}>Accept</button>
+                            aria-label={`Accept the contest of ${about}`} onClick={() => void decide(fine, true)}>Accept</button>
                           <button className="btn btn-ghost" type="button" disabled={!ready}
-                            onClick={() => void decide(fine, false)}>Reject</button>
+                            aria-label={`Reject the contest of ${about}`} onClick={() => void decide(fine, false)}>Reject</button>
                         </div>
                       </td>
                     </tr>
