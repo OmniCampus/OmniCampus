@@ -13,7 +13,7 @@ interface Change {
   field: string
   oldValue: string
   newValue: string
-  changedBy: string
+  changedByName: string
   changedAt: string
 }
 
@@ -29,9 +29,9 @@ function when(instant: string): string {
   })
 }
 
-/** A recorded change in words; the status is recorded as the field "enabled" with true or false. */
+/** A recorded change in words; the status is recorded as the field ENABLED with true or false. */
 function changeText(change: Change): string {
-  if (change.oldValue === 'true' || change.oldValue === 'false') {
+  if (change.field === 'ENABLED') {
     return change.newValue === 'true' ? 'enabled' : 'disabled'
   }
   return `role changed from ${roleText(change.oldValue)} to ${roleText(change.newValue)}`
@@ -185,8 +185,7 @@ export default function AccountsPanel() {
             <ul>
               {history.changes.map((each) => (
                 <li key={`${each.changedAt}-${each.field}`}>
-                  {when(each.changedAt)}: {changeText(each)}, by{' '}
-                  {accounts?.find((account) => account.id === each.changedBy)?.fullName ?? `admin ${each.changedBy}`}
+                  {when(each.changedAt)}: {changeText(each)}, by {each.changedByName}
                 </li>
               ))}
             </ul>

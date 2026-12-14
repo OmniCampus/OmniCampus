@@ -103,14 +103,14 @@ describe('AccountsPanel on the admin home', () => {
 
   it('tells who changed an account, and what', async () => {
     answers(undefined, [
-      { field: 'role', oldValue: 'END_USER', newValue: 'OPERATOR', changedBy: 'u-1', changedAt: '2026-12-14T10:00:00Z' },
-      { field: 'enabled', oldValue: 'true', newValue: 'false', changedBy: 'u-9', changedAt: '2026-12-14T11:00:00Z' },
+      { field: 'ROLE', oldValue: 'END_USER', newValue: 'OPERATOR', changedByName: 'Ada Admin', changedAt: '2026-12-14T10:00:00Z' },
+      { field: 'ENABLED', oldValue: 'true', newValue: 'false', changedByName: 'Zed Former', changedAt: '2026-12-14T11:00:00Z' },
     ])
 
     renderHome()
     fireEvent.click(await screen.findByRole('button', { name: 'Changes of Rita Rider' }))
 
     expect(await screen.findByText(/role changed from end user to operator, by Ada Admin/i)).toBeInTheDocument()
-    expect(screen.getByText(/disabled, by admin u-9/i)).toBeInTheDocument()
+    expect(screen.getByText(/disabled, by Zed Former/i)).toBeInTheDocument()
   })
 })
