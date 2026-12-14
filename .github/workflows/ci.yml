@@ -130,10 +130,10 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "${status}"
 
-      # A fork or Dependabot pull request has no access to the SONAR_TOKEN, so the gate cannot run there; the build
-      # jobs still fail the run on any other problem.
+      # A fork or Dependabot pull request has no access to the SONAR_TOKEN (even when a human updates the branch), so
+      # the gate cannot run there; the build jobs still fail the run on any other problem.
       - name: SonarCloud analysis and blocking quality gate
-        if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || (github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository))
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
@@ -147,7 +147,7 @@ jobs:
       # The scanner only receives an overall pass/fail plus a dashboard link, so
       # fetch the failing conditions and the issues behind them into the log.
       - name: Report failing quality gate conditions
-        if: failure()
+        if: failure() && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || (github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository))
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
