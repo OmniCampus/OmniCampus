@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
@@ -17,6 +18,7 @@ import pt.ua.tqs.omnicampus.plans.domain.PlanStatus;
 import pt.ua.tqs.omnicampus.plans.domain.RentalPlan;
 import pt.ua.tqs.omnicampus.plans.infrastructure.RentalPlanRepository;
 import pt.ua.tqs.omnicampus.policy.application.PolicyService;
+import pt.ua.tqs.omnicampus.service.BikeService;
 
 /**
  * The late return of a plan bike (plans module, BR-20): the fine per day taken from the deposit, the forfeit after 30
@@ -33,15 +35,17 @@ public class LateReturnService {
     private final PlanRules planRules;
     private final FineRules fineRules;
     private final PolicyService policy;
+    private final BikeService bikes;
     private final Clock clock;
 
     public LateReturnService(RentalPlanRepository planRepository, FineService fines, PlanRules planRules,
-                             FineRules fineRules, PolicyService policy, Clock clock) {
+                             FineRules fineRules, PolicyService policy, BikeService bikes, Clock clock) {
         this.planRepository = planRepository;
         this.fines = fines;
         this.planRules = planRules;
         this.fineRules = fineRules;
         this.policy = policy;
+        this.bikes = bikes;
         this.clock = clock;
     }
 
@@ -79,8 +83,10 @@ public class LateReturnService {
     @Transactional(readOnly = true)
     public List<LateReturnResponse> listLateReturns() {
         Instant now = clock.instant();
-        return planRepository.findDueForReturn(OUT, today()).stream()
-            .map(plan -> LateReturnResponse.of(plan, chargeOf(plan, now)))
+        List<RentalPlan> late = planRepository.findDueForReturn(OUT, today());
+        Map<String, String> frames = bikes.frameNumbers(late.stream().map(RentalPlan::getBikeId).distinct().toList());
+        return late.stream()
+            .map(plan -> LateReturnResponse.of(plan, frames.get(plan.getBikeId()), chargeOf(plan, now)))
             .toList();
     }
 

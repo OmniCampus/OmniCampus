@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -329,5 +330,40 @@ class RelocationIT extends AbstractOmniCampusIT {
             .andExpect(status().isOk());
         mvc.perform(get("/api/bikes/" + bike + "/relocations").header("Authorization", api.bearer(admin)))
             .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("The bikes in transit are listed, the longest on their way first, until their arrival is confirmed")
+    void testInTransitList() throws Exception {
+        String to = api.terminal(4);
+        String first = api.availableBike(api.terminal(4));
+        String second = api.availableBike(api.terminal(4));
+        relocate(first, to).andExpect(status().isCreated());
+        relocate(second, to).andExpect(status().isCreated());
+
+        // Other classes may leave bikes in transit in the shared database, so only those to this terminal count.
+        String mine = "$[?(@.toTerminalId == '%s')].bikeId".formatted(to);
+        assertThat(JsonPath.<List<String>>read(inTransit(), mine)).containsExactly(first, second);
+        String frame = jdbc.queryForObject("SELECT frame_number FROM bikes WHERE id = ?", String.class, first);
+        assertThat(JsonPath.<List<String>>read(inTransit(), "$[?(@.bikeId == '%s')].frameNumber".formatted(first)))
+            .containsExactly(frame);
+
+        arrival(first).andExpect(status().isOk());
+
+        assertThat(JsonPath.<List<String>>read(inTransit(), mine)).containsExactly(second);
+    }
+
+    private String inTransit() throws Exception {
+        return mvc.perform(get("/api/bikes/in-transit").header("Authorization", api.bearer(operator)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    }
+
+    @ParameterizedTest(name = "{0} is {1}")
+    @DisplayName("Only operators and admins list the bikes in transit")
+    @CsvSource({"OPERATOR, 200", "ADMIN, 200", "END_USER, 403", "TECHNICIAN, 403", "CLIENT_MANAGER, 403"})
+    void testInTransitAccess(Role role, int expected) throws Exception {
+        mvc.perform(get("/api/bikes/in-transit").header("Authorization", api.bearer(api.user(role))))
+            .andExpect(status().is(expected));
+        mvc.perform(get("/api/bikes/in-transit")).andExpect(status().isUnauthorized());
     }
 }

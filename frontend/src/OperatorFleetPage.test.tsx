@@ -167,4 +167,86 @@ describe('OperatorFleetPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('terminal holds bikes')
   })
+
+  function inspectionApi(answer: () => Promise<unknown>) {
+    mocks.api.mockImplementation((path: string) => {
+      switch (path) {
+        case '/api/terminals': return Promise.resolve([TERMINAL])
+        case '/api/bikes/damage-prices':
+          return Promise.resolve([{ item: 'BRAKES', price: 25 }, { item: 'LIGHTS', price: 10 }])
+        case '/api/bikes/b-9/inspection': return answer()
+        default: return Promise.resolve(LIB_WITH_BIKE)
+      }
+    })
+  }
+
+  it('inspects a returned bike, recording damage from the price list', async () => {
+    inspectionApi(() => Promise.resolve({ fines: [{ amount: 10, status: 'PAID' }], depositRefund: 40 }))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Inspect UVS-0009' }))
+    fireEvent.click(await screen.findByLabelText(/lights, 10\.00 EUR/i))
+    fireEvent.click(screen.getByRole('button', { name: /finish inspection/i }))
+
+    expect(await screen.findByText(
+      'Bike UVS-0009 inspected, damage fined: 10.00 EUR, deposit refunded: 40.00 EUR.')).toBeInTheDocument()
+    expect(mocks.api).toHaveBeenCalledWith('/api/bikes/b-9/inspection', {
+      method: 'POST', body: JSON.stringify({ damage: ['LIGHTS'] }),
+    })
+    expect(screen.queryByRole('button', { name: /finish inspection/i })).not.toBeInTheDocument()
+  })
+
+  it('inspects a bike without damage, after a ticked item was cleared', async () => {
+    inspectionApi(() => Promise.resolve({ fines: [], depositRefund: null }))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Inspect UVS-0009' }))
+    const brakes = await screen.findByLabelText(/brakes/i)
+    fireEvent.click(brakes)
+    fireEvent.click(brakes)
+    fireEvent.click(screen.getByRole('button', { name: /finish inspection/i }))
+
+    expect(await screen.findByText('Bike UVS-0009 inspected, no damage.')).toBeInTheDocument()
+    expect(mocks.api).toHaveBeenCalledWith('/api/bikes/b-9/inspection', {
+      method: 'POST', body: JSON.stringify({ damage: [] }),
+    })
+  })
+
+  it('keeps the inspection open with its damage when the server refuses it', async () => {
+    inspectionApi(() => Promise.reject(new Error('the bike has no return to inspect')))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Inspect UVS-0009' }))
+    fireEvent.click(await screen.findByLabelText(/brakes/i))
+    fireEvent.click(screen.getByRole('button', { name: /finish inspection/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('the bike has no return to inspect')
+    expect(screen.getByLabelText(/brakes/i)).toBeChecked()
+  })
+
+  it('offers no inspection of a plan bike that was not returned', async () => {
+    mocks.api.mockImplementation((path: string) => Promise.resolve(path === '/api/terminals' ? [TERMINAL]
+      : { ...LIB_DETAILS, bikes: [BIKE, { ...BIKE, id: 'b-8', frameNumber: 'UVS-0008', offer: 'PLAN_BIKE' }] }))
+
+    renderPage()
+
+    expect(await screen.findByRole('button', { name: 'Inspect UVS-0009' })).toBeInTheDocument()
+    expect(screen.getByText('UVS-0008')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Inspect UVS-0008' })).not.toBeInTheDocument()
+  })
+
+  it('takes away the result of an inspection when another terminal is chosen', async () => {
+    inspectionApi(() => Promise.resolve({ fines: [], depositRefund: null }))
+    const answer = mocks.api.getMockImplementation()!
+    mocks.api.mockImplementation((path: string) => path === '/api/terminals'
+      ? Promise.resolve([TERMINAL, { ...TERMINAL, id: 'eng', name: 'Engineering' }]) : answer(path))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Inspect UVS-0009' }))
+    fireEvent.click(await screen.findByRole('button', { name: /finish inspection/i }))
+    expect(await screen.findByText('Bike UVS-0009 inspected, no damage.')).toBeInTheDocument()
+    fireEvent.change(document.getElementById('fleet-terminal') as HTMLElement, { target: { value: 'eng' } })
+
+    await waitFor(() => expect(screen.queryByText('Bike UVS-0009 inspected, no damage.')).not.toBeInTheDocument())
+  })
 })

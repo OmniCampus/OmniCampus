@@ -22,7 +22,7 @@ class SpaRoutesIT extends AbstractOmniCampusIT {
 
     @ParameterizedTest(name = "{0}")
     @DisplayName("A page of the SPA opened directly, without a token, is the SPA")
-    @ValueSource(strings = {"/login", "/register", "/map", "/activity", "/terminals/any-terminal",
+    @ValueSource(strings = {"/login", "/register", "/map", "/activity", "/problems", "/terminals/any-terminal",
         "/home/end-user"})
     void testPageOpenedDirectly(String path) throws Exception {
         mvc.perform(get(path))
