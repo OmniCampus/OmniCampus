@@ -93,8 +93,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PATCH, "/api/rides/**").hasRole("END_USER")
                 // Only end users subscribe to plans (SCRUM-51); everyone reads only their own plans
                 .requestMatchers(HttpMethod.POST, "/api/plans/**").hasRole("END_USER")
-                // Only end users answer the offer made to them (SCRUM-56)
-                .requestMatchers(HttpMethod.POST, "/api/offers/**").hasRole("END_USER")
+                // Only end users answer the offer made to them (SCRUM-56) and leave the waiting list (SCRUM-86)
+                .requestMatchers(HttpMethod.POST, "/api/offers/**", "/api/waiting-list-requests/**").hasRole("END_USER")
                 // Only end users pay their fines (SCRUM-61)
                 .requestMatchers(HttpMethod.POST, "/api/fines/*/payment").hasRole("END_USER")
                 // Fines are the end user's own (Product Specification 5); the no-show standing is part of them (BR-21)
