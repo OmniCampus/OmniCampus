@@ -34,10 +34,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Node 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -54,7 +54,7 @@ jobs:
 
       # Vite writes the SPA to target/classes/static; the backend downloads it for the Playwright journeys.
       - name: Upload the built SPA
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: spa
           path: target/classes/static
@@ -68,26 +68,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Full history so SonarCloud attributes new code correctly.
           fetch-depth: 0
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
 
       - name: Download the built SPA
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: spa
           path: target/classes/static
 
       - name: Cache Playwright browsers
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pom.xml', 'frontend/package-lock.json') }}
@@ -130,10 +130,10 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "${status}"
 
-      # A fork or Dependabot pull request has no access to the SONAR_TOKEN, so the gate cannot run there; the build
-      # jobs still fail the run on any other problem.
+      # A fork or Dependabot pull request has no access to the SONAR_TOKEN (even when a human updates the branch), so
+      # the gate cannot run there; the build jobs still fail the run on any other problem.
       - name: SonarCloud analysis and blocking quality gate
-        if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || (github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository))
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
@@ -147,7 +147,7 @@ jobs:
       # The scanner only receives an overall pass/fail plus a dashboard link, so
       # fetch the failing conditions and the issues behind them into the log.
       - name: Report failing quality gate conditions
-        if: failure()
+        if: failure() && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || (github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository))
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -178,7 +178,7 @@ jobs:
 
       - name: Upload coverage report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: jacoco-report
           path: target/site/jacoco
@@ -273,10 +273,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -304,7 +304,7 @@ jobs:
       APP_IMAGE: ghcr.io/omnicampus/omnicampus-app
       SIMULATOR_IMAGE: ghcr.io/omnicampus/omnicampus-simulator
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Image tag (the commit)
         id: tag
@@ -428,7 +428,7 @@ jobs:
       contents: read
       packages: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Deploy and wait for the platform to be healthy
         env:
@@ -467,7 +467,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Import the scenarios into Xray
         env:
