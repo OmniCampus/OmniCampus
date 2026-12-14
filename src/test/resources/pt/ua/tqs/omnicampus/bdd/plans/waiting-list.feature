@@ -15,7 +15,7 @@ Feature: SCRUM-54 Join the waiting list
     Then the request is rejected
 
   @SCRUM-167
-  Scenario: User with unpaid fines
+  Scenario: User with unpaid fines cannot join the waiting list
     Given I have an unpaid fine
     When I ask for a plan
     Then the request is rejected until the fine is paid
