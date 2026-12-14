@@ -1,8 +1,11 @@
 package pt.ua.tqs.omnicampus.service;
 
+import java.util.List;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.UserGroup;
@@ -25,6 +28,12 @@ public class UserService {
     @Transactional(readOnly = true)
     public boolean mayStillUse(String email, Role role) {
         return userRepository.findByEmail(email).map(user -> user.isEnabled() && user.getRole() == role).orElse(true);
+    }
+
+    /** The enabled technicians, by name (BR-31). */
+    @Transactional(readOnly = true)
+    public List<AppUser> technicians() {
+        return userRepository.findByRoleAndEnabledTrueOrderByFullNameAscIdAsc(Role.TECHNICIAN);
     }
 
     /** Whether the user with this id is a technician (BR-31); an unknown user is a 404. */

@@ -31,7 +31,8 @@ public record ActivityResponse(CurrentUse current, PlanResponse plan, WaitingReq
      * The active reservation or ride, with its bike and period, and the whole minutes left before its overtime starts
      * (BR-19): zero at the due second and negative once overdue, so a late use never looks like one due now.
      */
-    public record CurrentUse(CurrentKind kind, String id, String bikeId, Instant start, Instant end, long minutesLeft) {
+    public record CurrentUse(CurrentKind kind, String id, String bikeId, String frameNumber, Instant start, Instant end,
+                             long minutesLeft) {
     }
 
     /** A ride that ended, with its terminals by name and the fines given for it, if any. */

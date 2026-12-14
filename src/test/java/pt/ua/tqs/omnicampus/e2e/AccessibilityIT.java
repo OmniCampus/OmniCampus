@@ -191,4 +191,30 @@ class AccessibilityIT {
 
         assertThat(blockingViolations()).isEmpty();
     }
+
+    @Test
+    @DisplayName("A terminal's page with its bikes has no serious or critical WCAG 2.1 AA violation")
+    void testTerminal() throws Exception {
+        ApiFixture api = new ApiFixture(mvc, tokens, jdbc, users);
+        String terminal = api.terminal(4);
+        api.availableBike(terminal);
+        logInAsEndUser();
+
+        page.navigate(url("/terminals/" + terminal));
+        assertThat(page.getByRole(AriaRole.TABLE)).isVisible();
+
+        assertThat(blockingViolations()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("The other pages of the end user have no serious or critical WCAG 2.1 AA violation")
+    @ValueSource(strings = {"/plans", "/profile"})
+    void testEndUserPages(String path) {
+        logInAsEndUser();
+
+        page.navigate(url(path));
+        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setLevel(1))).isVisible();
+
+        assertThat(blockingViolations()).isEmpty();
+    }
 }

@@ -52,7 +52,7 @@ public class OfferSteps {
         this.rules = rules;
     }
 
-    @After("@SCRUM-56")
+    @After("@SCRUM-56 or @SCRUM-86")
     public void leaveNoOpenRequest() {
         endOpenRequests();
         clock.reset();
@@ -148,6 +148,27 @@ public class OfferSteps {
         assertThat(request.get("status").asString()).isEqualTo("OFFERED");
         assertThat(request.get("offeredBikeId").asString()).isEqualTo(bike);
         assertThat(fleet.bikeAsOperator(bike).get("state").asString()).isEqualTo("RESERVED");
+    }
+
+    @Then("I see my request {string} in position {int}")
+    public void iSeeMyRequestInPosition(String status, int position) {
+        JsonNode request = myRequest(myToken);
+        assertThat(request.get("status").asString()).isEqualTo(status);
+        assertThat(request.get("position").asInt()).isEqualTo(position);
+    }
+
+    @When("I leave the waiting list")
+    public void iLeaveTheWaitingList() {
+        String requestId = myRequest(myToken).get("id").asString();
+        api.send("POST", "/api/waiting-list-requests/" + requestId + "/withdraw", null);
+        assertThat(api.status()).as("left the list").isEqualTo(204);
+    }
+
+    @Then("the applicant behind me is in position {int}")
+    public void theApplicantBehindMeIsInPosition(int position) {
+        JsonNode request = myRequest(nextToken);
+        assertThat(request.get("status").asString()).isEqualTo("WAITING");
+        assertThat(request.get("position").asInt()).isEqualTo(position);
     }
 
     // ---- helpers

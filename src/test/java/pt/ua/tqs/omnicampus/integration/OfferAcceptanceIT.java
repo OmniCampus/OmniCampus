@@ -357,4 +357,84 @@ class OfferAcceptanceIT extends AbstractOmniCampusIT {
 
         assertThat(at(myRequests(applicants[0]), "$[0].status")).isEqualTo("OFFERED");
     }
+
+    private void withdraw(AppUser user, String requestId, int expectedStatus) throws Exception {
+        mvc.perform(post("/api/waiting-list-requests/" + requestId + "/withdraw")
+                .header("Authorization", api.bearer(user)))
+            .andExpect(status().is(expectedStatus));
+    }
+
+    private static int positionIn(String requests) {
+        return JsonPath.<Integer>read(requests, "$[0].position");
+    }
+
+    @Test
+    @DisplayName("SCRUM-86: leaving while WAITING moves those behind up one place, and nobody ahead")
+    void testWithdrawWhileWaiting() throws Exception {
+        AppUser[] applicants = twoApplicants();
+        AppUser last = applicant(UserGroup.STAFF, null);
+        // A minute later than the other staff applicant: a tie of the same instant would be broken by a random id.
+        clock.set(NOW.plus(Duration.ofMinutes(1)));
+        askForPlan(last);
+        assertThat(positionIn(myRequests(last))).isEqualTo(3);
+
+        withdraw(applicants[1], offerIdOf(applicants[1]), 204);
+
+        String left = myRequests(applicants[1]);
+        assertThat(at(left, "$[0].status")).isEqualTo("WITHDRAWN");
+        assertThat((Object) JsonPath.read(left, "$[0].position")).isNull();
+        assertThat(positionIn(myRequests(applicants[0]))).isEqualTo(1);
+        assertThat(positionIn(myRequests(last))).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("SCRUM-86: leaving with an open offer releases the bike to the next applicant at once")
+    void testWithdrawWhileOffered() throws Exception {
+        AppUser[] applicants = twoApplicants();
+        String bike = offerPlanBike();
+
+        withdraw(applicants[0], offerIdOf(applicants[0]), 204);
+
+        String left = myRequests(applicants[0]);
+        assertThat(at(left, "$[0].status")).isEqualTo("WITHDRAWN");
+        assertThat((Object) JsonPath.read(left, "$[0].offeredBikeId")).isNull();
+        String next = myRequests(applicants[1]);
+        assertThat(at(next, "$[0].status")).isEqualTo("OFFERED");
+        assertThat(at(next, "$[0].offeredBikeId")).isEqualTo(bike);
+        assertThat(api.bikeState(bike)).isEqualTo("RESERVED");
+    }
+
+    @Test
+    @DisplayName("SCRUM-86: who left can join again, at the end of their tier; leaving twice is refused")
+    void testWithdrawTwiceAndJoinAgain() throws Exception {
+        AppUser[] applicants = twoApplicants();
+        String requestId = offerIdOf(applicants[0]);
+        withdraw(applicants[0], requestId, 204);
+
+        withdraw(applicants[0], requestId, 409);
+        clock.set(NOW.plus(Duration.ofMinutes(1)));
+        askForPlan(applicants[0]);
+
+        assertThat(at(myRequests(applicants[0]), "$[0].status")).isEqualTo("WAITING");
+    }
+
+    @Test
+    @DisplayName("SCRUM-86: only the applicant leaves: 401 anonymous, 403 another user or an operator, 404 unknown")
+    void testWithdrawAuthorization() throws Exception {
+        AppUser[] applicants = twoApplicants();
+        String requestId = offerIdOf(applicants[0]);
+
+        mvc.perform(post("/api/waiting-list-requests/" + requestId + "/withdraw"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/waiting-list-requests/" + requestId + "/withdraw")
+                .header("Authorization", api.operator()))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/api/waiting-list-requests/" + requestId + "/withdraw")
+                .header("Authorization", api.bearer(applicants[1])))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.detail").value("cannot access another user's waiting-list requests"));
+        withdraw(applicants[0], "unknown", 404);
+
+        assertThat(at(myRequests(applicants[0]), "$[0].status")).isEqualTo("WAITING");
+    }
 }

@@ -1,4 +1,9 @@
 spring:
+  # Every cached context of the test run keeps its own pool on one PostgreSQL: small pools, so that new test classes
+  # do not use up its 100 connections.
+  datasource:
+    hikari:
+      maximum-pool-size: 4
   jpa:
     hibernate:
       ddl-auto: validate

@@ -32,6 +32,9 @@ public interface AppUserRepository extends JpaRepository<AppUser, String> {
     Optional<AppUser> findByIdForUpdate(@Param("id") String id);
     boolean existsByEmail(String email);
 
+    /** The enabled accounts of a role, by name: whom the operator can assign a ticket to (SCRUM-77). */
+    List<AppUser> findByRoleAndEnabledTrueOrderByFullNameAscIdAsc(Role role);
+
     /**
      * The accounts with one of these roles whose email or name matches the lower-case LIKE pattern, by email
      * (SCRUM-69). A backslash escapes the wildcards of the text searched for.

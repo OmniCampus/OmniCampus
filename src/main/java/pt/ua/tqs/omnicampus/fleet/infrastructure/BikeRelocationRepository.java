@@ -12,6 +12,9 @@ public interface BikeRelocationRepository extends JpaRepository<BikeRelocation, 
     /** The relocations of a bike, the latest first. */
     List<BikeRelocation> findByBikeIdOrderByStartedAtDescIdDesc(String bikeId);
 
+    /** The relocations still in transit, the oldest first. */
+    List<BikeRelocation> findByArrivedAtIsNullOrderByStartedAtAscIdAsc();
+
     /** The relocation of the bike still in transit, if any. */
     Optional<BikeRelocation> findByBikeIdAndArrivedAtIsNull(String bikeId);
 }

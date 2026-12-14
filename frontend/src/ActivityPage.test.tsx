@@ -20,7 +20,7 @@ vi.mock('./api', () => ({
 }))
 
 const RIDE = {
-  kind: 'RIDE', id: 'r-1', bikeId: 'b-1',
+  kind: 'RIDE', id: 'r-1', bikeId: 'b-1', frameNumber: 'UVS-0001',
   start: '2026-12-07T13:00:00Z', end: '2026-12-07T14:00:00Z', minutesLeft: 25,
 }
 
@@ -103,6 +103,24 @@ describe('ActivityPage', () => {
     await screen.findByLabelText(/dock at/i)
 
     expect(await screen.findByText(/no terminal is open to dock/i)).toBeInTheDocument()
+  })
+
+  it('never says that no terminal is open before the terminals are loaded', async () => {
+    const shown: string[] = []
+    // Removed nodes count too: a message shown for an instant is already gone when the observer is called.
+    const observer = new MutationObserver((changes) => changes.forEach((change) =>
+      [...change.addedNodes, ...change.removedNodes].forEach((node) => shown.push(node.textContent ?? ''))))
+    observer.observe(document.body, { childList: true, subtree: true })
+    mocks.api.mockImplementation((path: string) => Promise.resolve(path === '/api/terminals'
+      ? [{ id: 'lib', name: 'Library', active: true }]
+      : path === '/api/fines/no-shows' ? { noShowsInWindow: 0, warned: false } : activity()))
+
+    renderPage()
+    await screen.findByRole('option', { name: 'Library' })
+    observer.disconnect()
+
+    expect(shown.join(' ')).toContain('Dock at')
+    expect(shown.join(' ')).not.toMatch(/no terminal is open/i)
   })
 
   it('shows the plan with its end date and price', async () => {
