@@ -6,6 +6,7 @@ import HomePage from './HomePage'
 import LoginPage from './LoginPage'
 import MapPage from './MapPage'
 import OperatorFleetPage from './OperatorFleetPage'
+import OperatorRelocationsPage from './OperatorRelocationsPage'
 import OperatorTicketsPage from './OperatorTicketsPage'
 import WorkListPage from './WorkListPage'
 import ClientRulesPage from './ClientRulesPage'
@@ -26,6 +27,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/map" element={<MapPage />} />
         <Route path="/plans" element={<PlanPage />} />
         <Route path="/operator/fleet" element={<OperatorFleetPage />} />
+        <Route path="/operator/relocations" element={<OperatorRelocationsPage />} />
         <Route path="/operator/tickets" element={<OperatorTicketsPage />} />
         <Route path="/technician/work-list" element={<WorkListPage />} />
         <Route path="/client/rules" element={<ClientRulesPage />} />
