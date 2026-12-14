@@ -4,7 +4,7 @@ import Layout from './Layout'
 
 interface Ticket {
   id: string
-  bikeId: string
+  frameNumber: string
   severity: string
   status: string
   deadline: string
@@ -78,7 +78,7 @@ export default function WorkListPage() {
             <section className="panel ticket-card" key={ticket.id} aria-labelledby={`ticket-${ticket.id}`}>
               <div className="ticket-head">
                 <div>
-                  <h2 id={`ticket-${ticket.id}`}>{ticket.id} · bike {ticket.bikeId}</h2>
+                  <h2 id={`ticket-${ticket.id}`}>{ticket.id} · bike {ticket.frameNumber}</h2>
                   <p>
                     <span className={ticket.severity === 'HIGH' ? 'state state-danger' : 'state state-warn'}>{ticket.severity}</span>{' '}
                     · deadline {when(ticket.deadline)} · {ticket.status.toLowerCase()}

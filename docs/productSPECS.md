@@ -609,7 +609,7 @@ The REST API is organised around the resources of the domain, under `/api`. All 
 | `/api/offers` | Accept or decline an offer | End user |
 | `/api/fines` | List own fines, pay, contest; decide on contests; no-shows in the window and the warning after the second | End user; client manager decides |
 | `/api/payments` | Payment status after checkout; refunds | End user; system |
-| `/api/tickets` | Open, assign, close maintenance tickets; work list; the technicians a ticket can be assigned to (`GET /api/tickets/technicians`, SCRUM-77, operator only) | Operator, technician |
+| `/api/tickets` | Open, assign, close maintenance tickets; work list; the technicians a ticket can be assigned to (`GET /api/tickets/technicians`, SCRUM-77, operator and admin) | Operator, technician |
 | `/api/rules` | Read and change the rules of use; change history | Client manager |
 | `/api/kpis` | Business KPIs and technology metrics | Client manager |
 | `/api/users` | List accounts, change roles, enable or disable | Admin |

@@ -3,7 +3,7 @@ import { api } from './api'
 
 interface QueuedTicket {
   id: string
-  bikeId: string
+  frameNumber: string
   severity: string
   description: string | null
   status: 'OPEN' | 'ASSIGNED'
@@ -61,7 +61,7 @@ export default function TicketQueue() {
     setDone(null)
     try {
       await api(`/api/tickets/${ticket.id}/assignee`, { method: 'PATCH', body: JSON.stringify({ technicianId }) })
-      setDone(`Ticket of bike ${ticket.bikeId} assigned to ${nameOf(technicianId)}.`)
+      setDone(`Ticket of bike ${ticket.frameNumber} assigned to ${nameOf(technicianId)}.`)
       setChosen((current) => ({ ...current, [ticket.id]: '' }))
       await load()
     } catch (e) {
@@ -95,7 +95,7 @@ export default function TicketQueue() {
                 const technician = chosen[ticket.id] ?? ''
                 return (
                   <tr key={ticket.id}>
-                    <td className="frame">{ticket.bikeId}</td>
+                    <td className="frame">{ticket.frameNumber}</td>
                     <td>{ticket.severity.toLowerCase()}: {ticket.description ?? 'no details'}</td>
                     <td>
                       {when(ticket.deadline)}, <span className={SLA[ticket.sla].style}>{SLA[ticket.sla].text}</span>
@@ -103,14 +103,14 @@ export default function TicketQueue() {
                     <td>{ticket.assignedTechnicianId ? nameOf(ticket.assignedTechnicianId) : 'nobody'}</td>
                     <td className="row-actions">
                       <div className="actions">
-                        <select className="claim-reason" aria-label={`Technician for bike ${ticket.bikeId}`} value={technician}
+                        <select className="claim-reason" aria-label={`Technician for bike ${ticket.frameNumber}`} value={technician}
                           onChange={(e) => setChosen((current) => ({ ...current, [ticket.id]: e.target.value }))}>
                           <option value="">Choose a technician</option>
                           {technicians.filter((each) => each.id !== ticket.assignedTechnicianId)
                             .map((each) => <option key={each.id} value={each.id}>{each.name}</option>)}
                         </select>
                         <button className="btn btn-ghost" type="button" disabled={busy || !technician}
-                          aria-label={`Assign the repair of bike ${ticket.bikeId}`}
+                          aria-label={`Assign the repair of bike ${ticket.frameNumber}`}
                           onClick={() => void assign(ticket, technician)}>Assign</button>
                       </div>
                     </td>

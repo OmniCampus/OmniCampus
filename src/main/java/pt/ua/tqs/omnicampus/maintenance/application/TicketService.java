@@ -3,6 +3,7 @@ package pt.ua.tqs.omnicampus.maintenance.application;
 import java.time.Clock;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -132,7 +133,7 @@ public class TicketService {
     /** The tickets of a bike, the latest first (SCRUM-82): the operator sees what a fault opened for it. */
     @Transactional(readOnly = true)
     public List<TicketResponse> ofBike(String bikeId) {
-        return ticketRepository.findByBikeIdOrderByOpenedAtDescIdAsc(bikeId).stream().map(this::response).toList();
+        return responses(ticketRepository.findByBikeIdOrderByOpenedAtDescIdAsc(bikeId));
     }
 
     /** The technicians a ticket can be assigned to, by name. */
@@ -144,8 +145,8 @@ public class TicketService {
     /** The caller's work list: the tickets assigned to them, the nearest deadline first. */
     @Transactional(readOnly = true)
     public List<TicketResponse> workList(String technicianEmail) {
-        return ticketRepository.findByAssignedTechnicianIdAndStatusOrderByDeadlineAscIdAsc(users.idOf(technicianEmail),
-            TicketStatus.ASSIGNED).stream().map(this::response).toList();
+        return responses(ticketRepository.findByAssignedTechnicianIdAndStatusOrderByDeadlineAscIdAsc(
+            users.idOf(technicianEmail), TicketStatus.ASSIGNED));
     }
 
     /**
@@ -154,14 +155,21 @@ public class TicketService {
      */
     @Transactional(readOnly = true)
     public List<TicketResponse> queue() {
-        return ticketRepository.findByStatusNot(TicketStatus.CLOSED).stream().map(this::response)
+        return responses(ticketRepository.findByStatusNot(TicketStatus.CLOSED)).stream()
             .sorted(Comparator.comparing(TicketResponse::sla).thenComparing(TicketResponse::deadline)
                 .thenComparing(TicketResponse::id))
             .toList();
     }
 
     private TicketResponse response(MaintenanceTicket ticket) {
-        return TicketResponse.of(ticket, ticket.slaFlag(clock.instant(), sla.atRiskPercent()));
+        return responses(List.of(ticket)).getFirst();
+    }
+
+    /** The tickets with the frame numbers of their bikes, read in one query. */
+    private List<TicketResponse> responses(List<MaintenanceTicket> tickets) {
+        Map<String, String> frames = bikes.frameNumbers(tickets.stream().map(MaintenanceTicket::getBikeId).distinct().toList());
+        return tickets.stream().map(ticket -> TicketResponse.of(ticket, frames.get(ticket.getBikeId()),
+            ticket.slaFlag(clock.instant(), sla.atRiskPercent()))).toList();
     }
 
     private MaintenanceTicket find(String ticketId) {
