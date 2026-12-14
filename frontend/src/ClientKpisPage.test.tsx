@@ -83,8 +83,11 @@ describe('ClientKpisPage', () => {
     renderPage()
 
     await screen.findByText('2026-12-13')
-    expect(row('2026-12-13').getByText('12.5%, 2 of 4 held')).toBeInTheDocument()
-    expect(row('2026-12-14').getByText('no data, 3 of 4 held')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: /, time in use$/ })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: /, plan bikes held$/ })).toBeInTheDocument()
+    expect(row('2026-12-13').getByText('12.5%')).toBeInTheDocument()
+    expect(row('2026-12-13').getByText('2 of 4')).toBeInTheDocument()
+    expect(row('2026-12-14').getByText('3 of 4')).toBeInTheDocument()
   })
 
   it('says when nothing was repaired and no ride started', async () => {

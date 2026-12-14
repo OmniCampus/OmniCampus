@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react'
+import { FormEvent, Fragment, useCallback, useEffect, useState } from 'react'
 import { api } from './api'
 import Layout from './Layout'
 import TechnologyMetrics from './TechnologyMetrics'
@@ -156,7 +156,7 @@ function Figures({ kpis }: { kpis: Kpis }) {
       </section>
 
       <section className="panel" aria-labelledby="days-heading">
-        <div className="panel-head"><h2 id="days-heading">Day by day</h2><span>Time in use, plan bikes held</span></div>
+        <div className="panel-head"><h2 id="days-heading">Day by day</h2><span>Per bike type</span></div>
         <div className="table-wrap">
           <table aria-labelledby="days-heading">
             <thead>
@@ -164,7 +164,12 @@ function Figures({ kpis }: { kpis: Kpis }) {
                 <th scope="col">Day</th>
                 <th scope="col">Available</th>
                 <th scope="col">In maintenance</th>
-                {types.map((type) => <th scope="col" key={type}>{words(type)}</th>)}
+                {types.map((type) => (
+                  <Fragment key={type}>
+                    <th scope="col">{words(type)}, time in use</th>
+                    <th scope="col">{words(type)}, plan bikes held</th>
+                  </Fragment>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -176,9 +181,10 @@ function Figures({ kpis }: { kpis: Kpis }) {
                   {types.map((type) => {
                     const each = used.get(`${day.date} ${type}`)
                     return (
-                      <td key={type}>
-                        {each ? `${percent(each.shortUseInUsePercent)}, ${each.planBikesHeld} of ${each.planBikes} held` : 'no data'}
-                      </td>
+                      <Fragment key={type}>
+                        <td>{each ? percent(each.shortUseInUsePercent) : 'no data'}</td>
+                        <td>{each ? `${each.planBikesHeld} of ${each.planBikes}` : 'no data'}</td>
+                      </Fragment>
                     )
                   })}
                 </tr>

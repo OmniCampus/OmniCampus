@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
 
-interface Window {
+interface RequestWindow {
   requests: number
   errors: number
   p50Ms: number | null
@@ -9,8 +9,8 @@ interface Window {
 }
 
 interface Metrics {
-  lastHour: Window
-  lastDay: Window
+  lastHour: RequestWindow
+  lastDay: RequestWindow
   telemetry: { readingsLastHour: number, lagP95Ms: number | null, staleBikes: number, staleAfterMinutes: number }
   slos: { id: string, target: string, value: number | null, unit: string, samples: number, met: boolean | null }[]
 }
@@ -19,7 +19,7 @@ function millis(value: number | null): string {
   return value === null ? 'no data' : `${value} ms`
 }
 
-function inWords(window: Window): string {
+function inWords(window: RequestWindow): string {
   return `${window.requests} requests, ${window.errors} failed; half within ${millis(window.p50Ms)}, 95% within ${millis(window.p95Ms)}`
 }
 
