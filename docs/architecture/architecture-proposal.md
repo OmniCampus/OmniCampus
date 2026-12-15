@@ -173,8 +173,8 @@ The adapter validates the payload, converts it to a `TelemetryReading` or `Fault
 
 `PaymentPort` offers `charge(amount, reference, idempotencyKey)` and `refund(paymentId, amount, idempotencyKey)`. The Stripe adapter implements it with the Stripe API in test mode (PaymentIntents and Refunds). Every call carries an idempotency key, which Stripe supports natively, so a retry after a timeout cannot charge twice.
 
-- **Confirmation:** the platform checks the PaymentIntent status when the user comes back from the payment page, and also accepts Stripe webhooks where the deployment is reachable from the internet (see open point 7).
-- **Fines charged automatically** (SCRUM-61) need the user's card saved in Stripe (SetupIntent) and charged later off-session; until that is built, the user pays each fine through the same payment page.
+- **Confirmation:** the backend creates and confirms the PaymentIntent synchronously with the saved PaymentMethod and reconciles its status through the idempotency key, so it does not need Stripe webhooks (see open point 7).
+- **Fines charged automatically** (SCRUM-61) use the user's card saved in Stripe as a PaymentMethod attached to a Customer, charged later off-session; the user registers the card with Stripe Elements and can replace it before paying.
 - **Tests:** integration tests and CI point the adapter at a WireMock stub of the Stripe endpoints, which can authorise, decline or time out on demand. A small number of manual or nightly checks run against real test mode.
 - **Secrets:** the Stripe test keys live in GitHub secrets and environment variables only, never in the repository and never in prompts to AI tools.
 
