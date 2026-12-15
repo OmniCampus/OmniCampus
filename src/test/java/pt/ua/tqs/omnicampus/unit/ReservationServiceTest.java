@@ -32,6 +32,7 @@ import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.InvalidRequestException;
 import pt.ua.tqs.omnicampus.domain.Reservation;
 import pt.ua.tqs.omnicampus.domain.ReservationAccessDeniedException;
 import pt.ua.tqs.omnicampus.domain.ReservationPeriod;
@@ -123,6 +124,18 @@ class ReservationServiceTest {
             .hasMessage("user already has an active reservation or ride");
         assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
         verify(reservations, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("A reservation whose end is not after its start is rejected as invalid input without a field name")
+    void testEndNotAfterStart() {
+        when(users.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(ines));
+        ReservationRequest backwards = new ReservationRequest("b-1", NOW.plus(Duration.ofHours(2)),
+            NOW.plus(Duration.ofHours(1)));
+
+        assertThatThrownBy(() -> service.reserve(EMAIL, backwards))
+            .isInstanceOf(InvalidRequestException.class)
+            .hasMessage("end must be after start");
     }
 
     @Test

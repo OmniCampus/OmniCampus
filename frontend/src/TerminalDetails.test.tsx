@@ -40,6 +40,7 @@ function renderDetails(id = 'lib') {
       <Routes>
         <Route path="/terminals/:id" element={<TerminalDetails />} />
         <Route path="/map" element={<p>Map page</p>} />
+        <Route path="/activity" element={<p>Activity page</p>} />
         <Route path="/login" element={<p>Login page</p>} />
       </Routes>
     </MemoryRouter>
@@ -122,6 +123,17 @@ describe('TerminalDetails', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Error: terminal not found')
   })
 
+  it('does not repeat hardcoded policy limits in the help text', async () => {
+    mocks.api.mockResolvedValue(LIBRARY)
+
+    renderDetails()
+    expect(await screen.findByText('4 of 12 docks free')).toBeInTheDocument()
+    expect(screen.queryByText(/≥ 20%/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /reserve uvs-0001/i }))
+    expect(screen.queryByText(/120 minutes/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/24 hours/)).not.toBeInTheDocument()
+  })
+
   it('reserves an available bike for the chosen period', async () => {
     mocks.api.mockImplementation((path: string) =>
       path === '/api/terminals/lib' ? Promise.resolve(LIBRARY) : Promise.resolve({ id: 'r1', status: 'CONFIRMED' }))
@@ -141,6 +153,30 @@ describe('TerminalDetails', () => {
       }),
     }))
     expect(await screen.findByRole('status')).toHaveTextContent(/reservation confirmed/i)
+  })
+
+  it('starts an immediate ride on an available bike', async () => {
+    mocks.api.mockImplementation((path: string) =>
+      path === '/api/terminals/lib' ? Promise.resolve(LIBRARY) : Promise.resolve({ id: 'r1', status: 'IN_PROGRESS' }))
+
+    renderDetails()
+    fireEvent.click(await screen.findByRole('button', { name: /start now with uvs-0001/i }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/rides', {
+      method: 'POST',
+      body: JSON.stringify({ bikeId: 'b1' }),
+    }))
+    expect(await screen.findByText('Activity page')).toBeInTheDocument()
+  })
+
+  it('shows the server message when an immediate ride is rejected', async () => {
+    mocks.api.mockImplementation((path: string) =>
+      path === '/api/terminals/lib' ? Promise.resolve(LIBRARY) : Promise.reject(new Error('unpaid fines')))
+
+    renderDetails()
+    fireEvent.click(await screen.findByRole('button', { name: /start now with uvs-0001/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('unpaid fines')
   })
 
   it('shows the server message when the reservation is rejected', async () => {
