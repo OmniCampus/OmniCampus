@@ -319,4 +319,60 @@ class PaymentAttemptsTest {
         assertThat(attempts.hasCard("u-1")).isTrue();
         assertThat(attempts.hasCard("u-2")).isFalse();
     }
+
+    @Test
+    @DisplayName("A payment keeps its gateway reference and ignores a missing one")
+    void testGatewayReference() {
+        Payment payment = new Payment("p-1", fine, KEY, NOW);
+
+        payment.recordReference("pi_1");
+        assertThat(payment.getGatewayReference()).isEqualTo("pi_1");
+
+        payment.recordReference(null);
+        assertThat(payment.getGatewayReference()).isEqualTo("pi_1");
+    }
+
+    @Test
+    @DisplayName("Recording a reference ignores a null reference and saves a present one")
+    void testRecordReference() {
+        Payment payment = new Payment("p-1", fine, KEY, NOW);
+        when(payments.findById("p-1")).thenReturn(Optional.of(payment));
+
+        attempts.recordReference("p-1", null);
+        verify(payments, never()).save(payment);
+
+        attempts.recordReference("p-1", "pi_1");
+        assertThat(payment.getGatewayReference()).isEqualTo("pi_1");
+        verify(payments).save(payment);
+    }
+
+    @Test
+    @DisplayName("A fine already paid or absent has nothing to charge automatically")
+    void testQuietlyEmpty() {
+        fine.markPaid();
+        when(fines.findByIdForUpdate("f-1")).thenReturn(Optional.of(fine));
+        when(fines.findByIdForUpdate("missing")).thenReturn(Optional.empty());
+
+        assertThat(attempts.beginQuietly("f-1")).isEmpty();
+        assertThat(attempts.beginQuietly("missing")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A fine refund reuses an open attempt and carries its charge's gateway reference")
+    void testOpenFineRefund() {
+        Payment charge = attempt(PaymentStatus.AUTHORISED);
+        charge.recordReference("pi_1");
+        Payment refund = Payment.refundOf("r-1", fine, "refund-fine-f-1-0", NOW);
+        refund.settle(PaymentStatus.NO_ANSWER);
+        when(payments.findFirstByFineIdAndKindAndStatusOrderByCreatedAtDesc("f-1", PaymentKind.CHARGE,
+            PaymentStatus.AUTHORISED)).thenReturn(Optional.of(charge));
+        when(payments.findFirstByFineIdAndKindOrderByCreatedAtDesc("f-1", PaymentKind.REFUND))
+            .thenReturn(Optional.of(refund));
+
+        ChargeStep step = attempts.beginFineRefund(fine);
+
+        assertThat(step.send()).isFalse();
+        assertThat(step.chargeReference()).isEqualTo("pi_1");
+        assertThat(step.idempotencyKey()).isEqualTo("refund-fine-f-1-0");
+    }
 }

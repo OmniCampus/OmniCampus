@@ -16,6 +16,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
@@ -231,5 +233,186 @@ class StripePaymentGatewayTest {
 
         assertThatThrownBy(() -> retrying.charge("cus_1", "pm_1", AMOUNT, "k-1"))
             .isInstanceOf(PaymentGatewayTimeoutException.class);
+    }
+
+    @Test
+    @DisplayName("The demo token creates Stripe's test Visa and attaches it to the customer")
+    void testRegisterDemoCard() {
+        server.stubFor(post(urlEqualTo("/v1/customers"))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"id":"cus_1","object":"customer"}
+                    """)));
+        server.stubFor(post(urlEqualTo("/v1/payment_methods"))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"id":"pm_demo","object":"payment_method","type":"card"}
+                    """)));
+        server.stubFor(post(urlEqualTo("/v1/payment_methods/pm_demo/attach"))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"id":"pm_demo","object":"payment_method","type":"card"}
+                    """)));
+
+        RegisteredCard card = gateway.registerCard("u-1", null, "tok_demo");
+
+        assertThat(card.customerId()).isEqualTo("cus_1");
+        assertThat(card.paymentMethodId()).isEqualTo("pm_demo");
+        server.verify(postRequestedFor(urlEqualTo("/v1/payment_methods"))
+            .withRequestBody(matching(".*number]=4242424242424242.*")));
+    }
+
+    @Test
+    @DisplayName("A Stripe error while registering a card is a gateway failure")
+    void testRegisterGatewayFailure() {
+        server.stubFor(post(urlEqualTo("/v1/customers"))
+            .willReturn(aResponse().withStatus(500).withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"error":{"type":"api_error","message":"boom"}}
+                    """)));
+
+        assertThatThrownBy(() -> gateway.registerCard("u-1", null, "pm_1"))
+            .isInstanceOf(PaymentGatewayException.class);
+    }
+
+    @Test
+    @DisplayName("A refund with a blank charge reference is refused before calling Stripe")
+    void testRefundBlankReference() {
+        assertThatThrownBy(() -> gateway.refund(" ", null, AMOUNT, "r-1"))
+            .isInstanceOf(PaymentGatewayException.class)
+            .hasMessage("no authorised charge reference to refund");
+        server.verify(0, postRequestedFor(urlEqualTo("/v1/refunds")));
+    }
+
+    @Test
+    @DisplayName("A charge without a customer sends the PaymentMethod without a customer field")
+    void testChargeWithoutCustomer() {
+        server.stubFor(post(urlEqualTo("/v1/payment_intents"))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"id":"pi_1","object":"payment_intent","status":"succeeded","amount":11000,"currency":"eur"}
+                    """)));
+
+        assertThat(gateway.charge(null, "pm_1", AMOUNT, "k-1").outcome())
+            .isEqualTo(ChargeOutcome.AUTHORISED);
+        server.verify(postRequestedFor(urlEqualTo("/v1/payment_intents"))
+            .withRequestBody(matching("^(?!.*customer=).*$")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "succeeded,AUTHORISED",
+        "processing,PENDING",
+        "requires_payment_method,DECLINED",
+        "canceled,DECLINED",
+        "unexpected,PENDING"
+    })
+    @DisplayName("Every PaymentIntent status maps to the port outcome")
+    void testIntentStatuses(String stripeStatus, ChargeOutcome expected) {
+        server.stubFor(post(urlEqualTo("/v1/payment_intents"))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                .withBody("{\"id\":\"pi_1\",\"object\":\"payment_intent\",\"status\":\"%s\"}"
+                    .formatted(stripeStatus))));
+
+        assertThat(gateway.charge("cus_1", "pm_1", AMOUNT, "k-" + stripeStatus).outcome())
+            .isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("A PaymentIntent without a status is pending")
+    void testIntentWithoutStatus() {
+        server.stubFor(post(urlEqualTo("/v1/payment_intents"))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"id":"pi_1","object":"payment_intent","amount":11000,"currency":"eur"}
+                    """)));
+
+        assertThat(gateway.charge("cus_1", "pm_1", AMOUNT, "k-no-status").outcome())
+            .isEqualTo(ChargeOutcome.PENDING);
+    }
+
+    @Test
+    @DisplayName("A PaymentIntent that needs authentication fails with a gateway error")
+    void testIntentRequiresAction() {
+        server.stubFor(post(urlEqualTo("/v1/payment_intents"))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"id":"pi_1","object":"payment_intent","status":"requires_action","amount":11000,"currency":"eur"}
+                    """)));
+
+        assertThatThrownBy(() -> gateway.charge("cus_1", "pm_1", AMOUNT, "k-action"))
+            .isInstanceOf(PaymentGatewayException.class)
+            .hasMessage("card requires additional authentication");
+    }
+
+    @Test
+    @DisplayName("An invalid_request_error with a decline code is mapped to DECLINED")
+    void testInvalidRequestDecline() {
+        server.stubFor(post(urlEqualTo("/v1/payment_intents"))
+            .willReturn(aResponse().withStatus(400).withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"error":{"type":"invalid_request_error","code":"card_declined","message":"declined"}}
+                    """)));
+
+        assertThat(gateway.charge("cus_1", "pm_1", AMOUNT, "k-invalid").outcome())
+            .isEqualTo(ChargeOutcome.DECLINED);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "succeeded,AUTHORISED",
+        "pending,PENDING",
+        "requires_action,PENDING",
+        "failed,DECLINED",
+        "canceled,DECLINED",
+        "unexpected,PENDING"
+    })
+    @DisplayName("Every Refund status maps to the port outcome")
+    void testRefundStatuses(String stripeStatus, ChargeOutcome expected) {
+        server.stubFor(post(urlEqualTo("/v1/refunds"))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                .withBody("{\"id\":\"re_1\",\"object\":\"refund\",\"status\":\"%s\"}"
+                    .formatted(stripeStatus))));
+
+        assertThat(gateway.refund("pi_1", null, AMOUNT, "r-" + stripeStatus).outcome())
+            .isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("A declined refund is DECLINED, and a refund gateway error is a PaymentGatewayException")
+    void testRefundFailures() {
+        server.stubFor(post(urlEqualTo("/v1/refunds"))
+            .willReturn(aResponse().withStatus(402).withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"error":{"type":"card_error","code":"card_declined","message":"declined"}}
+                    """)));
+        assertThat(gateway.refund("pi_1", null, AMOUNT, "r-declined").outcome())
+            .isEqualTo(ChargeOutcome.DECLINED);
+
+        server.resetAll();
+        server.stubFor(post(urlEqualTo("/v1/refunds"))
+            .willReturn(aResponse().withStatus(500).withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"error":{"type":"api_error","message":"boom"}}
+                    """)));
+        assertThatThrownBy(() -> gateway.refund("pi_1", null, AMOUNT, "r-error"))
+            .isInstanceOf(PaymentGatewayException.class);
+    }
+
+    @Test
+    @DisplayName("statusRefund reconciles the same refund request under the same key")
+    void testStatusRefund() {
+        server.stubFor(post(urlEqualTo("/v1/refunds"))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"id":"re_1","object":"refund","status":"succeeded"}
+                    """)));
+
+        GatewayResult result = gateway.statusRefund("pi_1", null, AMOUNT, "r-status");
+
+        assertThat(result.outcome()).isEqualTo(ChargeOutcome.AUTHORISED);
+        assertThat(result.reference()).isEqualTo("re_1");
+        server.verify(postRequestedFor(urlEqualTo("/v1/refunds"))
+            .withHeader("Idempotency-Key", equalTo("r-status")));
     }
 }

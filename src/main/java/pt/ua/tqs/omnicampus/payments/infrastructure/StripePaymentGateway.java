@@ -177,7 +177,7 @@ public final class StripePaymentGateway implements PaymentGateway {
             .build();
     }
 
-    private static PaymentGatewayException failure(StripeException e) {
+    static PaymentGatewayException failure(StripeException e) {
         if (e instanceof ApiConnectionException && isTimeout(e)) {
             return new PaymentGatewayTimeoutException();
         }
@@ -191,7 +191,7 @@ public final class StripePaymentGateway implements PaymentGateway {
         return e instanceof InvalidRequestException && e.getCode() != null && DECLINED_CODES.contains(e.getCode());
     }
 
-    private static boolean isTimeout(StripeException e) {
+    static boolean isTimeout(StripeException e) {
         Throwable cause = e.getCause();
         while (cause != null) {
             if (cause instanceof SocketTimeoutException) {
