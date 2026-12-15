@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { api, getSession } from './api'
 import Layout from './Layout'
+import PaymentCardForm from './PaymentCardForm'
 
 interface CurrentUse {
   kind: 'RESERVATION' | 'RIDE'
@@ -137,8 +138,6 @@ export default function ActivityPage() {
   const [terminals, setTerminals] = useState<RideTerminal[] | null>(null)
   const [dockAt, setDockAt] = useState('')
   const [payingFine, setPayingFine] = useState<string | null>(null)
-  const [cardToken, setCardToken] = useState('')
-  const [paying, setPaying] = useState(false)
   const [payingId, setPayingId] = useState<string | null>(null)
   const [paid, setPaid] = useState<string | null>(null)
   const [payError, setPayError] = useState<string | null>(null)
@@ -229,7 +228,6 @@ export default function ActivityPage() {
       const message = (e as Error).message
       if (message === 'no payment card registered') {
         setPayingFine(movement.id)
-        setCardToken('')
       } else {
         setPayError(message)
       }
@@ -238,22 +236,9 @@ export default function ActivityPage() {
     }
   }
 
-  async function payWithCard(event: FormEvent) {
-    event.preventDefault()
-    if (!payingFine) {
-      return
-    }
-    setPaying(true)
-    setPayError(null)
-    try {
-      await api('/api/me/payment-card', { method: 'PUT', body: JSON.stringify({ cardToken }) })
-    } catch (e) {
-      setPayError((e as Error).message)
-      return
-    } finally {
-      setPaying(false)
-    }
+  async function payWithCard(cardToken: string) {
     const fine = activity?.money.find((movement) => movement.id === payingFine)
+    await api('/api/me/payment-card', { method: 'PUT', body: JSON.stringify({ cardToken }) })
     if (fine) {
       await pay(fine)
     }
@@ -570,24 +555,11 @@ export default function ActivityPage() {
               </form>
             )}
             {payingFine && (
-              <form className="fine-payment form-grid" onSubmit={payWithCard}>
-                <p className="notice">No payment card is registered yet. Save a card token to pay this fine.</p>
-                <div className="field">
-                  <label htmlFor="card-token">Payment card token</label>
-                  <input id="card-token" autoComplete="off" required value={cardToken}
-                    onChange={(e) => setCardToken(e.target.value)} />
-                </div>
-                <p className="fine">Use the gateway token, never a card number. It is stored for the next payment.</p>
-                <div className="actions">
-                  <button className="btn btn-primary" type="submit" disabled={paying}>
-                    {paying ? 'Paying…' : 'Confirm payment'}
-                  </button>
-                  <button className="btn btn-ghost" type="button" onClick={() => {
-                    setPayingFine(null)
-                    setCardToken('')
-                  }}>Cancel</button>
-                </div>
-              </form>
+              <div className="fine-payment form-grid">
+                <p className="notice">No payment card is registered yet. Save your card to pay this fine.</p>
+                <PaymentCardForm submitLabel="Confirm payment" busyLabel="Paying…"
+                  onCard={payWithCard} onCancel={() => setPayingFine(null)} />
+              </div>
             )}
           </section>
         </div>

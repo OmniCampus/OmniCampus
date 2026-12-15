@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -90,7 +90,25 @@ describe('PlanPage', () => {
     expect(await screen.findByText(/position 3/i)).toBeInTheDocument()
   })
 
-  it('pays a pending plan and shows it active', async () => {
+  it('saves a card in the Payment card panel', async () => {
+    mocks.api.mockImplementation((path: string, init?: RequestInit) =>
+      path === '/api/me/payment-card' && init?.method === 'PUT'
+        ? Promise.resolve(undefined)
+        : path === '/api/plans' ? Promise.resolve([]) : Promise.resolve([]))
+
+    renderPage()
+    const panel = screen.getByRole('region', { name: /payment card/i })
+    fireEvent.change(within(panel).getByLabelText(/payment card token/i), { target: { value: 'tok_visa' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save card' }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/me/payment-card', {
+      method: 'PUT',
+      body: JSON.stringify({ cardToken: 'tok_visa' }),
+    }))
+    expect(await screen.findByText('Payment card saved.')).toBeInTheDocument()
+  })
+
+  it('pays a pending plan through the payment dialog and shows it active', async () => {
     mocks.api.mockImplementation((path: string) => path === '/api/plans/p-1/payment'
       ? Promise.resolve({ ...PENDING_PLAN, status: 'ACTIVE' })
       : path === '/api/plans' ? Promise.resolve([PENDING_PLAN]) : Promise.resolve([]))
@@ -98,23 +116,66 @@ describe('PlanPage', () => {
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: /pay .*60\.00/i }))
 
+    const dialog = screen.getByRole('dialog', { name: /pay for your plan/i })
+    expect(within(dialog).getByText(/Pay 60\.00 EUR and a 50\.00 EUR refundable deposit/i)).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText(/payment card token/i), { target: { value: 'tok_visa' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: /pay 60\.00 EUR and 50\.00 EUR deposit/i }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/me/payment-card', {
+      method: 'PUT',
+      body: JSON.stringify({ cardToken: 'tok_visa' }),
+    }))
     await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/plans/p-1/payment', { method: 'POST' }))
     expect(await screen.findByText('active')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('keeps the pay button disabled while the charge is in flight', async () => {
+  it('keeps the payment dialog button disabled while the charge is in flight', async () => {
     let resolvePayment: (plan: unknown) => void = () => undefined
     mocks.api.mockImplementation((path: string) => path === '/api/plans/p-1/payment'
       ? new Promise((resolve) => { resolvePayment = resolve })
       : path === '/api/plans' ? Promise.resolve([PENDING_PLAN]) : Promise.resolve([]))
 
     renderPage()
-    const pay = await screen.findByRole('button', { name: /pay .*60\.00/i })
-    fireEvent.click(pay)
+    fireEvent.click(await screen.findByRole('button', { name: /pay .*60\.00/i }))
 
-    expect(pay).toBeDisabled()
+    const dialog = screen.getByRole('dialog', { name: /pay for your plan/i })
+    fireEvent.change(within(dialog).getByLabelText(/payment card token/i), { target: { value: 'tok_visa' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: /pay 60\.00 EUR and 50\.00 EUR deposit/i }))
+
+    expect(await within(dialog).findByRole('button', { name: 'Paying…' })).toBeDisabled()
     resolvePayment({ ...PENDING_PLAN, status: 'ACTIVE' })
     await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/plans/p-1/payment', { method: 'POST' }))
+  })
+
+  it('asks for a card before accepting an offer when none is registered', async () => {
+    let cardSaved = false
+    mocks.api.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === '/api/me/payment-card' && init?.method === 'PUT') {
+        cardSaved = true
+        return Promise.resolve(undefined)
+      }
+      if (path === '/api/offers/w-1/accept') {
+        return cardSaved
+          ? Promise.resolve({ ...PENDING_PLAN, status: 'PENDING_PAYMENT' })
+          : Promise.reject(new Error('no payment card registered'))
+      }
+      return path === '/api/waiting-list-requests' ? Promise.resolve([OFFERED]) : Promise.resolve([])
+    })
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /accept/i }))
+
+    const dialog = await screen.findByRole('dialog', { name: /payment card needed/i })
+    fireEvent.change(within(dialog).getByLabelText(/payment card token/i), { target: { value: 'tok_visa' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: /save card and accept/i }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/me/payment-card', {
+      method: 'PUT',
+      body: JSON.stringify({ cardToken: 'tok_visa' }),
+    }))
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/offers/w-1/accept', { method: 'POST' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
   it('accepts an offered bike', async () => {
