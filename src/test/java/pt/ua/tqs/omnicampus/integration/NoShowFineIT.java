@@ -167,6 +167,32 @@ class NoShowFineIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("A ride cannot start on an overdue reservation that becomes a fined no-show, and the no-show is kept (BR-09, BR-23)")
+    void testNoShowFineBlocksRideStart() throws Exception {
+        AppUser rider = user(Role.END_USER);
+        missReservations(rider, 2);
+        String bike = availableBike();
+        Instant start = Instant.now().truncatedTo(ChronoUnit.MINUTES).plus(Duration.ofMinutes(1));
+        String reservation = JsonPath.read(mvc.perform(post("/api/reservations").header("Authorization", bearer(rider))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"bikeId\":\"%s\",\"start\":\"%s\",\"end\":\"%s\"}"
+                    .formatted(bike, start, start.plus(Duration.ofMinutes(30)))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        startedMinutesAgo(reservation, 16);
+
+        mvc.perform(post("/api/rides").header("Authorization", bearer(rider))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"bikeId\":\"%s\"}".formatted(bike)))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("unpaid fines"));
+
+        assertThat(jdbc.queryForObject("SELECT status FROM reservations WHERE id = ?", String.class, reservation))
+            .isEqualTo("NO_SHOW");
+        assertThat(JsonPath.<List<Object>>read(finesOf(rider), "$")).hasSize(1);
+        assertThat(jdbc.queryForObject("SELECT state FROM bikes WHERE id = ?", String.class, bike))
+            .isEqualTo("AVAILABLE");
+    }
+
+    @Test
     @DisplayName("The second no-show in the window warns the user without fining them (BR-21)")
     void testSecondNoShowWarns() throws Exception {
         AppUser rider = user(Role.END_USER);

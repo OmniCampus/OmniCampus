@@ -8,7 +8,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:tear": "tear test tear --runs 50"
   },
   "dependencies": {
     "leaflet": "^1.9.4",
@@ -17,6 +18,7 @@
     "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
+    "@anomaly/tear": "^0.3.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
     "@types/leaflet": "^1.9.23",

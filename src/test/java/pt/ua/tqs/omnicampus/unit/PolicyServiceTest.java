@@ -23,8 +23,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import pt.ua.tqs.omnicampus.domain.BikeType;
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.UserGroup;
 import pt.ua.tqs.omnicampus.payments.application.FineRules;
 import pt.ua.tqs.omnicampus.plans.application.PlanRules;
@@ -72,6 +74,7 @@ class PolicyServiceTest {
     @BeforeEach
     void noOverride() {
         when(overrides.findById(anyString())).thenReturn(Optional.empty());
+        when(overrides.findByIdForUpdate(anyString())).thenReturn(Optional.empty());
         when(overrides.findAll()).thenReturn(List.of());
         when(changes.findAllByOrderByChangedAtDesc()).thenReturn(List.of());
     }
@@ -100,7 +103,7 @@ class PolicyServiceTest {
 
         assertThat(response.value()).isEqualTo("90");
         ArgumentCaptor<RuleOverride> stored = ArgumentCaptor.forClass(RuleOverride.class);
-        verify(overrides).save(stored.capture());
+        verify(overrides).saveAndFlush(stored.capture());
         assertThat(stored.getValue().getValue()).isEqualTo("90");
         ArgumentCaptor<RuleChange> audited = ArgumentCaptor.forClass(RuleChange.class);
         verify(changes).save(audited.capture());
@@ -113,11 +116,40 @@ class PolicyServiceTest {
     }
 
     @Test
+    @DisplayName("A change takes the old value from the locked override, so concurrent changes chain in the audit")
+    void testChangeReadsOldValueUnderLock() {
+        RuleOverride current = new RuleOverride("max-short-reservation", "90");
+        when(overrides.findByIdForUpdate("max-short-reservation")).thenReturn(Optional.of(current));
+        when(users.fullNameOf("helena@uvs.example")).thenReturn("Helena Sousa");
+
+        service.change("helena@uvs.example", "max-short-reservation", "60");
+
+        ArgumentCaptor<RuleChange> audited = ArgumentCaptor.forClass(RuleChange.class);
+        verify(changes).save(audited.capture());
+        assertThat(audited.getValue().getOldValue()).isEqualTo("90");
+        assertThat(audited.getValue().getNewValue()).isEqualTo("60");
+        assertThat(current.getValue()).isEqualTo("60");
+    }
+
+    @Test
+    @DisplayName("A concurrent first change of a rule is a conflict, and its rejected change is not audited")
+    void testFirstChangeRace() {
+        when(overrides.findByIdForUpdate("max-short-reservation")).thenReturn(Optional.empty());
+        when(overrides.saveAndFlush(any(RuleOverride.class)))
+            .thenThrow(new DataIntegrityViolationException("duplicate rule override"));
+
+        assertThatThrownBy(() -> service.change("helena@uvs.example", "max-short-reservation", "90"))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("the rule changed meanwhile, try again");
+        verify(changes, never()).save(any());
+    }
+
+    @Test
     @DisplayName("An invalid value is rejected and nothing is stored or audited")
     void testInvalidChange() {
         assertThatThrownBy(() -> service.change("helena@uvs.example", "deposit", "-5"))
             .isInstanceOf(InvalidRuleValueException.class);
-        verify(overrides, never()).save(any());
+        verify(overrides, never()).saveAndFlush(any());
         verify(changes, never()).save(any());
     }
 

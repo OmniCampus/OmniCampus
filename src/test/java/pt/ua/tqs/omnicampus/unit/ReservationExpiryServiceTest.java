@@ -48,6 +48,7 @@ import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.ReservationRepository;
 import pt.ua.tqs.omnicampus.repository.RideRepository;
 import pt.ua.tqs.omnicampus.service.AvailabilityRules;
+import pt.ua.tqs.omnicampus.service.ReservationNoShowExpiry;
 import pt.ua.tqs.omnicampus.service.ReservationRules;
 import pt.ua.tqs.omnicampus.service.ReservationService;
 
@@ -66,9 +67,13 @@ class ReservationExpiryServiceTest {
     private final FineService fines = mock(FineService.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final PolicyService policy = mock(PolicyService.class);
+    private final ReservationRules reservationRules = new ReservationRules(Duration.ofMinutes(120), Duration.ofHours(24),
+        NO_SHOW_AFTER);
+    private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    private final ReservationNoShowExpiry noShowExpiry = new ReservationNoShowExpiry(reservations, bikes,
+        reservationRules, policy, events, clock);
     private final ReservationService service = new ReservationService(reservations, rides, bikes, users,
-        new ReservationRules(Duration.ofMinutes(120), Duration.ofHours(24), NO_SHOW_AFTER),
-        new AvailabilityRules(Duration.ofMinutes(5), 20), fines, events, policy, Clock.fixed(NOW, ZoneOffset.UTC));
+        reservationRules, new AvailabilityRules(Duration.ofMinutes(5), 20), fines, policy, noShowExpiry, clock);
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);
 
     @BeforeEach
@@ -203,6 +208,7 @@ class ReservationExpiryServiceTest {
     void testConfirmedOfOverdue() {
         Reservation mine = reservation("r-1", "u-1", NOW.minus(NO_SHOW_AFTER));
         when(reservations.findByUserIdAndStatus("u-1", ReservationStatus.CONFIRMED)).thenReturn(Optional.of(mine));
+        when(reservations.findByIdWithBike("r-1")).thenReturn(Optional.of(mine));
         when(policy.noShowWindow()).thenReturn(Duration.ofDays(30));
         when(reservations.countByUserIdAndStatusAndStartAtGreaterThanEqual("u-1", ReservationStatus.NO_SHOW,
             NOW.minus(Duration.ofDays(30)))).thenReturn(3L);
@@ -231,6 +237,7 @@ class ReservationExpiryServiceTest {
         Bike bike = bike("b-9", BikeState.AVAILABLE);
         when(users.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(ines));
         when(reservations.findByUserIdAndStatus("u-1", ReservationStatus.CONFIRMED)).thenReturn(Optional.of(old));
+        when(reservations.findByIdWithBike("r-1")).thenReturn(Optional.of(old));
         when(bikes.findById("b-9")).thenReturn(Optional.of(bike));
 
         ReservationResponse response = service.reserve(EMAIL,
