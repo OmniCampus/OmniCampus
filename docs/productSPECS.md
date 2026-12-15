@@ -2,7 +2,7 @@
 
 **Team:** David Cálix [125043], João Silva [120610], Gabriel Riquito [126427], Afonso Santos [125834]
 
-**Version:** draft for iteration I1, 2026-11-17
+**Version:** iteration I4, 2026-12-15
 
 ---
 
@@ -23,26 +23,30 @@ All company, institution and person names in this report are fictional.
 
 ### 1.2 Known limitations
 
-*To be completed by the end of the project.* Out of scope by decision, as set by the assignment guidelines:
+Out of scope by decision, as set by the assignment guidelines:
 
 - invoicing the institutional client (B2B billing);
 - real bikes, docks or IoT hardware: telemetry comes from a simulator;
 - native mobile apps: the web UI is responsive;
-- real payments: Stripe runs in test mode only.
+- real payments: no money moves.
+
+Limitations of the current version (tag `iter4`):
+
+- **The payment gateway is simulated.** It runs inside the platform, behind the payment port, and the card token decides the answer (authorised, declined, no answer or unavailable). It keeps its answers in memory, so after a restart it no longer knows the charges it answered before. A real gateway needs a new adapter, not changes to the business rules;
+- **Nothing watches the deployed application.** The platform exposes its metrics at `/actuator/prometheus`, but Prometheus, Grafana and the alerts are not deployed, so SLO7 (availability) has no measurements;
+- **SLO5 has no load run yet.** The telemetry lag is measured by the platform, but not with 100 bikes sending a reading every 5 seconds;
+- **The deployed application answers over HTTP only,** on port 8080, with demo data and one instance.
 
 ### 1.3 References and resources
-
-*To be completed as the project grows.*
 
 | Component or reference | Used for |
 |---|---|
 | Spring Boot 4, Spring Security, Spring Data JPA, Flyway | Backend, security, persistence, schema migrations |
 | PostgreSQL 16 | Database |
 | Eclipse Mosquitto (MQTT) and Eclipse Paho client | Telemetry between the fleet simulator and the platform |
-| Stripe API, test mode | Payment sandbox: plan payments, deposits, fines |
 | React, Vite, Leaflet with OpenStreetMap tiles | Web UI and the terminal map |
 | springdoc-openapi | API documentation (Swagger UI) |
-| Testcontainers, WireMock, Cucumber, Playwright, k6 | Integration, contract stubs, BDD, end-to-end and load tests |
+| Testcontainers, Cucumber, Playwright, axe-core, k6 | Integration, BDD, end-to-end, accessibility and load tests |
 | J. Grudin and J. Pruitt, "Personas, participatory design and product development", PDC 2002 | Personas and scenarios |
 
 ---
@@ -103,7 +107,7 @@ Indicative plan per iteration. Priorities follow business value: stories marked 
 | I1 (10 Nov) | Concept and skeleton | Personas, scenarios and backlog; architecture; walking skeleton built by CI |
 | I2 (17 Nov) | First core stories | Registration, login and roles; register terminals and bikes; available bikes per terminal; reserve a bike; fleet simulator and telemetry ingestion |
 | I3 (24 Nov) | Reservations and plans | Terminal map; start and end rides; charging and battery threshold; bike lifecycle; subscribe to a rental plan; waiting list with priority; maintenance tickets |
-| I4 (1 Dec) | Payments and fines | Plan and deposit payment with Stripe; offers from the waiting list; overtime, late-return and no-show fines; unpaid fines block; rules of use; user dashboard |
+| I4 (1 Dec) | Payments and fines | Plan and deposit payment; offers from the waiting list; overtime, late-return and no-show fines; unpaid fines block; rules of use; user dashboard |
 | I5 (8 Dec) | Backoffice and stabilisation | KPIs and technology metrics; SLA alerts; damage fines and contests; fleet dashboard; end of plans; fixes |
 
 The Jira timeline shows the epics and the sprints. The bars of each epic follow the iterations of its stories: an epic gets a bar once its stories are planned into a sprint, so the bars grow as each iteration is planned.
@@ -329,7 +333,7 @@ Three other lifecycles carry business rules and are tested in the same way:
 | # | Driver | Consequence for the architecture |
 |---|---|---|
 | D1 | The platform reads the fleet simulator through one integration interface, and a simulator provided by the teaching team must be able to replace the team's own | Telemetry enters through a port; one adapter knows the broker and the message format |
-| D2 | Payments go to a payment sandbox | Payments leave through a port; one adapter knows Stripe, and tests replace Stripe with a stub |
+| D2 | Payments go to a payment sandbox | Payments leave through a port; one adapter knows the gateway, which is simulated, and the tests choose its answers |
 | D3 | Telemetry keeps arriving while users reserve bikes | Ingestion is asynchronous and off the request path; it only updates the last known state of a bike and raises domain events |
 | D4 | Two users may try to reserve the same bike at the same moment | Consistency is enforced by the database (optimistic locking and a uniqueness constraint), not in memory |
 | D5 | Many rules depend on time: no-shows, offer expiry, plan end dates, late-return fines, SLA deadlines | One injectable clock, and scheduled jobs that call ordinary services, so the rules can be tested without waiting |
@@ -374,7 +378,7 @@ export const options = {
 
 Other non-functional requirements:
 
-- **Security:** authentication with tokens; role-based access on every endpoint; users see only their own data. Secrets (database, JWT, Stripe keys) come from the environment and are never stored in the repository.
+- **Security:** authentication with tokens; role-based access on every endpoint; users see only their own data. Secrets (database, JWT, demo password) come from the environment and are never stored in the repository.
 - **Privacy:** priority claims (reduced mobility, social support) are visible only to the user and the client manager. Other roles see only the resulting tier. Test and demo data are synthetic.
 - **Accessibility:** the web UI is usable with a keyboard and a screen reader. The map has an accessible list view with the same information.
 - **Usability on mobile:** the end-user and technician screens work on a phone browser.
@@ -420,7 +424,7 @@ flowchart TB
     MQ -->|"MQTT subscribe"| TP
     TP --> FLT
     PAY --> PP
-    PP -->|HTTPS| PSB
+    PP -->|simulated| PSB
 ```
 
 | Module | Responsibility |
@@ -459,16 +463,14 @@ flowchart TB
             REPO["Repositories<br/>Spring Data JPA, Hibernate"]
             FLY["Flyway<br/>schema migrations"]
             MQA["Telemetry adapter<br/>Spring Integration MQTT, Eclipse Paho"]
-            PAYA["Payment adapter<br/>stripe-java client"]
+            PAYA["Payment adapter<br/>timeout, retry, simulated gateway"]
             ACT["Actuator and Micrometer<br/>health, Prometheus metrics"]
         end
         DB[("db container<br/>PostgreSQL 16")]
         MQ{{"mqtt container<br/>Eclipse Mosquitto"}}
         SIM["simulator container<br/>fleet simulator, Java"]
-        OBS["prometheus and grafana containers<br/>(practice D6)"]
+        OBS["prometheus and grafana containers<br/>(practice D6, not deployed yet)"]
     end
-
-    STRIPE["Stripe API<br/>test mode, external"]
 
     U -->|HTTPS| SPA
     SPA -->|"REST, JSON, Bearer JWT"| SEC
@@ -485,8 +487,7 @@ flowchart TB
     MQ -->|"subscribe fleet/#"| MQA
     MQA -->|TelemetryPort| SVC
     SVC -->|PaymentPort| PAYA
-    PAYA -->|HTTPS| STRIPE
-    OBS -->|"scrape /actuator/prometheus"| ACT
+    OBS -.->|"scrape /actuator/prometheus"| ACT
 ```
 
 **Inside the OmniCampus platform.** Each component below is a Spring layer or bean family; the business modules above cut across the controller, service, domain and repository layers.
@@ -505,7 +506,7 @@ flowchart TB
 | Repositories | Spring Data JPA, Hibernate | Persistence per module; optimistic locking (`@Version`) on bikes for concurrent reservations |
 | Schema migrations | Flyway | Versioned SQL migrations applied at start-up; seed data only in a separate profile |
 | Telemetry adapter | Spring Integration MQTT (Eclipse Paho client) | Subscribes to `fleet/#`, validates and converts messages, and calls the telemetry port; the only code that knows MQTT |
-| Payment adapter | stripe-java | Implements the payment port with PaymentIntents and Refunds, with idempotency keys; the only code that knows Stripe |
+| Payment adapter | Plain Java (`RetryingPaymentGateway`, `SimulatedPaymentGateway`) | Implements the payment port: charge, refund and status, each with an idempotency key. It puts a deadline on every call and retries only a failure that did not take the charge; the only code that knows the gateway |
 | Monitoring endpoints | Spring Boot Actuator, Micrometer Prometheus registry | `/actuator/health` for probes and deployment checks; `/actuator/prometheus` with request latency, error rate and the telemetry lag timer (SLOs) |
 
 #### Modules interaction
@@ -548,13 +549,13 @@ sequenceDiagram
 | Integration | Interface and protocol | Adapter | How it is tested |
 |---|---|---|---|
 | Fleet simulator | MQTT. Topic `fleet/{bikeId}/telemetry` carries bike id, timestamp, battery, charging flag, position or terminal, and lock state. Topic `fleet/{bikeId}/events` carries fault events with a code | MQTT adapter behind the telemetry port. It validates and converts messages, and drops unknown bikes, malformed payloads and out-of-order readings | Unit tests of the conversion; an integration test with a broker in Testcontainers; business scenarios run with an in-memory adapter to prove the port can be replaced |
-| Payment sandbox | Stripe API in test mode, over HTTPS (PaymentIntents, Refunds), with idempotency keys | Stripe adapter behind the payment port | Integration tests against a WireMock stub of the Stripe endpoints (authorise, decline, timeout); occasional checks against real test mode |
+| Payment sandbox | A gateway simulated inside the platform, called through the payment port (charge, refund, status) with idempotency keys. The card token decides the answer: `tok_declined`, `tok_timeout_once`, `tok_unavailable`, and any other token is authorised | Payment adapter behind the payment port | Unit tests of the timeout, the retry and the simulated answers; integration tests of authorised, declined, unanswered and failed charges, the reconciliation sweep, and one charge per idempotency key (BR-25) |
 | Identity provider | Not used. Accounts are local, limited to the university's email domain | — | — |
 | GBFS feed | Not planned for the MVP. It may be added as an extension | — | — |
 
 ### 4.4 Deployment view
 
-*To be completed when the deployment is in place.* The application will run on a virtual machine provided by the teaching staff. Department VMs are usually reachable only from inside the university network (directly or through the VPN), which shapes two choices: deployments are made by a GitHub Actions **self-hosted runner** installed on the VM, which pulls work from GitHub instead of GitHub connecting in, and payment confirmation does not depend on Stripe webhooks reaching the VM (the platform checks the payment status itself).
+The application runs on a virtual machine provided by the teaching staff, at <http://deti-tqs-07.ua.pt:8080/>. It has been deployed by the pipeline since 2026-12-14. Deployments are made by a GitHub Actions **self-hosted runner** installed on the VM, which pulls work from GitHub, so GitHub never has to connect to the VM. The setup is in [deployment.md](deployment.md).
 
 ```mermaid
 flowchart TB
@@ -569,25 +570,24 @@ flowchart TB
         DB[("db<br/>PostgreSQL 16<br/>port 5432, internal")]
         MQ{{"mqtt<br/>Eclipse Mosquitto<br/>port 1883, internal"}}
         SIM["simulator<br/>Java service"]
-        PROM["prometheus"]
-        GRAF["grafana"]
+        PROM["prometheus<br/>(not deployed yet)"]
+        GRAF["grafana<br/>(not deployed yet)"]
         APP --> DB
         SIM --> MQ
         MQ --> APP
-        PROM --> APP
-        GRAF --> PROM
+        PROM -.-> APP
+        GRAF -.-> PROM
         RUN -->|"compose pull and up"| APP
     end
 
     CI -->|"on main: deploy job"| RUN
     REG -->|"pull images"| RUN
     USERS["Users and teaching staff"] -->|HTTP| APP
-    APP -->|"HTTPS, test keys"| STRIPE["Stripe API, test mode"]
 ```
 
-- **Infrastructure as code:** `docker-compose.yml` describes the services. A production override file adds the image tags, the secrets taken from the environment and the observability services.
-- **Continuous delivery:** a merge to `main` builds and publishes the images, and a deploy job running on the self-hosted runner pulls them and restarts the services. Flyway migrates the schema on start-up. A seed profile loads representative demo data: terminals, bikes, users of every role, plans and a waiting list.
-- **Environments:** one production environment for the MVP. A separate staging environment with a promotion step is a valued practice, to be decided.
+- **Infrastructure as code:** `docker-compose.yml` describes the services. A production override file adds the image tags and the secrets taken from the environment, and keeps the database and the broker off the network. The observability services are not in it yet (practice D6).
+- **Continuous delivery:** a merge to `main` builds and publishes the images, and a deploy job running on the self-hosted runner pulls them, restarts the services and checks the health, the web page, a login and the terminals. If a check fails, it goes back to the last version that passed. Flyway migrates the schema on start-up. A seed profile loads representative demo data: terminals, bikes, users of every role, plans and a waiting list.
+- **Environments:** one production environment for the MVP. A separate staging environment with a promotion step is a valued practice that is not adopted yet (D5).
 
 ---
 
