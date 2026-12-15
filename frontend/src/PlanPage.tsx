@@ -14,6 +14,7 @@ interface Plan {
   depositAmount: number
   depositStatus: string
   status: string
+  canRenew?: boolean
 }
 
 interface WaitingRequest {
@@ -56,21 +57,6 @@ function typeLabel(type: string): string {
 
 function planStatus(status: string): string {
   return status.toLowerCase().replace(/_/g, ' ')
-}
-
-/** The plan ends on its endDate, compared on the campus clock (Europe/Lisbon), as the server does. */
-function campusToday(): string {
-  return new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Lisbon' })
-}
-
-/** BR-15: a plan can be renewed in its last days, its last day included. The server's window is the policy's 7. */
-const RENEWAL_WINDOW_DAYS = 7
-
-function inRenewalWindow(endDate: string): boolean {
-  const end = Date.parse(`${endDate}T00:00:00Z`)
-  const today = Date.parse(`${campusToday()}T00:00:00Z`)
-  const daysLeft = Math.round((end - today) / 86_400_000)
-  return daysLeft >= 0 && daysLeft < RENEWAL_WINDOW_DAYS
 }
 
 function when(instant: string): string {
@@ -344,13 +330,13 @@ export default function PlanPage() {
                               Pay {money(plan.price)} and {money(plan.depositAmount)} deposit
                             </button>
                           )}
-                          {plan.status === 'ACTIVE' && inRenewalWindow(plan.endDate) && (
+                          {plan.status === 'ACTIVE' && plan.canRenew && (
                             <button className="btn btn-ghost" type="button" disabled={busy === `renew-${plan.id}`}
                               onClick={() => renewPlan(plan)}>
                               Renew for another period
                             </button>
                           )}
-                          {plan.status === 'ACTIVE' && plan.endDate < campusToday() && (
+                          {plan.status === 'ACTIVE' && (
                             <button className="btn btn-ghost" type="button" disabled={busy === `close-${plan.id}`}
                               onClick={() => closePlan(plan)}>
                               Close the plan

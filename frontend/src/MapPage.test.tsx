@@ -136,7 +136,7 @@ describe('MapPage', () => {
       : Promise.resolve(TERMINALS))
 
     renderMap()
-    await screen.findByText('Library')
+    await screen.findByRole('button', { name: /^Library available/ })
     fireEvent.change(screen.getByLabelText('Bike type'), { target: { value: 'CARGO_BIKE' } })
 
     await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/terminals?type=CARGO_BIKE'))

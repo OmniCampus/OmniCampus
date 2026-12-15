@@ -375,6 +375,9 @@ public class PlanService {
     }
 
     private PlanResponse responseOf(RentalPlan plan) {
-        return PlanResponse.of(plan, bikes.get(plan.getBikeId()).frameNumber());
+        LocalDate today = LocalDate.ofInstant(clock.instant(), policy.timeZone());
+        boolean canRenew = plan.getStatus() == PlanStatus.ACTIVE
+            && plan.inRenewalWindow(today, policy.renewalWindowDays());
+        return PlanResponse.of(plan, bikes.get(plan.getBikeId()).frameNumber(), canRenew);
     }
 }

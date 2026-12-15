@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Bike;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.InvalidRequestException;
 import pt.ua.tqs.omnicampus.domain.NoShowRecorded;
 import pt.ua.tqs.omnicampus.domain.Reservation;
 import pt.ua.tqs.omnicampus.domain.ReservationAccessDeniedException;
@@ -86,8 +87,13 @@ public class ReservationService {
         AppUser user = userRepository.findByEmailForUpdate(email)
             .orElseThrow(() -> new ResourceNotFoundException("user not found"));
         Instant now = clock.instant();
-        ReservationPeriod period = ReservationPeriod.of(request.start(), request.end(), now,
-            policy.maxShortReservation(), rules.maxLeadTime());
+        ReservationPeriod period;
+        try {
+            period = ReservationPeriod.of(request.start(), request.end(), now,
+                policy.maxShortReservation(), rules.maxLeadTime());
+        } catch (IllegalArgumentException e) {
+            throw new InvalidRequestException(e.getMessage());
+        }
         // A reservation the no-show check has not reached yet no longer holds the user (BR-09).
         confirmedOf(user.getId());
         if (hasActiveReservationOrRide(user.getId())) {

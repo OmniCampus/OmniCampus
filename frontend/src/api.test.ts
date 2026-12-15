@@ -15,10 +15,14 @@ describe('api', () => {
       json: async () => ({ status: 409, detail: 'terminal is full', nearestTerminals: nearest }),
     }))
 
-    const error = await api('/api/rides/r-1', { method: 'PATCH' })
-      .catch((e) => e as Error & { nearestTerminals?: unknown })
+    let error: (Error & { nearestTerminals?: unknown }) | undefined
+    try {
+      await api('/api/rides/r-1', { method: 'PATCH' })
+    } catch (e) {
+      error = e as Error & { nearestTerminals?: unknown }
+    }
 
-    expect(error.message).toBe('terminal is full')
-    expect(error.nearestTerminals).toEqual(nearest)
+    expect(error?.message).toBe('terminal is full')
+    expect(error?.nearestTerminals).toEqual(nearest)
   })
 })
