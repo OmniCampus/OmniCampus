@@ -9,7 +9,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
-import pt.ua.tqs.omnicampus.payments.application.GatewayResult;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayTimeoutException;
 import pt.ua.tqs.omnicampus.payments.infrastructure.SimulatedPaymentGateway;

@@ -187,6 +187,23 @@ class StripePaymentGatewayTest {
     }
 
     @Test
+    @DisplayName("A non-Stripe token other than the demo card is refused before calling Stripe")
+    void testInvalidCardToken() {
+        assertThatThrownBy(() -> gateway.registerCard("u-1", null, "tok_visa"))
+            .isInstanceOf(PaymentGatewayException.class)
+            .hasMessage("invalid payment method");
+        server.verify(0, postRequestedFor(urlEqualTo("/v1/customers")));
+    }
+
+    @Test
+    @DisplayName("Starting the Stripe adapter without a secret key fails fast")
+    void testMissingSecretKey() {
+        assertThatThrownBy(() -> new StripePaymentGateway(new StripeSettings("", "", "http://localhost")))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("STRIPE_SECRET_KEY");
+    }
+
+    @Test
     @DisplayName("A gateway failure that did not take the charge is reported as PaymentGatewayException")
     void testServerError() {
         server.stubFor(post(urlEqualTo("/v1/payment_intents"))

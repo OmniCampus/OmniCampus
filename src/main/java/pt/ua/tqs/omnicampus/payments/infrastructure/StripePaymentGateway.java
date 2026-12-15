@@ -34,7 +34,7 @@ import pt.ua.tqs.omnicampus.payments.application.StripeSettings;
  * every create call carrying the idempotency key. It uses the Stripe test-mode keys and never sees card numbers from
  * users: the SPA tokenises the card and sends a PaymentMethod id.
  */
-public class StripePaymentGateway implements PaymentGateway {
+public final class StripePaymentGateway implements PaymentGateway {
 
     private static final Set<String> DECLINED_CODES = Set.of("card_declined", "expired_card", "incorrect_cvc",
         "insufficient_funds", "processing_error", "incorrect_number");
@@ -54,6 +54,9 @@ public class StripePaymentGateway implements PaymentGateway {
 
     @Override
     public RegisteredCard registerCard(String userId, String customerId, String cardToken) {
+        if (!cardToken.startsWith("pm_") && !"tok_demo".equals(cardToken)) {
+            throw new PaymentGatewayException("invalid payment method");
+        }
         try {
             String customer = customerId;
             if (customer == null || customer.isBlank()) {
@@ -64,7 +67,7 @@ public class StripePaymentGateway implements PaymentGateway {
             }
             String paymentMethod = cardToken;
             if (!paymentMethod.startsWith("pm_")) {
-                    // shortcut: only the demo seeder's tok_demo reaches this path; create Stripe's test Visa, remove when demo uses a pm_
+                // shortcut: only the demo seeder's tok_demo reaches this path; create Stripe's test Visa, remove when demo uses a pm_
                 PaymentMethod created = client.paymentMethods().create(PaymentMethodCreateParams.builder()
                     .setType(PaymentMethodCreateParams.Type.CARD)
                     .setCard(PaymentMethodCreateParams.CardDetails.builder()

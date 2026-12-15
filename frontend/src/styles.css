@@ -411,7 +411,8 @@ button {
   gap: 12px;
 }
 
-.field label {
+.field label,
+.field legend {
   display: block;
   margin-bottom: 5px;
   color: var(--muted);
@@ -419,6 +420,12 @@ button {
   font-weight: 600;
   letter-spacing: .08em;
   text-transform: uppercase;
+}
+
+fieldset.field {
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .field input,
