@@ -313,8 +313,9 @@ jobs:
       - name: Build the platform and simulator images
         env:
           TAG: ${{ steps.tag.outputs.tag }}
+          STRIPE_PUBLISHABLE_KEY: ${{ vars.STRIPE_PUBLISHABLE_KEY }}
         run: |
-          docker build --pull -t "${APP_IMAGE}:${TAG}" .
+          docker build --pull --build-arg STRIPE_PUBLISHABLE_KEY="${STRIPE_PUBLISHABLE_KEY}" -t "${APP_IMAGE}:${TAG}" .
           docker build --pull -t "${SIMULATOR_IMAGE}:${TAG}" simulator
 
       # Q6 (QA Manual 3.4, SCRUM-27): the images that would be deployed are scanned too, operating system packages
@@ -439,6 +440,7 @@ jobs:
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
           APP_JWT_SECRET: ${{ secrets.APP_JWT_SECRET }}
           DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail

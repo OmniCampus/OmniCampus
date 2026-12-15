@@ -5,7 +5,7 @@
 # It starts the version IMAGE_TAG, waits until the platform is healthy and checks it as a user would: the web page, a
 # login and the terminals. If any of that fails, it goes back to the last version that passed and ends with an error.
 #
-# Needs: IMAGE_TAG, DB_PASSWORD, APP_JWT_SECRET, DEMO_PASSWORD. Optional: APP_URL, COMPOSE_EXTRA (one more compose
+# Needs: IMAGE_TAG, DB_PASSWORD, APP_JWT_SECRET, DEMO_PASSWORD, STRIPE_SECRET_KEY. Optional: APP_URL, COMPOSE_EXTRA (one more compose
 # file), STATE_DIR (where the last good version is remembered), HEALTH_ATTEMPTS (5 seconds each).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,7 +17,7 @@ DEMO_OPERATOR="sofia.martins@uvs.example"
 IMAGES=(ghcr.io/omnicampus/omnicampus-app ghcr.io/omnicampus/omnicampus-simulator)
 
 missing=()
-for name in IMAGE_TAG DB_PASSWORD APP_JWT_SECRET DEMO_PASSWORD; do
+for name in IMAGE_TAG DB_PASSWORD APP_JWT_SECRET DEMO_PASSWORD STRIPE_SECRET_KEY; do
   [ -n "${!name:-}" ] || missing+=("$name")
 done
 if [ "${#missing[@]}" -gt 0 ]; then
