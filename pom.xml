@@ -32,6 +32,7 @@
         <springdoc.version>3.2.1</springdoc.version>
         <jjwt.version>0.13.0</jjwt.version>
         <paho.version>1.2.5</paho.version>
+        <stripe.version>34.2.0</stripe.version>
         <archunit.version>1.5.1</archunit.version>
         <!-- Frontend build (profile "frontend") -->
         <frontend-maven-plugin.version>1.15.1</frontend-maven-plugin.version>
@@ -79,6 +80,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <!-- Stripe test mode payments (SCRUM-??, architecture D2): PaymentIntents and Refunds over HTTPS -->
+        <dependency>
+            <groupId>com.stripe</groupId>
+            <artifactId>stripe-java</artifactId>
+            <version>${stripe.version}</version>
         </dependency>
         <!-- health endpoint for the deploy check and the availability probe (SCRUM-20, SLO7) -->
         <dependency>
