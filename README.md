@@ -1,6 +1,13 @@
 # OmniCampus
 
 [![CI](https://github.com/OmniCampus/OmniCampus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/OmniCampus/OmniCampus/actions/workflows/ci.yml)
+[![Load tests](https://github.com/OmniCampus/OmniCampus/actions/workflows/load.yml/badge.svg?branch=main)](https://github.com/OmniCampus/OmniCampus/actions/workflows/load.yml)
+[![Latest iteration](https://img.shields.io/github/v/tag/OmniCampus/OmniCampus?label=iteration)](https://github.com/OmniCampus/OmniCampus/tags)
+
+![Java 21](https://img.shields.io/badge/Java-21-437291?logo=openjdk&logoColor=white)
+![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot-4-6DB33F?logo=springboot&logoColor=white)
+![React 18](https://img.shields.io/badge/React-18-20232A?logo=react)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 
 ## Project abstract
 
@@ -14,10 +21,10 @@ Built with Spring Boot (Java 21), PostgreSQL, a React web UI, an MQTT fleet simu
 
 | Name | Student number | Role |
 |---|---|---|
-| David Cálix | 125043 | QA Engineer |
-| João Silva | 120610 | Product Owner |
-| Gabriel Riquito | 126427 | DevOps Master |
-| Afonso Santos | 125834 | Team Coordinator |
+| David Cálix | 125043 | Product Owner |
+| João Silva | 120610 | Team Coordinator |
+| Gabriel Riquito | 126427 | QA Engineer |
+| Afonso Santos | 125834 | DevOps Master |
 
 All members are developers. Roles: Team Coordinator, Product Owner, QA Engineer, DevOps Master.
 

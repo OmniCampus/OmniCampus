@@ -65,14 +65,14 @@ By the end of the project no practice may remain *Planned*.
 
 ### 2.1 Assigned roles
 
-Every member develops. The roles follow the guidelines (section 6.1); they were confirmed by the team at the end of I3 and are also listed in the [README](../README.md).
+Every member develops. The roles follow the guidelines (section 6.1) and are also listed in the [README](../README.md).
 
 | Role | Team member | Main QA responsibilities in this manual |
 |---|---|---|
-| Team Coordinator | Afonso Santos | Fair distribution of the sprint items; runs the mid-iteration sync |
-| Product Owner | João Silva | Owns the backlog and the acceptance criteria; accepts or rejects each story at the review |
-| QA Engineer | David Cálix | Owns this manual and the compliance table; sets up Xray and the quality tools; checks every iteration that the agreed practices and AI rules are followed; maintains `AGENTS.md` |
-| DevOps Master | Gabriel Riquito | Owns the repository settings, pipelines, containers, the VM and the database; tags each iteration |
+| Team Coordinator | João Silva | Fair distribution of the sprint items; runs the mid-iteration sync |
+| Product Owner | David Cálix | Owns the backlog and the acceptance criteria; accepts or rejects each story at the review |
+| QA Engineer | Gabriel Riquito | Owns this manual and the compliance table; sets up Xray and the quality tools; checks every iteration that the agreed practices and AI rules are followed; maintains `AGENTS.md` |
+| DevOps Master | Afonso Santos | Owns the repository settings, pipelines, containers, the VM and the database; tags each iteration |
 | Developer | David Cálix, João Silva, Gabriel Riquito, Afonso Santos | Implements and tests stories, reviews the others' pull requests |
 
 ### 2.2 Backlog grooming and progress monitoring
