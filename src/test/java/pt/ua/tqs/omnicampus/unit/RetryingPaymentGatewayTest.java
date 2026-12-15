@@ -12,6 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
+import pt.ua.tqs.omnicampus.payments.application.GatewayResult;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayTimeoutException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentSettings;
@@ -32,7 +33,7 @@ class RetryingPaymentGatewayTest {
         private int calls;
 
         @Override
-        public ChargeOutcome charge(String cardToken, BigDecimal amount, String idempotencyKey) {
+        public GatewayResult charge(String customerId, String cardToken, BigDecimal amount, String idempotencyKey) {
             calls++;
             RuntimeException failure = failures.poll();
             if (failure != null) {
@@ -45,7 +46,7 @@ class RetryingPaymentGatewayTest {
                     Thread.currentThread().interrupt();
                 }
             }
-            return ChargeOutcome.AUTHORISED;
+            return GatewayResult.of(ChargeOutcome.AUTHORISED);
         }
     }
 
@@ -55,9 +56,9 @@ class RetryingPaymentGatewayTest {
         StubGateway gateway = new StubGateway();
         gateway.failures.add(new PaymentGatewayException("connection reset"));
 
-        ChargeOutcome outcome = new RetryingPaymentGateway(gateway, SETTINGS).charge("tok_visa", AMOUNT, "k-1");
+        GatewayResult outcome = new RetryingPaymentGateway(gateway, SETTINGS).charge(null, "tok_visa", AMOUNT, "k-1");
 
-        assertThat(outcome).isEqualTo(ChargeOutcome.AUTHORISED);
+        assertThat(outcome.outcome()).isEqualTo(ChargeOutcome.AUTHORISED);
         assertThat(gateway.calls).isEqualTo(2);
     }
 
@@ -67,7 +68,7 @@ class RetryingPaymentGatewayTest {
         StubGateway gateway = new StubGateway();
         gateway.failures.add(new PaymentGatewayTimeoutException());
 
-        assertThatThrownBy(() -> new RetryingPaymentGateway(gateway, SETTINGS).charge("tok_visa", AMOUNT, "k-1"))
+        assertThatThrownBy(() -> new RetryingPaymentGateway(gateway, SETTINGS).charge(null, "tok_visa", AMOUNT, "k-1"))
             .isInstanceOf(PaymentGatewayTimeoutException.class);
         assertThat(gateway.calls).isEqualTo(1);
     }
@@ -79,7 +80,7 @@ class RetryingPaymentGatewayTest {
         gateway.failures.add(new PaymentGatewayException("connection reset"));
         gateway.failures.add(new PaymentGatewayException("connection reset"));
 
-        assertThatThrownBy(() -> new RetryingPaymentGateway(gateway, SETTINGS).charge("tok_visa", AMOUNT, "k-1"))
+        assertThatThrownBy(() -> new RetryingPaymentGateway(gateway, SETTINGS).charge(null, "tok_visa", AMOUNT, "k-1"))
             .isInstanceOf(PaymentGatewayException.class);
         assertThat(gateway.calls).isEqualTo(2);
     }
@@ -91,7 +92,7 @@ class RetryingPaymentGatewayTest {
         gateway.delayMillis = 200;
 
         assertThatThrownBy(() -> new RetryingPaymentGateway(gateway, new PaymentSettings(Duration.ofMillis(10), 1))
-            .charge("tok_visa", AMOUNT, "k-1"))
+            .charge(null, "tok_visa", AMOUNT, "k-1"))
             .isInstanceOf(PaymentGatewayTimeoutException.class);
     }
 }

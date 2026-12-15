@@ -209,14 +209,15 @@ class PaymentAttemptsTest {
     }
 
     @Test
-    @DisplayName("Registering a card replaces the previous one, storing only the gateway token")
+    @DisplayName("Registering a card replaces the previous one, storing only the gateway references")
     void testRegisterCard() {
-        attempts.registerCard(EMAIL, "tok_mastercard");
+        attempts.saveCard("u-1", new pt.ua.tqs.omnicampus.payments.application.RegisteredCard("cus_1", "pm_1"));
 
         ArgumentCaptor<PaymentCard> saved = ArgumentCaptor.forClass(PaymentCard.class);
         verify(cards).save(saved.capture());
         assertThat(saved.getValue().getUserId()).isEqualTo("u-1");
-        assertThat(saved.getValue().getCardToken()).isEqualTo("tok_mastercard");
+        assertThat(saved.getValue().getCardToken()).isEqualTo("pm_1");
+        assertThat(saved.getValue().getCustomerId()).isEqualTo("cus_1");
     }
 
     private static Payment planAttempt(String planId, String key, PaymentKind kind, BigDecimal amount) {

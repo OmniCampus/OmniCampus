@@ -24,6 +24,8 @@ import org.junit.jupiter.api.Test;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
 import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
+import pt.ua.tqs.omnicampus.payments.application.GatewayResult;
+import pt.ua.tqs.omnicampus.payments.application.RegisteredCard;
 import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts;
 import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts.ChargeStep;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGateway;
@@ -62,7 +64,8 @@ class PaymentServiceTest {
     @Test
     @DisplayName("An authorised charge pays the fine")
     void testAuthorised() {
-        when(gateway.charge("tok_visa", new BigDecimal("1.50"), KEY)).thenReturn(ChargeOutcome.AUTHORISED);
+        when(gateway.charge(null, "tok_visa", new BigDecimal("1.50"), KEY))
+            .thenReturn(GatewayResult.of(ChargeOutcome.AUTHORISED));
         fine.markPaid();
         when(attempts.settle("p-1", ChargeOutcome.AUTHORISED)).thenReturn(fine);
 
@@ -75,7 +78,8 @@ class PaymentServiceTest {
     @Test
     @DisplayName("A declined charge leaves the fine UNPAID and is answered with \"payment declined\"")
     void testDeclined() {
-        when(gateway.charge(anyString(), any(), anyString())).thenReturn(ChargeOutcome.DECLINED);
+        when(gateway.charge(any(), anyString(), any(), anyString()))
+            .thenReturn(GatewayResult.of(ChargeOutcome.DECLINED));
         when(attempts.settle("p-1", ChargeOutcome.DECLINED)).thenReturn(fine);
 
         assertThatThrownBy(() -> service.payFine(EMAIL, "f-1"))
@@ -87,7 +91,7 @@ class PaymentServiceTest {
     @Test
     @DisplayName("When the gateway does not answer, the user is told to try again later")
     void testNoAnswer() {
-        when(gateway.charge(anyString(), any(), anyString())).thenThrow(new PaymentGatewayTimeoutException());
+        when(gateway.charge(any(), anyString(), any(), anyString())).thenThrow(new PaymentGatewayTimeoutException());
         when(attempts.settle("p-1", ChargeOutcome.PENDING)).thenReturn(fine);
 
         assertThatThrownBy(() -> service.payFine(EMAIL, "f-1"))
@@ -99,7 +103,7 @@ class PaymentServiceTest {
     @Test
     @DisplayName("A gateway failure is recorded as a failed attempt, so the payment record is not lost")
     void testGatewayFailure() {
-        when(gateway.charge(anyString(), any(), anyString())).thenThrow(new PaymentGatewayException("gateway down"));
+        when(gateway.charge(any(), anyString(), any(), anyString())).thenThrow(new PaymentGatewayException("gateway down"));
         when(attempts.settle("p-1", ChargeOutcome.FAILED)).thenReturn(fine);
 
         assertThatThrownBy(() -> service.payFine(EMAIL, "f-1"))
@@ -112,36 +116,40 @@ class PaymentServiceTest {
     @DisplayName("A stored attempt that got no answer is asked for its status, not charged again (BR-25)")
     void testReconcile() {
         when(attempts.begin("f-1", EMAIL)).thenReturn(RECONCILE);
-        when(gateway.status(KEY)).thenReturn(ChargeOutcome.AUTHORISED);
+        when(gateway.status(null, "tok_visa", new BigDecimal("1.50"), KEY))
+            .thenReturn(GatewayResult.of(ChargeOutcome.AUTHORISED));
         fine.markPaid();
         when(attempts.settle("p-1", ChargeOutcome.AUTHORISED)).thenReturn(fine);
 
         FineResponse paid = service.payFine(EMAIL, "f-1");
 
         assertThat(paid.status()).isEqualTo(FineStatus.PAID);
-        verify(gateway, never()).charge(any(), any(), any());
+        verify(gateway, never()).charge(any(), any(), any(), any());
     }
 
     @Test
     @DisplayName("An attempt the gateway never saw is sent again under the same key, never under a new one")
     void testReconcileUnknown() {
         when(attempts.begin("f-1", EMAIL)).thenReturn(RECONCILE);
-        when(gateway.status(KEY)).thenReturn(ChargeOutcome.PENDING);
-        when(gateway.charge("tok_visa", new BigDecimal("1.50"), KEY)).thenReturn(ChargeOutcome.AUTHORISED);
+        when(gateway.status(null, "tok_visa", new BigDecimal("1.50"), KEY))
+            .thenReturn(GatewayResult.of(ChargeOutcome.PENDING));
+        when(gateway.charge(null, "tok_visa", new BigDecimal("1.50"), KEY))
+            .thenReturn(GatewayResult.of(ChargeOutcome.AUTHORISED));
         fine.markPaid();
         when(attempts.settle("p-1", ChargeOutcome.AUTHORISED)).thenReturn(fine);
 
         FineResponse paid = service.payFine(EMAIL, "f-1");
 
         assertThat(paid.status()).isEqualTo(FineStatus.PAID);
-        verify(gateway).charge("tok_visa", new BigDecimal("1.50"), KEY);
+        verify(gateway).charge(null, "tok_visa", new BigDecimal("1.50"), KEY);
     }
 
     @Test
     @DisplayName("A fine that is created is charged at once, without the caller waiting for a ride event")
     void testChargeOnCreation() {
         when(attempts.beginQuietly("f-1")).thenReturn(Optional.of(CHARGE));
-        when(gateway.charge(anyString(), any(), anyString())).thenReturn(ChargeOutcome.AUTHORISED);
+        when(gateway.charge(any(), anyString(), any(), anyString()))
+            .thenReturn(GatewayResult.of(ChargeOutcome.AUTHORISED));
 
         service.onFineCreated(new FineCreated("f-1"));
 
@@ -162,7 +170,7 @@ class PaymentServiceTest {
     @DisplayName("A gateway problem while charging a new fine never escapes to the ride that created it")
     void testAutomaticChargeFails() {
         when(attempts.beginQuietly("f-1")).thenReturn(Optional.of(CHARGE));
-        when(gateway.charge(anyString(), any(), anyString())).thenThrow(new PaymentGatewayException("gateway down"));
+        when(gateway.charge(any(), anyString(), any(), anyString())).thenThrow(new PaymentGatewayException("gateway down"));
 
         assertThatCode(() -> service.onFineCreated(new FineCreated("f-1"))).doesNotThrowAnyException();
         verify(attempts).settle("p-1", ChargeOutcome.FAILED);
@@ -180,21 +188,25 @@ class PaymentServiceTest {
     }
 
     @Test
-    @DisplayName("Registering a card is delegated to the ledger")
+    @DisplayName("Registering a card asks the gateway for the references and stores them in the ledger")
     void testRegisterCard() {
-        service.registerCard(EMAIL, "tok_visa");
+        when(attempts.userIdOf(EMAIL)).thenReturn("u-1");
+        RegisteredCard card = new RegisteredCard("cus_1", "pm_1");
+        when(gateway.registerCard("u-1", null, "pm_1")).thenReturn(card);
 
-        verify(attempts).registerCard(EMAIL, "tok_visa");
+        service.registerCard(EMAIL, "pm_1");
+
+        verify(attempts).saveCard("u-1", card);
     }
 
     @Test
     @DisplayName("A deposit is returned with a refund of its own key, never as a charge (BR-14, BR-25)")
     void testRefund() {
         ChargeStep refund = new ChargeStep("p-2", "tok_visa", new BigDecimal("50.00"), "refund-plan-p-1-0", true);
-        when(gateway.refund("tok_visa", new BigDecimal("50.00"), "refund-plan-p-1-0"))
-            .thenReturn(ChargeOutcome.AUTHORISED);
+        when(gateway.refund(null, "tok_visa", new BigDecimal("50.00"), "refund-plan-p-1-0"))
+            .thenReturn(GatewayResult.of(ChargeOutcome.AUTHORISED));
 
         assertThat(service.refund(refund)).isEqualTo(ChargeOutcome.AUTHORISED);
-        verify(gateway, never()).charge(any(), any(), any());
+        verify(gateway, never()).charge(any(), any(), any(), any());
     }
 }

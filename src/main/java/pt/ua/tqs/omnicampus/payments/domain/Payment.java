@@ -47,6 +47,9 @@ public class Payment {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @Column(name = "gateway_reference")
+    private String gatewayReference;
+
     protected Payment() {
     }
 
@@ -86,6 +89,17 @@ public class Payment {
     /** The answer of the gateway to this attempt. */
     public void settle(PaymentStatus outcome) {
         this.status = outcome;
+    }
+
+    /** Keeps the gateway's id for this attempt, so a refund or reconciliation finds the same object. */
+    public void recordReference(String reference) {
+        if (reference != null) {
+            this.gatewayReference = reference;
+        }
+    }
+
+    public String getGatewayReference() {
+        return gatewayReference;
     }
 
     /** Whether the gateway may still have taken the charge: the key is reconciled, never charged again (BR-25). */

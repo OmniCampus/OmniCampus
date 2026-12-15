@@ -4,8 +4,9 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
+import pt.ua.tqs.omnicampus.payments.application.GatewayResult;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGateway;
+import pt.ua.tqs.omnicampus.payments.application.RegisteredCard;
 
 /**
  * The payment port as the tests see it (SCRUM-61, BR-25): it records what the platform asked the gateway, so a
@@ -25,21 +26,33 @@ public final class RecordingPaymentGateway implements PaymentGateway {
     }
 
     @Override
-    public ChargeOutcome charge(String cardToken, BigDecimal amount, String idempotencyKey) {
+    public RegisteredCard registerCard(String userId, String customerId, String cardToken) {
+        return gateway.registerCard(userId, customerId, cardToken);
+    }
+
+    @Override
+    public GatewayResult charge(String customerId, String cardToken, BigDecimal amount, String idempotencyKey) {
         calls.add(new Call("charge", cardToken, amount, idempotencyKey));
-        return gateway.charge(cardToken, amount, idempotencyKey);
+        return gateway.charge(customerId, cardToken, amount, idempotencyKey);
     }
 
     @Override
-    public ChargeOutcome status(String idempotencyKey) {
-        calls.add(new Call("status", null, null, idempotencyKey));
-        return gateway.status(idempotencyKey);
+    public GatewayResult status(String customerId, String cardToken, BigDecimal amount, String idempotencyKey) {
+        calls.add(new Call("status", cardToken, amount, idempotencyKey));
+        return gateway.status(customerId, cardToken, amount, idempotencyKey);
     }
 
     @Override
-    public ChargeOutcome refund(String cardToken, BigDecimal amount, String idempotencyKey) {
+    public GatewayResult refund(String chargeReference, String cardToken, BigDecimal amount, String idempotencyKey) {
         calls.add(new Call("refund", cardToken, amount, idempotencyKey));
-        return gateway.refund(cardToken, amount, idempotencyKey);
+        return gateway.refund(chargeReference, cardToken, amount, idempotencyKey);
+    }
+
+    @Override
+    public GatewayResult statusRefund(String chargeReference, String cardToken, BigDecimal amount,
+                                      String idempotencyKey) {
+        calls.add(new Call("statusRefund", cardToken, amount, idempotencyKey));
+        return gateway.statusRefund(chargeReference, cardToken, amount, idempotencyKey);
     }
 
     /** The charges the platform sent with this key: more than one would be a double charge (BR-25). */
