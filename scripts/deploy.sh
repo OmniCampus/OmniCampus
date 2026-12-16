@@ -5,13 +5,14 @@
 # It starts the version IMAGE_TAG, waits until the platform is healthy and checks it as a user would: the web page, a
 # login and the terminals. If any of that fails, it goes back to the last version that passed and ends with an error.
 #
-# Needs: IMAGE_TAG, DB_PASSWORD, APP_JWT_SECRET, DEMO_PASSWORD and, unless PAYMENTS_PROVIDER=simulated, STRIPE_SECRET_KEY.
+# Needs: IMAGE_TAG, DB_PASSWORD, APP_JWT_SECRET, DEMO_PASSWORD, GRAFANA_ADMIN_PASSWORD and, unless
+# PAYMENTS_PROVIDER=simulated, STRIPE_SECRET_KEY.
 # Optional: PAYMENTS_PROVIDER (stripe by default), APP_URL, COMPOSE_EXTRA (one more compose file), STATE_DIR (where
 # the last good version is remembered), HEALTH_ATTEMPTS (5 seconds each).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-APP_URL="${APP_URL:-http://localhost:8080}"
+APP_URL="${APP_URL:-http://localhost}"
 STATE_DIR="${STATE_DIR:-$HOME/.omnicampus}"
 HEALTH_ATTEMPTS="${HEALTH_ATTEMPTS:-36}"
 DEMO_OPERATOR="sofia.martins@uvs.example"
@@ -20,7 +21,7 @@ export PAYMENTS_PROVIDER
 IMAGES=(ghcr.io/omnicampus/omnicampus-app ghcr.io/omnicampus/omnicampus-simulator)
 
 missing=()
-required=(IMAGE_TAG DB_PASSWORD APP_JWT_SECRET DEMO_PASSWORD)
+required=(IMAGE_TAG DB_PASSWORD APP_JWT_SECRET DEMO_PASSWORD GRAFANA_ADMIN_PASSWORD)
 if [ "$PAYMENTS_PROVIDER" = stripe ]; then
   required+=(STRIPE_SECRET_KEY)
 fi
@@ -77,7 +78,7 @@ smoke() {
 }
 
 previous=$(cat "$STATE_DIR/deployed-tag" 2>/dev/null || true)
-IMAGE_TAG="$IMAGE_TAG" "${compose[@]}" pull app simulator
+IMAGE_TAG="$IMAGE_TAG" "${compose[@]}" pull app simulator proxy prometheus blackbox-exporter grafana
 
 if start "$IMAGE_TAG" && healthy && smoke; then
   mkdir -p "$STATE_DIR"

@@ -37,6 +37,12 @@ Limitations of the current version (tag `iter4`):
 - **SLO5 has no load run yet.** The telemetry lag is measured by the platform, but not with 100 bikes sending a reading every 5 seconds;
 - **The deployed application answers over HTTP only,** on port 8080, with demo data and one instance.
 
+Limitations of the current deployment (D6):
+
+- **Availability is measured from 2026-12-16.** Prometheus and the blackbox exporter probe `/actuator/health` every 30 s since the observability stack was deployed, so the part of SLO7's evaluation period from 1 December to that date has no samples;
+- **The alert rules have no external notification channel.** Grafana evaluates and displays them and the team follows them in Grafana;
+- **The deployed application answers over HTTP only**, on port 80 through the nginx reverse proxy, with Grafana at `/grafana/`.
+
 ### 1.3 References and resources
 
 | Component or reference | Used for |
@@ -359,6 +365,8 @@ The team commits to the following Service Level Objectives. They cover the flows
 | SLO6 | Fines are computed on time | Fines from rides and plans that ended are created within 1 minute | Integration test with a controlled clock |
 | SLO7 | The service is up during the evaluation period | ≥ 99 % of health checks succeed, measured every 30 s from 1 December to the presentation | Prometheus probe of `/actuator/health`, with an alert in Grafana |
 
+*SLO7 measurement note:* the probe was deployed on 2026-12-16, so the figures cover from that date to the presentation (1.2).
+
 **Load model.** The targets are sized for the campus: 5 terminals, 120 bikes and about 3,000 registered users, of whom at most a few hundred are active in the morning peak. 50 users reserving at the same moment, and 100 users loading the map, are therefore well above the expected peak. The telemetry rate assumes 100 bikes sending one reading every 5 seconds.
 
 **Test conditions.** The k6 tests run against the deployed application on the VM, loaded with the seed data (terminals, bikes and users of every role). Each run ramps up for 1 minute and then holds the load for 3 minutes. The tests are not run on every build: they run on demand and before each iteration checkpoint from I4 onwards, and their results are kept with the pipeline run. The thresholds in the k6 scripts are the targets above, so a run that misses a target fails:
@@ -374,7 +382,7 @@ export const options = {
 };
 ```
 
-**Metrics in production.** The platform exposes the same measures through Spring Boot Actuator and Micrometer, so they can also be followed outside the tests: `http.server.requests` for latency and errors (SLO1 to SLO3), and a custom `omnicampus.telemetry.lag` timer for telemetry lag (SLO5). These feed the technology metrics of the client backoffice (SCRUM-85) and, if the observability practice is adopted, the Grafana dashboards.
+**Metrics in production.** The platform exposes the same measures through Spring Boot Actuator and Micrometer, so they can also be followed outside the tests: `http.server.requests` for latency and errors (SLO1 to SLO3), and a custom `omnicampus.telemetry.lag` timer for telemetry lag (SLO5). These feed the technology metrics of the client backoffice (SCRUM-85) and, through the Prometheus deployed on the VM (D6), the Grafana dashboards.
 
 Other non-functional requirements:
 
@@ -469,7 +477,7 @@ flowchart TB
         DB[("db container<br/>PostgreSQL 16")]
         MQ{{"mqtt container<br/>Eclipse Mosquitto"}}
         SIM["simulator container<br/>fleet simulator, Java"]
-        OBS["prometheus and grafana containers<br/>(practice D6, not deployed yet)"]
+        OBS["nginx proxy, prometheus,<br/>blackbox exporter, grafana"]
     end
 
     U -->|HTTPS| SPA
@@ -487,7 +495,7 @@ flowchart TB
     MQ -->|"subscribe fleet/#"| MQA
     MQA -->|TelemetryPort| SVC
     SVC -->|PaymentPort| PAYA
-    OBS -.->|"scrape /actuator/prometheus"| ACT
+    OBS -->|"scrape /actuator/prometheus, probe /actuator/health"| ACT
 ```
 
 **Inside the OmniCampus platform.** Each component below is a Spring layer or bean family; the business modules above cut across the controller, service, domain and repository layers.
@@ -555,7 +563,7 @@ sequenceDiagram
 
 ### 4.4 Deployment view
 
-The application runs on a virtual machine provided by the teaching staff, at <http://deti-tqs-07.ua.pt:8080/>. It has been deployed by the pipeline since 2026-12-14. Deployments are made by a GitHub Actions **self-hosted runner** installed on the VM, which pulls work from GitHub, so GitHub never has to connect to the VM. The setup is in [deployment.md](deployment.md).
+The application runs on a virtual machine provided by the teaching staff at <http://deti-tqs-07.ua.pt/>. It has been deployed by the pipeline since 2026-12-14. Deployments are made by a GitHub Actions **self-hosted runner** installed on the VM, which pulls work from GitHub, so GitHub never has to connect to the VM. An nginx reverse proxy publishes port 80 and serves the platform and Swagger UI at `/` and Grafana at `/grafana/`; Prometheus and the blackbox exporter stay inside the Docker network. The setup is in [deployment.md](deployment.md).
 
 ```mermaid
 flowchart TB
@@ -566,27 +574,34 @@ flowchart TB
     subgraph HOST["VM provided by the teaching staff, Docker Compose"]
         direction LR
         RUN["GitHub Actions<br/>self-hosted runner"]
-        APP["app<br/>Spring Boot API and React SPA<br/>port 8080"]
+        PROXY["nginx reverse proxy<br/>port 80, the only published port"]
+        APP["app<br/>Spring Boot API and React SPA<br/>port 8080, internal"]
         DB[("db<br/>PostgreSQL 16<br/>port 5432, internal")]
         MQ{{"mqtt<br/>Eclipse Mosquitto<br/>port 1883, internal"}}
         SIM["simulator<br/>Java service"]
-        PROM["prometheus<br/>(not deployed yet)"]
-        GRAF["grafana<br/>(not deployed yet)"]
+        PROM["prometheus<br/>internal"]
+        BB["blackbox-exporter<br/>internal"]
+        GRAF["grafana<br/>port 3000, internal"]
+        PROXY -->|"/"| APP
+        PROXY -->|"/grafana/"| GRAF
         APP --> DB
         SIM --> MQ
         MQ --> APP
-        PROM -.-> APP
-        GRAF -.-> PROM
+        PROM --> APP
+        PROM --> BB
+        BB -->|"probe /actuator/health every 30 s"| APP
+        GRAF --> PROM
         RUN -->|"compose pull and up"| APP
     end
 
     CI -->|"on main: deploy job"| RUN
     REG -->|"pull images"| RUN
-    USERS["Users and teaching staff"] -->|HTTP| APP
+    USERS["Users and teaching staff"] -->|HTTP| PROXY
 ```
 
-- **Infrastructure as code:** `docker-compose.yml` describes the services. A production override file adds the image tags and the secrets taken from the environment, and keeps the database and the broker off the network. The observability services are not in it yet (practice D6).
-- **Continuous delivery:** a merge to `main` builds and publishes the images, and a deploy job running on the self-hosted runner pulls them, restarts the services and checks the health, the web page, a login and the terminals. If a check fails, it goes back to the last version that passed. Flyway migrates the schema on start-up. A seed profile loads representative demo data: terminals, bikes, users of every role, plans and a waiting list.
+- **Infrastructure as code:** `docker-compose.yml` describes the services. The production override adds the image tags, the secrets taken from the environment, the nginx reverse proxy and the observability services (Prometheus, blackbox exporter and Grafana); only the proxy's port 80 is published, while the database, the MQTT broker, Prometheus and the blackbox exporter stay internal.
+- **Continuous delivery:** a merge to `main` builds and publishes the images, and a deploy job running on the self-hosted runner pulls them, restarts the services and checks `/actuator/health` through the proxy, the web page, a demo login and the terminals; if a check fails it goes back to the last version that passed. Flyway migrates the schema on start-up. A seed profile loads representative demo data: terminals, bikes, users of every role, plans and a waiting list.
+- **Observability:** Grafana is served at `http://deti-tqs-07.ua.pt/grafana/` with anonymous Viewer access to the *OmniCampus SLOs* dashboard; its admin account is protected by `GRAFANA_ADMIN_PASSWORD`. Alert rules are evaluated in Grafana and shown in its alert list, with no external notification channel.
 - **Environments:** one production environment for the MVP. A separate staging environment with a promotion step is a valued practice that is not adopted yet (D5).
 
 ---

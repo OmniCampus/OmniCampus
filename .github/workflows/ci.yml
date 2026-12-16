@@ -443,6 +443,7 @@ jobs:
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           # Optional repository variable: "simulated" falls back from Stripe without a new release.
           PAYMENTS_PROVIDER: ${{ vars.PAYMENTS_PROVIDER }}
+          GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail

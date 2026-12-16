@@ -4,7 +4,7 @@ After each merge to `main`, the [CI workflow](../.github/workflows/ci.yml) tests
 
 ## 1. Prepare the VM (once)
 
-1. Check that it reaches GitHub and the image registry, and that port 8080 is open for whoever sees the demo:
+1. Check that it reaches GitHub and the image registry, and that port 80 is open for whoever sees the demo (the nginx reverse proxy is the only published port; the app itself is not published):
 
    ```bash
    curl -sI https://github.com | head -1
@@ -33,8 +33,9 @@ The repository is public, and a self-hosted runner executes what a workflow tell
    | `APP_JWT_SECRET` | `openssl rand -hex 48` |
    | `DEMO_PASSWORD` | the password of the demo accounts, at least 8 characters |
    | `STRIPE_SECRET_KEY` | your Stripe **test mode** secret key (`sk_test_...`) |
+   | `GRAFANA_ADMIN_PASSWORD` | the Grafana admin password, `openssl rand -hex 16`; viewers use the anonymous Viewer role |
 
-   `DEMO_PASSWORD` is also needed as a repository secret, because the [load tests](../.github/workflows/load.yml) use it outside the environment.
+   `DEMO_PASSWORD` is also needed as a repository secret, because the [load tests](../.github/workflows/load.yml) use it outside the environment. `GRAFANA_ADMIN_PASSWORD` is only needed in the `production` environment, as the deploy job passes it to the Grafana container.
 
    **Stripe test keys.** In the [Stripe Dashboard](https://dashboard.stripe.com/test/apikeys), make sure the
    account is in **Test mode** (toggle in the top right), then open *Developers → API keys*. Copy the
@@ -73,12 +74,20 @@ The runner shows as *Idle* on the same page.
 deploys. To deploy without waiting for one, re-run all the jobs of the last run of `main` (the `images` job
 needs the publishable-key variable set before the rebuilt SPA can show the Stripe card box).
 
-When the run is green, open `http://<vm>:8080` and `http://<vm>:8080/swagger-ui.html` from outside the VM, put both links in the [README](../README.md), and start the **Load tests** workflow (QA Manual 5.4).
+When the run is green, open `http://<vm>/`, `http://<vm>/swagger-ui.html` and `http://<vm>/grafana/` from outside the VM, put the links in the [README](../README.md), and start the **Load tests** workflow (QA Manual 5.4).
+
+## Observability (D6)
+
+The production override also starts Prometheus, the blackbox exporter and Grafana on the VM, all inside the Docker network behind the nginx proxy:
+
+- **Grafana** is served at `http://<vm>/grafana/`. Anonymous viewers see the provisioned *OmniCampus SLOs* dashboard read-only; the admin account uses `GRAFANA_ADMIN_PASSWORD` for editing dashboards and alert rules. Alert rules are evaluated in Grafana and shown in its alert list; no external notification contact point is configured.
+- **Prometheus** scrapes the platform's `/actuator/prometheus` every 15 seconds and uses the blackbox exporter to probe `/actuator/health` every 30 seconds (SLO7). Its data is kept for 45 days in the `omnicampus-prometheus-data` volume.
+- Neither Prometheus nor the blackbox exporter publishes a port; the proxy returns 403 for `/actuator/prometheus` from outside.
 
 ## What the script does
 
-1. It pulls the images of the commit and starts them; Flyway migrates the database.
-2. It waits up to 3 minutes for `/actuator/health` to report `UP`.
+1. It pulls the images of the commit (platform, simulator, proxy, Prometheus, blackbox exporter and Grafana) and starts them; Flyway migrates the database.
+2. It waits up to 3 minutes for `/actuator/health` to report `UP` through the proxy.
 3. It checks the platform as a user would: the web page, the login of the demo operator and the list of terminals.
 4. If any step fails, it prints the logs, starts the last version that passed again, and the run ends red. The version is remembered in `~/.omnicampus/deployed-tag`.
 
@@ -101,4 +110,5 @@ reset is needed to fall back; set `PAYMENTS_PROVIDER` back to `stripe` (or remov
 | `password authentication failed` in the logs | `DB_PASSWORD` was changed after the first start. PostgreSQL keeps the first one: put it back, or change it in the database too |
 | `the demo operator cannot log in` | `DEMO_PASSWORD` was changed after the first start, and the accounts keep the first one: put it back |
 | `… failed and there is no earlier version to go back to` | The first deployment failed, and its containers are left running so the cause can be seen: `docker compose -p omnicampus logs app`. Fix it and deploy again |
-| Start again with fresh demo data | On the VM, `docker compose -p omnicampus down --volumes`, then deploy. **It deletes the whole database** |
+| `/grafana/` shows a blank page or a redirect loop | The proxy or Grafana did not start, or the root URL does not end in `/grafana/`: `docker compose -p omnicampus logs proxy grafana` |
+| Start again with fresh demo data | On the VM, `docker compose -p omnicampus down --volumes`, then deploy. **It deletes the whole database and the observability history** |
