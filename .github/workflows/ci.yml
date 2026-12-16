@@ -61,6 +61,93 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      # T8, 3.4: auditable scores on the login page (performance, accessibility, best practices, SEO); the thresholds
+      # fail the job and the JSON report is kept as an artifact.
+      - name: Lighthouse audit of the login page
+        working-directory: frontend
+        env:
+          LIGHTHOUSE_VERSION: 13.8.0
+        run: |
+          set -euo pipefail
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/vite-preview.log 2>&1 &
+          preview_pid=$!
+          trap 'kill "${preview_pid}" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:4173/login >/dev/null 2>&1 && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4173/login >/dev/null
+          npx --yes "lighthouse@${LIGHTHOUSE_VERSION}" http://127.0.0.1:4173/login \
+            --quiet --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage" \
+            --only-categories=performance,accessibility,best-practices,seo \
+            --output=json --output-path=../lighthouse-login.json
+          node - <<'NODE'
+          const { readFileSync } = require('node:fs');
+          const report = JSON.parse(readFileSync('../lighthouse-login.json', 'utf8'));
+          const minimum = { performance: 0.8, accessibility: 0.95, 'best-practices': 0.9, seo: 0.8 };
+          let failed = false;
+          for (const [category, threshold] of Object.entries(minimum)) {
+            const score = report.categories[category]?.score ?? 0;
+            console.log(`${category}: ${Math.round(score * 100)} (minimum ${Math.round(threshold * 100)})`);
+            if (score < threshold) failed = true;
+          }
+          if (failed) process.exit(1);
+          NODE
+
+      - name: Upload the Lighthouse report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lighthouse-login-report
+          path: lighthouse-login.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  codeql:
+    name: CodeQL
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: java-kotlin
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      - name: Build the platform and the simulator for analysis
+        if: matrix.language == 'java-kotlin'
+        run: |
+          mvn -B -DskipTests compile
+          mvn -B -f simulator/pom.xml -DskipTests compile
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
+
   backend:
     name: Backend build, tests and quality
     if: github.event_name != 'workflow_dispatch'
@@ -365,7 +452,7 @@ jobs:
   # The single required check once main is protected (QA Manual 4.1): a skipped, cancelled or failed job fails it.
   result:
     name: CI result
-    needs: [ backend, frontend, simulator, images ]
+    needs: [ backend, frontend, codeql, simulator, images ]
     if: always() && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -374,11 +461,12 @@ jobs:
         env:
           BACKEND: ${{ needs.backend.result }}
           FRONTEND: ${{ needs.frontend.result }}
+          CODEQL: ${{ needs.codeql.result }}
           SIMULATOR: ${{ needs.simulator.result }}
           IMAGES: ${{ needs.images.result }}
         run: |
-          echo "backend=$BACKEND frontend=$FRONTEND simulator=$SIMULATOR images=$IMAGES"
-          for result in "$BACKEND" "$FRONTEND" "$SIMULATOR" "$IMAGES"; do
+          echo "backend=$BACKEND frontend=$FRONTEND codeql=$CODEQL simulator=$SIMULATOR images=$IMAGES"
+          for result in "$BACKEND" "$FRONTEND" "$CODEQL" "$SIMULATOR" "$IMAGES"; do
             if [ "$result" != "success" ]; then
               echo "::error::a CI job did not succeed"
               exit 1

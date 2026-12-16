@@ -203,6 +203,8 @@ The project uses the built-in **Sonar way** quality gate, whose conditions apply
 
 On pull requests with fewer than 20 new lines, SonarQube Cloud ignores the coverage and duplication conditions, so very small fixes are not blocked by them. The **overall** level is covered by the JaCoCo check of the `quality` profile (80 % line, 70 % branch on all code): the gate keeps new code clean, and the JaCoCo check keeps the whole code base from drifting below the floor. Branch coverage has a lower floor because some branches are defensive and hard to reach without artificial tests.
 
+**CodeQL** runs as a separate `codeql` job of the CI workflow on every pull request and push to `main`, with one analysis for the Java/Kotlin code of the platform and the simulator and one for the TypeScript/JavaScript of the SPA. It uploads the results as SARIF to GitHub code scanning, where findings appear in the repository's Security tab; the job fails if the analysis or upload fails, and it is part of the required `CI result` check.
+
 **The gate blocks.** `sonar.qualitygate.wait=true` makes the scanner wait for the gate and fail the CI job when the gate fails. When it fails, the next step of the job reads the failed conditions and the open issues from the SonarQube Cloud API and writes them to the run log and summary, so the author sees the reason without opening the dashboard. Evidence, on [PR #2](https://github.com/OmniCampus/OmniCampus/pull/2):
 
 1. [Run 44205935481](https://github.com/OmniCampus/OmniCampus/actions/runs/44205935481) failed with `QUALITY GATE STATUS: FAILED`. The summary listed `new_security_rating: 3 (required 1)`, caused by the vulnerability `githubactions:S6505` in `.github/workflows/ci.yml` (`npm ci` without `--ignore-scripts`).
@@ -225,7 +227,7 @@ The failed job turns the pull request check red. Since `main` is protected (4.1)
 
 #### Accessibility
 
-The Product Specification (4.2) requires a web UI usable with a keyboard and a screen reader, with a list view equivalent to the map. Rules for the frontend: semantic HTML elements before ARIA; every input has a label; every interactive element is reachable and operable by keyboard, with a visible focus; text contrast at least 4.5:1 (WCAG 2.1 AA); information is never given by colour alone (empty and full terminals also have a text label). The Playwright tests check the core flows with the keyboard. Automated checks (T8): axe-core runs inside the Playwright suite on each core page ([AccessibilityIT](../src/test/java/pt/ua/tqs/omnicampus/e2e/AccessibilityIT.java)) against WCAG 2.1 A and AA, and the build fails on a serious or critical violation; minor and moderate ones are left to the review.
+The Product Specification (4.2) requires a web UI usable with a keyboard and a screen reader, with a list view equivalent to the map. Rules for the frontend: semantic HTML elements before ARIA; every input has a label; every interactive element is reachable and operable by keyboard, with a visible focus; text contrast at least 4.5:1 (WCAG 2.1 AA); information is never given by colour alone (empty and full terminals also have a text label). The Playwright tests check the core flows with the keyboard. Automated checks (T8): axe-core runs inside the Playwright suite on each core page ([AccessibilityIT](../src/test/java/pt/ua/tqs/omnicampus/e2e/AccessibilityIT.java)) against WCAG 2.1 A and AA, and the build fails on a serious or critical violation; minor and moderate ones are left to the review. The frontend CI job also runs Lighthouse against the login page, failing below 80 for performance, 95 for accessibility, 90 for best practices or 80 for SEO, and keeps the JSON report as a `lighthouse-login-report` artifact.
 
 #### Compliance with data protection (GDPR)
 
@@ -305,7 +307,7 @@ A task is done when its own acceptance criteria in Jira are met, it went through
 
 #### Continuous integration
 
-The pipeline is one GitHub Actions workflow, [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) ([runs](https://github.com/OmniCampus/OmniCampus/actions/workflows/ci.yml)). Its `frontend`, `backend` and `simulator` jobs are separate: `simulator` runs beside them, and `backend` waits for the SPA artifact that `frontend` builds, because its Playwright journeys serve it. The `images` job builds and scans the containers beside them, and `result` aggregates every check. `publish` and `deploy` deliver (below). A separate `xray-features` job, started by hand (`import_features`), creates the Xray Tests from the `.feature` files once (2.3).
+The pipeline is one GitHub Actions workflow, [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) ([runs](https://github.com/OmniCampus/OmniCampus/actions/workflows/ci.yml)). Its `frontend`, `backend`, `codeql` and `simulator` jobs are separate: `simulator` runs beside them, and `backend` waits for the SPA artifact that `frontend` builds, because its Playwright journeys serve it. The `images` job builds and scans the containers beside them, and `result` aggregates every check. `publish` and `deploy` deliver (below). A separate `xray-features` job, started by hand (`import_features`), creates the Xray Tests from the `.feature` files once (2.3).
 
 **Triggers.** Every push to `main` (and `master`), and every pull request event (opened, pushed to, reopened). A push to a branch without a pull request does not start CI, which is why the pull request is opened as a draft at the first push (4.1). A newer push to the same pull request cancels the run in progress; a run on `main` is never cancelled, so its Xray import and deploy finish.
 
@@ -315,6 +317,9 @@ The pipeline is one GitHub Actions workflow, [`.github/workflows/ci.yml`](../.gi
 | frontend | Set up Node 22 | Node 22 with npm cache | — |
 | frontend | Test and build SPA | `npm ci --ignore-scripts`, `npm run test` (Vitest component tests, e.g. [MapPage.test.tsx](../frontend/src/MapPage.test.tsx)) and `npm run build` (`tsc` strict type-check, then Vite) | A component test fails, or a type or build error |
 | frontend | Upload the built SPA | `actions/upload-artifact`, kept one day | The SPA was not built |
+| frontend | Lighthouse audit of the login page | Lighthouse 13.8.0 against the built SPA served by `vite preview`, with thresholds on performance, accessibility, best practices and SEO (3.4); the JSON report is kept as an artifact | A score is below its threshold, or the audit fails |
+| frontend | Upload the Lighthouse report | `actions/upload-artifact`, kept 14 days, also when the job fails | — |
+| codeql | Analyze Java/Kotlin and TypeScript/JavaScript | `github/codeql-action`, one matrix entry per language on every pull request and push to `main`; the backend and simulator are compiled and the SARIF is uploaded to GitHub code scanning (3.3) | The build or analysis fails, or the SARIF upload fails |
 | backend | Checkout | `actions/checkout@v4`, full history (`fetch-depth: 0`) so that SonarQube Cloud attributes new code correctly | — |
 | backend | Set up JDK 21 | Temurin JDK 21 with Maven cache | — |
 | backend | Download the built SPA | `actions/download-artifact` into `target/classes/static`, where the Spring Boot tests serve it | The artifact is missing |
@@ -330,7 +335,7 @@ The pipeline is one GitHub Actions workflow, [`.github/workflows/ci.yml`](../.gi
 | simulator | Fleet simulator (tests, Checkstyle, SpotBugs, JaCoCo) | `mvn -B -f simulator/pom.xml verify -Pquality`: the simulator is a separate Maven project; its unit tests, then its broker and Cucumber tests with Mosquitto in Testcontainers, and the same three checks | Same as the quality gate |
 | images | Build and scan both images | `docker build` for the platform and the simulator, then Trivy scans the images, operating system packages included (Q6, 3.4) | A Dockerfile does not build, or an image has a HIGH or CRITICAL with a fix |
 | images | Push the commit-tagged images | Only on a push to `main`, after the scan: the immutable commit tag goes to the GitHub Container Registry | The push fails |
-| result | Check job results | The `needs` results of `backend`, `frontend`, `simulator` and `images`; a skipped or cancelled job fails it | Any of those jobs did not succeed |
+| result | Check job results | The `needs` results of `backend`, `frontend`, `codeql`, `simulator` and `images`; a skipped or cancelled job fails it | Any of those jobs did not succeed |
 
 **How failures reach the author.** A failed job marks the commit and the pull request with a red check, and `CI result` turns red when any job did not succeed; GitHub notifies the person who triggered the run by e-mail and on the web (every member keeps the GitHub notification setting for failed workflow runs enabled); the run summary shows the failed gate conditions and the coverage. The CI badge at the top of the [README](../README.md) shows the status of `main`.
 
