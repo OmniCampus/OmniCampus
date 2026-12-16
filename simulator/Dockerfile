@@ -14,7 +14,8 @@ FROM eclipse-temurin:21-jre
 # finds no HIGH or CRITICAL with a fix in it.
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && rm -f /usr/bin/pebble
 RUN useradd --system --uid 10001 simulator
 WORKDIR /app
 COPY --from=build /build/target/fleet-simulator.jar app.jar

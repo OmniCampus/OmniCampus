@@ -30,7 +30,8 @@ FROM eclipse-temurin:21-jre
 # finds no HIGH or CRITICAL with a fix in it.
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && rm -f /usr/bin/pebble
 # The platform runs as an unprivileged user, as the simulator does.
 RUN useradd --system --uid 10001 omnicampus
 WORKDIR /app
