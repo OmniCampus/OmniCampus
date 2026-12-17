@@ -136,7 +136,7 @@ public class ReservationService {
      * a third no-show creates blocks the new plan too, then asks the payments module for unpaid fines.
      */
     public void expireNoShowAndRequireNoUnpaidFines(String userId) {
-        confirmedOf(userId);
+        expireOverdueNoShow(userId);
         fines.requireNoUnpaidFines(userId);
     }
 
@@ -153,15 +153,20 @@ public class ReservationService {
      */
     @Transactional
     public Optional<Reservation> confirmedOf(String userId) {
-        Instant now = clock.instant();
-        Optional<String> overdue = reservationRepository.findIdByUserIdAndStatusStartedBy(userId,
-            ReservationStatus.CONFIRMED, now.minus(rules.noShowAfter()));
-        if (overdue.isPresent() && noShowExpiry.expire(overdue.get())) {
-            // The id was read without loading the reservation or its bike: this persistence context holds no stale
-            // copy of the bike the expired transaction just freed.
+        if (expireOverdueNoShow(userId)) {
             return Optional.empty();
         }
         return reservationRepository.findByUserIdAndStatus(userId, ReservationStatus.CONFIRMED);
+    }
+
+    /** Expires the user's overdue confirmed reservation as a no-show, in a transaction of its own (BR-09). */
+    private boolean expireOverdueNoShow(String userId) {
+        Instant now = clock.instant();
+        Optional<String> overdue = reservationRepository.findIdByUserIdAndStatusStartedBy(userId,
+            ReservationStatus.CONFIRMED, now.minus(rules.noShowAfter()));
+        // The id was read without loading the reservation or its bike: this persistence context holds no stale
+        // copy of the bike the expired transaction just freed.
+        return overdue.isPresent() && noShowExpiry.expire(overdue.get());
     }
 
     /**
