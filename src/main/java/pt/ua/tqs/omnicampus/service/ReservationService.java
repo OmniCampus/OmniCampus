@@ -144,15 +144,15 @@ public class ReservationService {
      */
     @Transactional
     public Optional<Reservation> confirmedOf(String userId) {
-        Optional<Reservation> confirmed = reservationRepository.findByUserIdAndStatus(userId,
-            ReservationStatus.CONFIRMED);
         Instant now = clock.instant();
-        if (confirmed.isPresent() && confirmed.get().isOverdue(now, rules.noShowAfter())) {
-            // Committed on its own so the no-show and its fine survive a refused start or reservation (BR-09, BR-23).
-            noShowExpiry.expire(confirmed.get().getId());
+        Optional<String> overdue = reservationRepository.findIdByUserIdAndStatusStartedBy(userId,
+            ReservationStatus.CONFIRMED, now.minus(rules.noShowAfter()));
+        if (overdue.isPresent() && noShowExpiry.expire(overdue.get())) {
+            // The id was read without loading the reservation or its bike: this persistence context holds no stale
+            // copy of the bike the expired transaction just freed.
             return Optional.empty();
         }
-        return confirmed;
+        return reservationRepository.findByUserIdAndStatus(userId, ReservationStatus.CONFIRMED);
     }
 
     /**
