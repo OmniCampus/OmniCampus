@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import pt.ua.tqs.omnicampus.analytics.application.TelemetryLag;
 import pt.ua.tqs.omnicampus.domain.Bike;
+import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.DockCharging;
 import pt.ua.tqs.omnicampus.domain.FaultEvent;
 import pt.ua.tqs.omnicampus.domain.TelemetryOutcome;
@@ -88,13 +89,29 @@ public class TelemetryService implements TelemetryPort {
         Instant batteryRoseAt = DockCharging.batteryRoseAt(before.terminalId(), before.batteryPct(),
             before.batteryRoseAt(), reading.terminalId(), reading.batteryPct(), at);
         int updated = bikeRepository.applyTelemetry(before.id(), reading.batteryPct(), reading.charging(),
-            reading.latitude(), reading.longitude(), reading.locked(), terminal, at, batteryRoseAt);
+            reading.latitude(), reading.longitude(), reading.locked(), storedTerminal(before, terminal), at, batteryRoseAt);
         if (updated != 1) {
             return TelemetryOutcome.OUT_OF_ORDER;
         }
         // SLO5: how long after the reading was taken the bike's state was updated (SCRUM-85).
         lag.record(reading.timestamp());
         return TelemetryOutcome.APPLIED;
+    }
+
+    /**
+     * The terminal at which the bike stays docked after this reading. The platform's lifecycle wins for an in-use bike
+     * (its dock is free) and for a reserved bike (its holder picks it up at the reserved terminal): the simulator
+     * does not know when a ride started or a bike was reserved, so its terminalId cannot re-dock or move those bikes.
+     */
+    private Terminal storedTerminal(BikeTelemetryState before, Terminal readingTerminal) {
+        if (before.state() == BikeState.IN_USE) {
+            return null;
+        }
+        if (before.state() == BikeState.RESERVED) {
+            return before.terminalId() == null ? null
+                : terminalRepository.findById(before.terminalId()).orElse(null);
+        }
+        return readingTerminal;
     }
 
     /**
