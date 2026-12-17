@@ -45,6 +45,8 @@ Examples:
 
 ### State of the table in the 81 merged `ai:*` pull requests
 
+As it was when the data was collected. The tables of #54, #55, #56 and #58, counted here as empty, were filled in later the same day with the outcomes in the CSV.
+
 | State | Count | Pull requests |
 |---|---|---|
 | Filled in with findings | 10 | #6, #7, #8, #29, #30, #57, #59, #60, #94, #109 |
@@ -105,7 +107,7 @@ The corrections of SCRUM-81 and SCRUM-45 are in section 6.4 of the QA Manual.
 
 1. **Undeclared AI-drafted reviews.** The reviews of #74, #94, #96 to #103 and #105 to #108 posted from Gabriel Riquito's account were drafted with an AI agent. Twelve of those descriptions say "No separate AI review was run on this pull request", which is not right. The findings of #94 are already in its table.
 2. **#12 was merged with its AI review unanswered.** None of its 14 findings has a reply, and the simulator's main code has not changed since. Three were marked important: a fleet file with missing fields loads with zeros, extra bikes ride forever when there are more bikes than docks, and an MQTT publish can block the simulator.
-3. **#54, #55, #56 and #58** have an AI review and an empty table. The outcomes in the CSV can fill them in, once their authors confirm them.
+3. **#54, #55, #56 and #58** were filled in after the merge, from the commits and the replies. Their author still has to confirm the decisions, above all the 7 rows marked *to confirm by the author* (4 in #54 and 3 in #56).
 
 ## Limits
 
