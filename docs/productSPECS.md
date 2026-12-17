@@ -38,7 +38,7 @@ Limitations of the current version (tag `iter4`):
 
 Limitations of the current deployment (D6):
 
-- **Availability is measured from 2026-12-16.** Prometheus and the blackbox exporter probe `/actuator/health` every 30 s since the observability stack was deployed, so the part of SLO7's evaluation period from 1 December to that date has no samples;
+- **Availability is measured from the first deployment of the observability stack.** Prometheus and the blackbox exporter probe `/actuator/health` every 30 s from that deployment onwards (add the date once it is deployed), so the part of SLO7's evaluation period from 1 December to that date has no samples;
 - **The alert rules have no external notification channel.** Grafana evaluates and displays them and the team follows them in Grafana;
 - **The deployed application answers over HTTP only**, on port 80 through the nginx reverse proxy, with Grafana at `/grafana/`.
 
@@ -364,7 +364,7 @@ The team commits to the following Service Level Objectives. They cover the flows
 | SLO6 | Fines are computed on time | Fines from rides and plans that ended are created within 1 minute | Integration test with a controlled clock |
 | SLO7 | The service is up during the evaluation period | ≥ 99 % of health checks succeed, measured every 30 s from 1 December to the presentation | Prometheus probe of `/actuator/health`, with an alert in Grafana |
 
-*SLO7 measurement note:* the probe was deployed on 2026-12-16, so the figures cover from that date to the presentation (1.2).
+*SLO7 measurement note:* the probe is measured from the first deployment of the observability stack (add the date once it is deployed), so the figures cover from that date to the presentation (1.2).
 
 **Load model.** The targets are sized for the campus: 5 terminals, 120 bikes and about 3,000 registered users, of whom at most a few hundred are active in the morning peak. 50 users reserving at the same moment, and 100 users loading the map, are therefore well above the expected peak. The telemetry rate assumes 100 bikes sending one reading every 5 seconds.
 
@@ -562,7 +562,7 @@ sequenceDiagram
 
 ### 4.4 Deployment view
 
-The application runs on a virtual machine provided by the teaching staff at <http://deti-tqs-07.ua.pt/>. It has been deployed by the pipeline since 2026-12-14. Deployments are made by a GitHub Actions **self-hosted runner** installed on the VM, which pulls work from GitHub, so GitHub never has to connect to the VM. An nginx reverse proxy publishes port 80 and serves the platform and Swagger UI at `/` and Grafana at `/grafana/`; Prometheus and the blackbox exporter stay inside the Docker network. The setup is in [deployment.md](deployment.md).
+The application runs on a virtual machine provided by the teaching staff at <http://deti-tqs-07.ua.pt/>. The platform has been deployed by the pipeline since 2026-12-14; the observability stack is measured from its first deployment (add the date once it is deployed). Deployments are made by a GitHub Actions **self-hosted runner** installed on the VM, which pulls work from GitHub, so GitHub never has to connect to the VM. An nginx reverse proxy publishes port 80 and serves the platform and Swagger UI at `/` and Grafana at `/grafana/`; Prometheus and the blackbox exporter have no published ports, but their aggregate metrics are queryable through Grafana. The setup is in [deployment.md](deployment.md).
 
 ```mermaid
 flowchart TB
@@ -598,9 +598,9 @@ flowchart TB
     USERS["Users and teaching staff"] -->|HTTP| PROXY
 ```
 
-- **Infrastructure as code:** `docker-compose.yml` describes the services. The production override adds the image tags, the secrets taken from the environment, the nginx reverse proxy and the observability services (Prometheus, blackbox exporter and Grafana); only the proxy's port 80 is published, while the database, the MQTT broker, Prometheus and the blackbox exporter stay internal.
+- **Infrastructure as code:** `docker-compose.yml` describes the services. The production override adds the image tags, the secrets taken from the environment, the nginx reverse proxy and the observability services (Prometheus, blackbox exporter and Grafana); only the proxy's port 80 is published, while the database, the MQTT broker, Prometheus and the blackbox exporter have no published ports.
 - **Continuous delivery:** a merge to `main` builds and publishes the images, and a deploy job running on the self-hosted runner pulls them, restarts the services and checks `/actuator/health` through the proxy, the web page, a demo login and the terminals; if a check fails it goes back to the last version that passed. Flyway migrates the schema on start-up. A seed profile loads representative demo data: terminals, bikes, users of every role, plans and a waiting list.
-- **Observability:** Grafana is served at `http://deti-tqs-07.ua.pt/grafana/` with anonymous Viewer access to the *OmniCampus SLOs* dashboard; its admin account is protected by `GRAFANA_ADMIN_PASSWORD`. Alert rules are evaluated in Grafana and shown in its alert list, with no external notification channel.
+- **Observability:** Grafana is served at `http://deti-tqs-07.ua.pt/grafana/` with anonymous Viewer access to the *OmniCampus SLOs* dashboard; the aggregate metrics hold no personal data and anonymous viewers can also query them through Grafana. Its admin account is protected by `GRAFANA_ADMIN_PASSWORD`. Alert rules are evaluated in Grafana and shown in its alert list, with no external notification channel.
 - **Environments:** one production environment for the MVP. A separate staging environment with a promotion step is a valued practice that is not adopted yet (D5).
 
 ---
