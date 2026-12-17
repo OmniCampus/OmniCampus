@@ -33,9 +33,8 @@ Out of scope by decision, as set by the assignment guidelines:
 Limitations of the current version (tag `iter4`):
 
 - **The payment gateway is simulated.** It runs inside the platform, behind the payment port, and the card token decides the answer (authorised, declined, no answer or unavailable). It keeps its answers in memory, so after a restart it no longer knows the charges it answered before. A real gateway needs a new adapter, not changes to the business rules;
-- **Nothing watches the deployed application.** The platform exposes its metrics at `/actuator/prometheus`, but Prometheus, Grafana and the alerts are not deployed, so SLO7 (availability) has no measurements;
 - **SLO5 has no load run yet.** The telemetry lag is measured by the platform, but not with 100 bikes sending a reading every 5 seconds;
-- **The deployed application answers over HTTP only,** on port 8080, with demo data and one instance.
+- **The deployed application answers over HTTP only,** on port 80 through the nginx reverse proxy, with demo data and one instance.
 
 Limitations of the current deployment (D6):
 
