@@ -7,6 +7,7 @@ export default function RegisterPage() {
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [group, setGroup] = useState('STUDENT')
   const [error, setError] = useState<string | null>(null)
   const [registered, setRegistered] = useState<string | null>(null)
 
@@ -20,7 +21,7 @@ export default function RegisterPage() {
     try {
       const response = await api<{ email: string }>('/api/auth/register', {
         method: 'POST',
-        body: JSON.stringify({ fullName, email, password }),
+        body: JSON.stringify({ fullName, email, password, group }),
       })
       setRegistered(response.email)
     } catch (e) {
@@ -65,6 +66,13 @@ export default function RegisterPage() {
                 <label htmlFor="password">Password</label>
                 <input id="password" type="password" autoComplete="new-password" required minLength={8}
                   value={password} onChange={(e) => setPassword(e.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="group">Student or staff</label>
+                <select id="group" value={group} onChange={(e) => setGroup(e.target.value)}>
+                  <option value="STUDENT">Student</option>
+                  <option value="STAFF">Staff</option>
+                </select>
               </div>
               {error && <p className="alert" role="alert">Error: {error}</p>}
               <button className="btn btn-primary" type="submit">Create account</button>
