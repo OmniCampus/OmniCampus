@@ -57,10 +57,13 @@ class NoShowFineIT extends AbstractOmniCampusIT {
     @Autowired
     private MutableClock clock;
 
+    private ApiFixture api;
+
     /** The clock is shared by the test context: start from the real time, whatever another class left. */
     @BeforeEach
     void realClock() {
         clock.reset();
+        api = new ApiFixture(mvc, tokenProvider, jdbc, users);
     }
 
     @AfterEach
@@ -256,6 +259,24 @@ class NoShowFineIT extends AbstractOmniCampusIT {
         mvc.perform(get("/api/bikes/" + bike).header("Authorization", operator()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.state").value("AVAILABLE"));
+    }
+
+    @Test
+    @DisplayName("A third no-show expired while subscribing is refused with unpaid fines (BR-21, BR-23)")
+    void testLazilyExpiredThirdNoShowBlocksSubscription() throws Exception {
+        AppUser rider = user(Role.END_USER);
+        missReservations(rider, 2);
+        String third = reservation(rider);
+        startedMinutesAgo(third, 16);
+        api.noFreePlanBike("ADAPTED_BIKE");
+
+        api.subscribe(rider, "MONTH", "ADAPTED_BIKE")
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("unpaid fines"));
+
+        mvc.perform(get("/api/waiting-list-requests").header("Authorization", bearer(rider)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test
