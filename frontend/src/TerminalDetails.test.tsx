@@ -107,6 +107,17 @@ describe('TerminalDetails', () => {
     expect(screen.queryByRole('link', { name: /report a problem/i })).not.toBeInTheDocument()
   })
 
+  it('does not offer to reserve bikes to staff who cannot reserve', async () => {
+    mocks.api.mockResolvedValue(LIBRARY)
+    mocks.getSession.mockReturnValue({ token: 'token', email: 'op@uvs.example', role: 'OPERATOR' })
+
+    renderDetails()
+
+    await screen.findByRole('heading', { level: 1, name: 'Library' })
+    expect(screen.queryByRole('heading', { name: /reserve a bike/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /reserve uvs-0001/i })).not.toBeInTheDocument()
+  })
+
   it('links back to the map', async () => {
     mocks.api.mockResolvedValue(LIBRARY)
 
