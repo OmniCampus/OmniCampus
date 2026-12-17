@@ -77,6 +77,7 @@ export default function PlanPage() {
   const [cardSaved, setCardSaved] = useState<string | null>(null)
   const [payingPlan, setPayingPlan] = useState<Plan | null>(null)
   const [offerToAccept, setOfferToAccept] = useState<WaitingRequest | null>(null)
+  const [planToClose, setPlanToClose] = useState<Plan | null>(null)
   const version = useRef(0)
 
   const load = useCallback(async () => {
@@ -153,6 +154,7 @@ export default function PlanPage() {
       setError((e as Error).message)
     } finally {
       setBusy(null)
+      setPlanToClose(null)
     }
   }
 
@@ -337,8 +339,8 @@ export default function PlanPage() {
                             </button>
                           )}
                           {plan.status === 'ACTIVE' && (
-                            <button className="btn btn-ghost" type="button" disabled={busy === `close-${plan.id}`}
-                              onClick={() => closePlan(plan)}>
+                            <button className="btn btn-ghost" type="button"
+                              onClick={() => setPlanToClose(plan)}>
                               Close the plan
                             </button>
                           )}
@@ -437,6 +439,31 @@ export default function PlanPage() {
                 onCard={(cardToken) => acceptOfferWithCard(offerToAccept, cardToken)}
                 onCancel={() => setOfferToAccept(null)}
               />
+            </div>
+          </section>
+        </div>
+      )}
+
+      {planToClose && (
+        <div className="modal-backdrop">
+          <section className="panel payment-modal" role="dialog" aria-modal="true" aria-labelledby="close-plan-heading">
+            <div className="panel-head"><h2 id="close-plan-heading">Close this plan?</h2><span>{planToClose.frameNumber}</span></div>
+            <div className="section-body">
+              <p className="notice">
+                Closing the plan ends it now and cannot be undone. The plan price is not refunded. The deposit is not
+                returned immediately: the operator inspects the returned bike first, and any damage or late-return
+                fines are taken from the deposit; what is left is returned to you.
+              </p>
+              <div className="actions">
+                <button className="btn btn-primary" type="button" disabled={busy === `close-${planToClose.id}`}
+                  onClick={() => { void closePlan(planToClose) }}>
+                  {busy === `close-${planToClose.id}` ? 'Closing…' : 'Close the plan now'}
+                </button>
+                <button className="btn btn-ghost" type="button" disabled={busy === `close-${planToClose.id}`}
+                  onClick={() => setPlanToClose(null)}>
+                  Keep the plan
+                </button>
+              </div>
             </div>
           </section>
         </div>

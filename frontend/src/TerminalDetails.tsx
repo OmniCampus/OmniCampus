@@ -268,10 +268,12 @@ export default function TerminalDetails() {
                           <b>Reserve {bike.frameNumber}</b>
                           <span>{typeText(bike.type)} · {bike.batteryPct === null ? 'battery unknown' : `${bike.batteryPct}%`}</span>
                         </button>
-                        <button className="btn btn-primary" type="button" disabled={startingNow === bike.id}
-                          aria-label={`Start now with ${bike.frameNumber}`} onClick={() => { void startNow(bike) }}>
-                          {startingNow === bike.id ? 'Starting…' : 'Start now'}
-                        </button>
+                        {session.role === 'END_USER' && (
+                          <button className="btn btn-primary" type="button" disabled={startingNow === bike.id}
+                            aria-label={`Start now with ${bike.frameNumber}`} onClick={() => { void startNow(bike) }}>
+                            {startingNow === bike.id ? 'Starting…' : 'Start now'}
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>
