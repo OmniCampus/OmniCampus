@@ -153,6 +153,16 @@ class NoShowFineIT extends AbstractOmniCampusIT {
         jdbc.update("UPDATE fines SET status = 'PAID' WHERE user_id = ?", rider.getId());
     }
 
+    /** The refused request left its no-show and the fine it created committed, visible on the fines list. */
+    private void assertNoShowAndFineKept(AppUser rider, String reservation) throws Exception {
+        assertThat(jdbc.queryForObject("SELECT status FROM reservations WHERE id = ?", String.class, reservation))
+            .isEqualTo("NO_SHOW");
+        String fines = finesOf(rider);
+        assertThat(JsonPath.<List<Object>>read(fines, "$[?(@.type == 'NO_SHOW')]")).hasSize(1);
+        assertThat(JsonPath.<List<String>>read(fines, "$[?(@.type == 'NO_SHOW')].reservationId"))
+            .containsExactly(reservation);
+    }
+
     @Test
     @DisplayName("The third no-show within the window is fined 2.00 EUR (BR-21)")
     void testThirdNoShowIsFined() throws Exception {
@@ -188,9 +198,7 @@ class NoShowFineIT extends AbstractOmniCampusIT {
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.detail").value("unpaid fines"));
 
-        assertThat(jdbc.queryForObject("SELECT status FROM reservations WHERE id = ?", String.class, reservation))
-            .isEqualTo("NO_SHOW");
-        assertThat(JsonPath.<List<Object>>read(finesOf(rider), "$")).hasSize(1);
+        assertNoShowAndFineKept(rider, reservation);
         assertThat(jdbc.queryForObject("SELECT state FROM bikes WHERE id = ?", String.class, bike))
             .isEqualTo("AVAILABLE");
     }
@@ -236,6 +244,8 @@ class NoShowFineIT extends AbstractOmniCampusIT {
                     .formatted(availableBike(), start, start.plus(Duration.ofMinutes(30)))))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.detail").value("unpaid fines"));
+
+        assertNoShowAndFineKept(rider, third);
     }
 
     @Test
@@ -253,6 +263,7 @@ class NoShowFineIT extends AbstractOmniCampusIT {
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.detail").value("unpaid fines"));
 
+        assertNoShowAndFineKept(rider, third);
         mvc.perform(get("/api/rides").header("Authorization", bearer(rider)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(0));
@@ -274,6 +285,7 @@ class NoShowFineIT extends AbstractOmniCampusIT {
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.detail").value("unpaid fines"));
 
+        assertNoShowAndFineKept(rider, third);
         mvc.perform(get("/api/waiting-list-requests").header("Authorization", bearer(rider)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(0));
