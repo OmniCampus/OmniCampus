@@ -6,36 +6,29 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-import org.springframework.security.crypto.password.PasswordEncoder;
-
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
-import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.domain.UserGroup;
-import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import tools.jackson.databind.JsonNode;
 
 /** Steps of SCRUM-67: end users declare priority criteria and the client manager verifies them. */
 public class PriorityProfileSteps {
 
-    private static final String PASSWORD = "securepassword123";
     private static final String OWNER_NAME = "Priority Owner";
 
     private final ApiSession api;
-    private final AppUserRepository users;
-    private final PasswordEncoder encoder;
+    private final FleetFixture fleet;
 
     private String ownerEmail;
     private String ownerToken;
     private String managerToken;
     private String claimId;
 
-    public PriorityProfileSteps(ApiSession api, AppUserRepository users, PasswordEncoder encoder) {
+    public PriorityProfileSteps(ApiSession api, FleetFixture fleet) {
         this.api = api;
-        this.users = users;
-        this.encoder = encoder;
+        this.fleet = fleet;
     }
 
     @Given("I am registered as a student")
@@ -50,7 +43,7 @@ public class PriorityProfileSteps {
 
     @Given("another end user declared reduced mobility")
     public void anotherEndUserDeclaredReducedMobility() {
-        logIn(seed(newEmail("other"), UserGroup.STUDENT, Role.END_USER));
+        logIn(register("other", UserGroup.STUDENT));
         declare("REDUCED_MOBILITY");
         assertThat(api.status()).isEqualTo(201);
     }
@@ -94,7 +87,7 @@ public class PriorityProfileSteps {
 
     @When("I am an operator")
     public void iAmAnOperator() {
-        logIn(seed(newEmail("operator"), UserGroup.STAFF, Role.OPERATOR));
+        logIn(fleet.newUser(Role.OPERATOR, "Operator").getEmail());
     }
 
     @When("I try to read the pending claims")
@@ -134,16 +127,17 @@ public class PriorityProfileSteps {
     }
 
     private void registerOwner(UserGroup group) {
-        String email = newEmail("owner");
-        Map<String, Object> body = new HashMap<>();
-        body.put("email", email);
-        body.put("fullName", OWNER_NAME);
-        body.put("password", PASSWORD);
-        body.put("group", group.name());
-        api.send("POST", "/api/auth/register", body);
+        ownerEmail = register("owner", group);
+        ownerToken = logIn(ownerEmail);
+    }
+
+    /** Registers an end user of the group through the API; returns their email. */
+    private String register(String prefix, UserGroup group) {
+        String email = prefix + "-" + UUID.randomUUID() + "@uvs.example";
+        api.send("POST", "/api/auth/register", Map.of("email", email, "fullName", OWNER_NAME,
+            "password", FleetFixture.PASSWORD, "group", group.name()));
         assertThat(api.status()).isEqualTo(201);
-        ownerEmail = email;
-        ownerToken = logIn(email);
+        return email;
     }
 
     private void declareAsOwner(String criterion) {
@@ -187,33 +181,18 @@ public class PriorityProfileSteps {
 
     private String managerToken() {
         if (managerToken == null) {
-            managerToken = logIn(seed(newEmail("manager"), UserGroup.STAFF, Role.CLIENT_MANAGER));
+            managerToken = logIn(fleet.newUser(Role.CLIENT_MANAGER, "Client Manager").getEmail());
         }
         return managerToken;
     }
 
-    /**
-     * Seeds one account directly and signs it in through the API like the client would. This is the one place a step
-     * writes to the database (QA Manual 5.3): only registration exists, and it creates nothing but an END_USER, so the
-     * operator, the client manager and the other end user cannot be created over REST; every assertion still goes
-     * through the API.
-     */
-    private String seed(String email, UserGroup group, Role role) {
-        return users.save(new AppUser(UUID.randomUUID().toString(), email, encoder.encode(PASSWORD), OWNER_NAME,
-            role, group)).getEmail();
-    }
-
     /** The single credentials -> login -> token sequence of these steps. */
     private String logIn(String email) {
-        api.credentials(email, PASSWORD);
-        api.send("POST", "/api/auth/login", Map.of("email", email, "password", PASSWORD));
+        api.credentials(email, FleetFixture.PASSWORD);
+        api.send("POST", "/api/auth/login", Map.of("email", email, "password", FleetFixture.PASSWORD));
         assertThat(api.status()).isEqualTo(200);
         String token = api.json().get("token").asString();
         api.token(token);
         return token;
-    }
-
-    private static String newEmail(String prefix) {
-        return prefix + "-" + UUID.randomUUID() + "@uvs.example";
     }
 }

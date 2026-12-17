@@ -11,8 +11,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import org.springframework.jdbc.core.JdbcTemplate;
-
 import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
@@ -23,8 +21,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Steps of SCRUM-55: applicants register, declare their criteria and have them verified through the API, ask for a
- * plan, and a plan bike that becomes free is offered by tier, then by time of request (BR-16, BR-17). The client
- * manager is seeded through the fleet fixture, the exception of QA Manual 5.3.
+ * plan, and a plan bike that becomes free is offered by tier, then by time of request (BR-16, BR-17).
  */
 public class PriorityQueueSteps {
 
@@ -38,7 +35,6 @@ public class PriorityQueueSteps {
     private final ApiSession api;
     private final FleetFixture fleet;
     private final MutableClock clock;
-    private final JdbcTemplate jdbc;
 
     /** The applicants of the scenario, by label ("tier 2", "09:00", ...), with their tokens. */
     private final Map<String, String> applicants = new LinkedHashMap<>();
@@ -47,11 +43,10 @@ public class PriorityQueueSteps {
     private String profile;
     private String freeBike;
 
-    public PriorityQueueSteps(ApiSession api, FleetFixture fleet, MutableClock clock, JdbcTemplate jdbc) {
+    public PriorityQueueSteps(ApiSession api, FleetFixture fleet, MutableClock clock) {
         this.api = api;
         this.fleet = fleet;
         this.clock = clock;
-        this.jdbc = jdbc;
     }
 
     @After("@SCRUM-55")
@@ -166,8 +161,8 @@ public class PriorityQueueSteps {
      * free plan bikes and waiting requests behind; none of them needs them later.
      */
     private void scarce(String type) {
+        fleet.emptyWaitingList(type);
         fleet.noFreePlanBike(type);
-        jdbc.update("DELETE FROM waiting_list_requests WHERE bike_type = ? AND status = 'WAITING'", type);
     }
 
     private void at(LocalDate day, LocalTime time) {
