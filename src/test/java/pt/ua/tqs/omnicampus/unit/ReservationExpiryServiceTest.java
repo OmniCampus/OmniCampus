@@ -207,7 +207,8 @@ class ReservationExpiryServiceTest {
     @DisplayName("Starting a ride after the 15 minutes finds no reservation: it expired as NO_SHOW (BR-09)")
     void testConfirmedOfOverdue() {
         Reservation mine = reservation("r-1", "u-1", NOW.minus(NO_SHOW_AFTER));
-        when(reservations.findByUserIdAndStatus("u-1", ReservationStatus.CONFIRMED)).thenReturn(Optional.of(mine));
+        when(reservations.findIdByUserIdAndStatusStartedBy("u-1", ReservationStatus.CONFIRMED,
+            NOW.minus(NO_SHOW_AFTER))).thenReturn(Optional.of("r-1"));
         when(reservations.findByIdWithBike("r-1")).thenReturn(Optional.of(mine));
         when(policy.noShowWindow()).thenReturn(Duration.ofDays(30));
         when(reservations.countByUserIdAndStatusAndStartAtGreaterThanEqual("u-1", ReservationStatus.NO_SHOW,
@@ -216,6 +217,7 @@ class ReservationExpiryServiceTest {
         assertThat(service.confirmedOf("u-1")).isEmpty();
         assertThat(mine.getStatus()).isEqualTo(ReservationStatus.NO_SHOW);
         assertThat(mine.getBike().getState()).isEqualTo(BikeState.AVAILABLE);
+        verify(reservations, never()).findByUserIdAndStatus(any(), any());
         verify(reservations).saveAndFlush(mine);
         verify(events).publishEvent(new NoShowRecorded("r-1", "u-1", 3));
     }
@@ -224,6 +226,8 @@ class ReservationExpiryServiceTest {
     @DisplayName("Within the 15 minutes the reservation is still the user's, ready for their ride")
     void testConfirmedOfInTime() {
         Reservation mine = reservation("r-1", "u-1", NOW.minus(NO_SHOW_AFTER).plusSeconds(1));
+        when(reservations.findIdByUserIdAndStatusStartedBy("u-1", ReservationStatus.CONFIRMED,
+            NOW.minus(NO_SHOW_AFTER))).thenReturn(Optional.empty());
         when(reservations.findByUserIdAndStatus("u-1", ReservationStatus.CONFIRMED)).thenReturn(Optional.of(mine));
 
         assertThat(service.confirmedOf("u-1")).contains(mine);
@@ -236,7 +240,8 @@ class ReservationExpiryServiceTest {
         Reservation old = reservation("r-1", "u-1", NOW.minus(Duration.ofMinutes(20)));
         Bike bike = bike("b-9", BikeState.AVAILABLE);
         when(users.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(ines));
-        when(reservations.findByUserIdAndStatus("u-1", ReservationStatus.CONFIRMED)).thenReturn(Optional.of(old));
+        when(reservations.findIdByUserIdAndStatusStartedBy("u-1", ReservationStatus.CONFIRMED,
+            NOW.minus(NO_SHOW_AFTER))).thenReturn(Optional.of("r-1"));
         when(reservations.findByIdWithBike("r-1")).thenReturn(Optional.of(old));
         when(bikes.findById("b-9")).thenReturn(Optional.of(bike));
 

@@ -20,7 +20,9 @@ import pt.ua.tqs.omnicampus.repository.ReservationRepository;
 
 /**
  * BR-09: an overstay reservation expires as a NO_SHOW and its bike is released, in a transaction of its own so the
- * no-show and the fine of BR-21 survive a refused start or reservation (BR-23).
+ * no-show and the fine of BR-21 survive a refused start or reservation (BR-23). Because the caller keeps its
+ * transaction and connection while this one runs, a caller on this path uses two connections at once; that is fine
+ * for our load.
  */
 @Service
 public class ReservationNoShowExpiry {

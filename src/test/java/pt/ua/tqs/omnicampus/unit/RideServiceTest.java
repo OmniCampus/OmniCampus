@@ -156,7 +156,8 @@ class RideServiceTest {
         Instant start = NOW.minus(Duration.ofMinutes(20));
         Reservation overdue = Reservation.confirm("r-1", "u-1", bike,
             new ReservationPeriod(start, start.plus(Duration.ofHours(1))), start.minusSeconds(600));
-        when(reservations.findByUserIdAndStatus("u-1", ReservationStatus.CONFIRMED)).thenReturn(Optional.of(overdue));
+        when(reservations.findIdByUserIdAndStatusStartedBy("u-1", ReservationStatus.CONFIRMED,
+            NOW.minus(Duration.ofMinutes(15)))).thenReturn(Optional.of("r-1"));
         when(reservations.findByIdWithBike("r-1")).thenReturn(Optional.of(overdue));
         when(policy.noShowWindow()).thenReturn(Duration.ofDays(30));
         when(reservations.countByUserIdAndStatusAndStartAtGreaterThanEqual("u-1", ReservationStatus.NO_SHOW,
