@@ -131,6 +131,15 @@ public class ReservationService {
         fines.requireNoUnpaidFines(userId);
     }
 
+    /**
+     * BR-23 for a plan or waiting-list request: expires an overdue reservation as a no-show first, so the fine that
+     * a third no-show creates blocks the new plan too, then asks the payments module for unpaid fines.
+     */
+    public void expireNoShowAndRequireNoUnpaidFines(String userId) {
+        confirmedOf(userId);
+        fines.requireNoUnpaidFines(userId);
+    }
+
     /** BR-04: the bike type must be allowed for the group of the user who is about to reserve or ride it. */
     public void requireBikeTypeAllowed(AppUser user, Bike bike) {
         if (!policy.allowedBikeTypes(user.getUserGroup()).contains(bike.getType())) {

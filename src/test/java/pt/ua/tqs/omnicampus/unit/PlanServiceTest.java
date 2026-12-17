@@ -37,7 +37,6 @@ import pt.ua.tqs.omnicampus.domain.PlanBikeFreed;
 import pt.ua.tqs.omnicampus.domain.PriorityTier;
 import pt.ua.tqs.omnicampus.dto.BikeResponse;
 import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
-import pt.ua.tqs.omnicampus.payments.application.FineService;
 import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts.ChargeStep;
 import pt.ua.tqs.omnicampus.payments.application.PaymentService;
 import pt.ua.tqs.omnicampus.payments.domain.PaymentGatewayUnavailableException;
@@ -72,7 +71,6 @@ class PlanServiceTest {
     private final WaitingListRepository waiting = mock(WaitingListRepository.class);
     private final BikeService bikes = mock(BikeService.class);
     private final UserService users = mock(UserService.class);
-    private final FineService fines = mock(FineService.class);
     private final ReservationService reservations = mock(ReservationService.class);
     private final PriorityClaimService claims = mock(PriorityClaimService.class);
     private final PlanCheckout checkout = mock(PlanCheckout.class);
@@ -81,8 +79,8 @@ class PlanServiceTest {
         new BigDecimal("100.00"), Duration.ofHours(48),
         List.of(LocalDate.parse("2027-02-05")), List.of(LocalDate.parse("2027-07-31")), Duration.ofHours(48));
     private final PolicyService policy = mock(PolicyService.class);
-    private final PlanService service = new PlanService(plans, waiting, bikes, users, fines, reservations, claims,
-        policy, checkout, payments, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final PlanService service = new PlanService(plans, waiting, bikes, users, reservations, claims, policy,
+        checkout, payments, Clock.fixed(NOW, ZoneOffset.UTC));
     private final BikeResponse bike = new BikeResponse("b-1", "UVS-0042", BikeType.E_BIKE, BikeUsage.PLAN,
         BikeState.RESERVED, "t-1", 80, true, 40.6, -8.6, true, NOW);
 
@@ -142,12 +140,12 @@ class PlanServiceTest {
     @Test
     @DisplayName("Subscribing asks the payments module's one unpaid-fine check before any bike is held (BR-23)")
     void testUnpaidFines() {
-        doThrow(new BusinessRuleViolationException("unpaid fines")).when(fines).requireNoUnpaidFines("u-1");
+        doThrow(new BusinessRuleViolationException("unpaid fines")).when(reservations).expireNoShowAndRequireNoUnpaidFines("u-1");
 
         assertThatThrownBy(() -> service.subscribe(EMAIL, new SubscribeRequest(PlanType.MONTH, BikeType.E_BIKE)))
             .isInstanceOf(BusinessRuleViolationException.class)
             .hasMessage("unpaid fines");
-        verify(fines).requireNoUnpaidFines("u-1");
+        verify(reservations).expireNoShowAndRequireNoUnpaidFines("u-1");
         verify(bikes, never()).holdFreePlanBike(any());
         verify(waiting, never()).save(any());
     }

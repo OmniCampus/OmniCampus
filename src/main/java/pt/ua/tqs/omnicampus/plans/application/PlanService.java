@@ -24,7 +24,6 @@ import pt.ua.tqs.omnicampus.domain.PlanBikeFreed;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.dto.BikeResponse;
 import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
-import pt.ua.tqs.omnicampus.payments.application.FineService;
 import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts.ChargeStep;
 import pt.ua.tqs.omnicampus.payments.application.PaymentService;
 import pt.ua.tqs.omnicampus.payments.domain.PaymentGatewayUnavailableException;
@@ -66,7 +65,6 @@ public class PlanService {
     private final WaitingListRepository waitingList;
     private final BikeService bikes;
     private final UserService users;
-    private final FineService fines;
     private final ReservationService reservations;
     private final PriorityClaimService claims;
     private final PolicyService policy;
@@ -75,14 +73,12 @@ public class PlanService {
     private final Clock clock;
 
     public PlanService(RentalPlanRepository planRepository, WaitingListRepository waitingList, BikeService bikes,
-                       UserService users, FineService fines, ReservationService reservations,
-                       PriorityClaimService claims, PolicyService policy, PlanCheckout checkout, PaymentService payments,
-                       Clock clock) {
+                       UserService users, ReservationService reservations, PriorityClaimService claims,
+                       PolicyService policy, PlanCheckout checkout, PaymentService payments, Clock clock) {
         this.planRepository = planRepository;
         this.waitingList = waitingList;
         this.bikes = bikes;
         this.users = users;
-        this.fines = fines;
         this.reservations = reservations;
         this.claims = claims;
         this.policy = policy;
@@ -104,10 +100,8 @@ public class PlanService {
             || waitingList.existsByUserIdAndStatusIn(userId, OPEN_REQUESTS)) {
             throw new BusinessRuleViolationException(ACTIVE_PLAN);
         }
-        // An overdue reservation expires as a no-show here, before the fine check, so a third no-show blocks the plan.
-        reservations.confirmedOf(userId);
-        // BR-23: the same check refuses a plan and a place in the waiting list.
-        fines.requireNoUnpaidFines(userId);
+        // BR-23: the same check expires a late no-show first and refuses a plan or a place in the waiting list.
+        reservations.expireNoShowAndRequireNoUnpaidFines(userId);
         Instant now = clock.instant();
         LocalDate today = LocalDate.ofInstant(now, policy.timeZone());
         // Checked before a bike is held: a date outside the calendar is refused for everyone.
@@ -301,8 +295,7 @@ public class PlanService {
     @Transactional
     public PlanResponse acceptOffer(String email, String offerId) {
         WaitingListRequest offer = lockedOfferOf(email, offerId);
-        reservations.confirmedOf(offer.getUserId());
-        fines.requireNoUnpaidFines(offer.getUserId());
+        reservations.expireNoShowAndRequireNoUnpaidFines(offer.getUserId());
         Instant now = clock.instant();
         String bikeId = offer.getOfferedBikeId();
         offer.accept(now);
