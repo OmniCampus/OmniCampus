@@ -200,11 +200,16 @@ public class PlanService {
         };
     }
 
-    /** The user's active plan of this bike, if they hold one: they ride it without a reservation (BR-13). */
+    /**
+     * The user's active plan of this bike, if they hold one and it has not ended: they ride it without a reservation
+     * (BR-13). An ended plan still waits for its close or late-return fine, but it can no longer start a ride.
+     */
     @Transactional(readOnly = true)
     public Optional<ActivePlan> activePlanOf(String userId, String bikeId) {
+        Instant now = clock.instant();
         return planRepository.findByUserIdAndBikeIdAndStatus(userId, bikeId, PlanStatus.ACTIVE)
-            .map(plan -> new ActivePlan(plan.getId(), plan.dueAt(policy.timeZone())));
+            .map(plan -> new ActivePlan(plan.getId(), plan.dueAt(policy.timeZone())))
+            .filter(plan -> plan.endsAt().isAfter(now));
     }
 
     /** Whether the bike is held for a plan of the user: awaiting payment, active or past its last day (SCRUM-75). */
