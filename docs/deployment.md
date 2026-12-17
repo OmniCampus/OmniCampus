@@ -11,7 +11,7 @@ After each merge to `main`, the [CI workflow](../.github/workflows/ci.yml) tests
    curl -sI https://ghcr.io | head -1
    ```
 
-2. Install [Docker Engine with the Compose plugin](https://docs.docker.com/engine/install/). `docker compose version` must be 2.24 or later.
+2. Install [Docker Engine with the Compose plugin](https://docs.docker.com/engine/install/). `docker compose version` must be 2.24.4 or later, because the production override uses `ports: !reset []`; `scripts/deploy.sh` checks it before deploying.
 3. Create a user for the runner. It has no password login and no `sudo`; being in the `docker` group is what lets it deploy, and is as powerful as root, so nothing else should live on this VM:
 
    ```bash
@@ -49,6 +49,8 @@ The repository is public, and a self-hosted runner executes what a workflow tell
    only moves test money: use Stripe test cards such as `4242 4242 4242 4242` (success),
    `4000 0000 0000 0002` (declined) with any future expiry and any CVC.
 
+   Add `GRAFANA_ADMIN_PASSWORD` to the `production` environment **before** merging the observability stack to `main` and before any deploy: `scripts/deploy.sh` stops with `not set: GRAFANA_ADMIN_PASSWORD` if it is missing, and [docker-compose.prod.yml](../docker-compose.prod.yml) refuses to start Grafana without it. Do not put the value in the repository.
+
 ## 3. Register the runner (once)
 
 *Settings → Actions → Runners → New self-hosted runner → Linux* shows the download commands and a token that is valid for one hour. Run them as `github-runner`, and add our label:
@@ -73,6 +75,8 @@ The runner shows as *Idle* on the same page.
 `STRIPE_PUBLISHABLE_KEY` with your Stripe test publishable key (`pk_test_...`). The next merge to `main`
 deploys. To deploy without waiting for one, re-run all the jobs of the last run of `main` (the `images` job
 needs the publishable-key variable set before the rebuilt SPA can show the Stripe card box).
+
+Before merging or deploying a change that adds observability, confirm that the `production` environment has the `GRAFANA_ADMIN_PASSWORD` secret: the deploy job fails before starting the stack without it.
 
 When the run is green, open `http://<vm>/`, `http://<vm>/swagger-ui.html` and `http://<vm>/grafana/` from outside the VM, put the links in the [README](../README.md), and start the **Load tests** workflow (QA Manual 5.4).
 

@@ -2,7 +2,7 @@
 #   docker compose -p omnicampus -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
 # It runs the images published by the Delivery workflow instead of building them, takes the secrets from the
 # environment (the deploy job passes the repository secrets), keeps the database and the broker off the network,
-# and restarts the services with the VM. Needs Docker Compose 2.24 or later (!reset).
+# and restarts the services with the VM. Needs Docker Compose 2.24.4 or later (!reset).
 services:
   db:
     environment:

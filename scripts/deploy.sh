@@ -33,6 +33,13 @@ if [ "${#missing[@]}" -gt 0 ]; then
   exit 1
 fi
 
+# `ports: !reset []` in the production override needs Docker Compose 2.24.4 or later.
+compose_version=$(docker compose version --short 2>/dev/null || true)
+if [ -z "$compose_version" ] || [ "$(printf '%s\n%s\n' "2.24.4" "$compose_version" | sort -V | head -n 1)" != "2.24.4" ]; then
+  echo "::error::Docker Compose 2.24.4 or later is required (found '${compose_version:-none}'), see docs/deployment.md"
+  exit 1
+fi
+
 compose=(docker compose -p omnicampus -f docker-compose.yml -f docker-compose.prod.yml)
 if [ -n "${COMPOSE_EXTRA:-}" ]; then
   compose+=(-f "$COMPOSE_EXTRA")
