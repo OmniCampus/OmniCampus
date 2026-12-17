@@ -99,15 +99,15 @@ public class TelemetryService implements TelemetryPort {
     }
 
     /**
-     * The terminal at which the bike stays docked after this reading. The platform's lifecycle wins for an in-use bike
-     * (its dock is free) and for a reserved bike (its holder picks it up at the reserved terminal): the simulator
-     * does not know when a ride started or a bike was reserved, so its terminalId cannot re-dock or move those bikes.
+     * The terminal at which the bike stays docked after this reading. An in-use bike is never docked (its dock is
+     * free), and a reserved bike that reports no terminal keeps the reserved terminal where its holder picks it up:
+     * the simulator does not know when a ride started or a bike was reserved.
      */
     private Terminal storedTerminal(BikeTelemetryState before, Terminal readingTerminal) {
         if (before.state() == BikeState.IN_USE) {
             return null;
         }
-        if (before.state() == BikeState.RESERVED) {
+        if (before.state() == BikeState.RESERVED && readingTerminal == null) {
             return before.terminalId() == null ? null
                 : terminalRepository.findById(before.terminalId()).orElse(null);
         }
