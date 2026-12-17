@@ -85,6 +85,15 @@ describe('TerminalDetails', () => {
     await waitFor(() => expect(heading).toHaveFocus())
   })
 
+  it('counts every docked bike, also the types the server hides from this group', async () => {
+    // A student restricted from cargo bikes sees one e-bike listed, but two docks hold bikes: 12 docks, 10 free.
+    mocks.api.mockResolvedValue({ ...LIBRARY, freeDocks: 10, bikes: [LIBRARY.bikes[0]] })
+
+    renderDetails()
+
+    expect(await screen.findByText('2 docked · 10 free')).toBeInTheDocument()
+  })
+
   it('says when no bike is in the docks', async () => {
     mocks.api.mockResolvedValue({ ...LIBRARY, freeDocks: 12, bikes: [] })
 
