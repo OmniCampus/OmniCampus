@@ -364,6 +364,23 @@ class PlanServiceTest {
     }
 
     @Test
+    @DisplayName("Accepting an offer expires an overdue no-show and checks unpaid fines before holding the bike (BR-23)")
+    void testAcceptOfferUnpaidFines() {
+        WaitingListRequest offer = offeredRequest("w-1", "u-1");
+        when(users.idOf(EMAIL)).thenReturn("u-1");
+        when(waiting.findByIdForUpdate("w-1")).thenReturn(Optional.of(offer));
+        doThrow(new BusinessRuleViolationException("unpaid fines"))
+            .when(reservations).expireNoShowAndRequireNoUnpaidFines("u-1");
+
+        assertThatThrownBy(() -> service.acceptOffer(EMAIL, "w-1"))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("unpaid fines");
+        verify(reservations).expireNoShowAndRequireNoUnpaidFines("u-1");
+        verify(bikes, never()).get(any());
+        verify(checkout, never()).requireCard(any());
+    }
+
+    @Test
     @DisplayName("An offer can only be answered by its applicant (BR-02)")
     void testOnlyItsApplicantAnswers() {
         when(users.idOf(EMAIL)).thenReturn("u-1");
