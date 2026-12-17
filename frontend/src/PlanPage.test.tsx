@@ -211,6 +211,7 @@ describe('PlanPage', () => {
 
     const dialog = screen.getByRole('dialog', { name: /close this plan/i })
     expect(within(dialog).getByText(/cannot be undone/i)).toBeInTheDocument()
+    expect(within(dialog).getByText(/starts the deposit return/i)).toBeInTheDocument()
     expect(within(dialog).getByText(/operator inspects the returned bike/i)).toBeInTheDocument()
     expect(within(dialog).getByText(/returned to you/i)).toBeInTheDocument()
     expect(mocks.api).not.toHaveBeenCalledWith('/api/plans/e-1/close', { method: 'POST' })
