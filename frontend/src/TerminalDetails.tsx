@@ -253,6 +253,7 @@ export default function TerminalDetails() {
             )}
           </section>
 
+          {session.role === 'END_USER' && (
           <section className="panel reserve-panel" aria-labelledby="reserve-heading">
             <div className="panel-head"><h2 id="reserve-heading">Reserve a bike</h2><span>Free</span></div>
             <div className="section-body">
@@ -306,18 +307,19 @@ export default function TerminalDetails() {
                 </form>
               )}
 
-              {reservation && (
-                <div className="reserve-confirmed">
-                  <p role="status">Reservation confirmed for {reservation.frameNumber}.</p>
-                  <p>
-                    Pick up by {new Date(reservationStart).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' })},
-                    return by {when(new Date(reservationEnd).toISOString())}.
-                  </p>
-                  <Link to="/activity">Go to my activity</Link>
-                </div>
-              )}
-            </div>
-          </section>
+                {reservation && (
+                  <div className="reserve-confirmed">
+                    <p role="status">Reservation confirmed for {reservation.frameNumber}.</p>
+                    <p>
+                      Pick up by {new Date(reservationStart).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' })},
+                      return by {when(new Date(reservationEnd).toISOString())}.
+                    </p>
+                    <Link to="/activity">Go to my activity</Link>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
         </>
       )}
     </Layout>
