@@ -209,20 +209,43 @@ describe('PlanPage', () => {
     expect(screen.getByText(/goes back after the operator inspects the returned bike/i)).toBeInTheDocument()
     fireEvent.click(close)
 
+    const dialog = screen.getByRole('dialog', { name: /close this plan/i })
+    expect(within(dialog).getByText(/cannot be undone/i)).toBeInTheDocument()
+    expect(within(dialog).getByText(/operator inspects the returned bike/i)).toBeInTheDocument()
+    expect(within(dialog).getByText(/returned to you/i)).toBeInTheDocument()
+    expect(mocks.api).not.toHaveBeenCalledWith('/api/plans/e-1/close', { method: 'POST' })
+    fireEvent.click(within(dialog).getByRole('button', { name: /close the plan now/i }))
+
     await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/plans/e-1/close', { method: 'POST' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
-  it('lets an active plan be closed early (US-13)', async () => {
+  it('lets an active plan be closed early after confirming (US-13)', async () => {
     mocks.api.mockImplementation((path: string) => path === '/api/plans/l-1/close'
       ? Promise.resolve({ ...LATER_PLAN, status: 'CLOSED' })
       : path === '/api/plans' ? Promise.resolve([LATER_PLAN]) : Promise.resolve([]))
 
     renderPage()
-    const close = await screen.findByRole('button', { name: /close the plan/i })
-    fireEvent.click(close)
+    fireEvent.click(await screen.findByRole('button', { name: /close the plan/i }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: /close this plan/i }))
+      .getByRole('button', { name: /close the plan now/i }))
 
     await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/plans/l-1/close', { method: 'POST' }))
     expect(await screen.findByText('closed')).toBeInTheDocument()
+  })
+
+  it('keeps the plan when the close confirmation is cancelled', async () => {
+    mocks.api.mockImplementation((path: string) => path === '/api/plans'
+      ? Promise.resolve([LATER_PLAN]) : Promise.resolve([]))
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /close the plan/i }))
+    const dialog = screen.getByRole('dialog', { name: /close this plan/i })
+    fireEvent.click(within(dialog).getByRole('button', { name: /keep the plan/i }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(mocks.api).not.toHaveBeenCalledWith('/api/plans/l-1/close', { method: 'POST' })
+    expect(screen.getByRole('button', { name: /close the plan/i })).toBeInTheDocument()
   })
 
   it('offers to renew only when the server says the plan is renewable, and renews it', async () => {

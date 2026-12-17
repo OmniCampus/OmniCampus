@@ -179,6 +179,17 @@ describe('TerminalDetails', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('unpaid fines')
   })
 
+  it.each(['OPERATOR', 'TECHNICIAN', 'CLIENT_MANAGER', 'ADMIN'])(
+    'does not offer an immediate ride start to %s', async (role) => {
+      mocks.getSession.mockReturnValue({ token: 'token', email: 'staff@uvs.example', role })
+      mocks.api.mockResolvedValue(LIBRARY)
+
+      renderDetails()
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'Library' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /start now/i })).not.toBeInTheDocument()
+    })
+
   it('shows the server message when the reservation is rejected', async () => {
     mocks.api.mockImplementation((path: string) =>
       path === '/api/terminals/lib' ? Promise.resolve(LIBRARY) : Promise.reject(new Error('maximum duration exceeded')))
