@@ -14,10 +14,10 @@ import pt.ua.tqs.omnicampus.payments.application.FineRules;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
 import pt.ua.tqs.omnicampus.payments.domain.LateReturnFine;
 import pt.ua.tqs.omnicampus.plans.api.LateReturnResponse;
+import pt.ua.tqs.omnicampus.plans.domain.DepositStatus;
 import pt.ua.tqs.omnicampus.plans.domain.PlanStatus;
 import pt.ua.tqs.omnicampus.plans.domain.RentalPlan;
 import pt.ua.tqs.omnicampus.plans.infrastructure.RentalPlanRepository;
-import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.service.BikeService;
 
 /**
@@ -34,17 +34,15 @@ public class LateReturnService {
     private final FineService fines;
     private final PlanRules planRules;
     private final FineRules fineRules;
-    private final PolicyService policy;
     private final BikeService bikes;
     private final Clock clock;
 
     public LateReturnService(RentalPlanRepository planRepository, FineService fines, PlanRules planRules,
-                             FineRules fineRules, PolicyService policy, BikeService bikes, Clock clock) {
+                             FineRules fineRules, BikeService bikes, Clock clock) {
         this.planRepository = planRepository;
         this.fines = fines;
         this.planRules = planRules;
         this.fineRules = fineRules;
-        this.policy = policy;
         this.bikes = bikes;
         this.clock = clock;
     }
@@ -70,11 +68,18 @@ public class LateReturnService {
         }
         RentalPlan plan = found.get();
         LateReturnFine charge = chargeOf(plan, now);
-        if (charge.days() >= fineRules.lateReturnForfeitDays()) {
+        boolean forfeited = charge.days() >= fineRules.lateReturnForfeitDays();
+        if (forfeited) {
             plan.flagNotReturned();
+            if (plan.getDepositStatus() == DepositStatus.HELD) {
+                plan.forfeitDeposit();
+            }
         }
         if (charge.fine().signum() > 0) {
             fines.recordLateReturn(plan.getId(), plan.getUserId(), charge.days(), charge.fine());
+            if (forfeited) {
+                fines.settleLateReturnFromDeposit(plan.getId());
+            }
         }
         return true;
     }
@@ -95,7 +100,8 @@ public class LateReturnService {
     }
 
     private LateReturnFine chargeOf(RentalPlan plan, Instant at) {
+        // BR-33: rule changes apply only to new plans, so the cap is the deposit this plan paid, not today's rule.
         return LateReturnFine.of(plan.dueAt(planRules.timeZone()), at, fineRules.lateReturnPerDay(),
-            policy.deposit());
+            plan.getDepositAmount());
     }
 }
