@@ -23,6 +23,8 @@ interface Plan {
   startDate: string
   endDate: string
   price: number
+  depositAmount: number
+  depositStatus: string | null
   status: string
 }
 
@@ -33,6 +35,8 @@ interface WaitingRequest {
   status: string
   requestedAt: string
   position: number | null
+  offeredBikeId?: string | null
+  offerExpiresAt?: string | null
 }
 
 interface PastRide {
@@ -455,6 +459,11 @@ export default function ActivityPage() {
                     <dd>{activity.plan.planType} until {activity.plan.endDate}</dd>
                     <dt>Price</dt>
                     <dd>{money(activity.plan.price)}</dd>
+                    <dt>Deposit</dt>
+                    <dd>
+                      {money(activity.plan.depositAmount)}
+                      {activity.plan.depositStatus ? ` ${activity.plan.depositStatus.toLowerCase()}` : ' no deposit'}
+                    </dd>
                   </dl>
                   {!activity.current && (
                     <div className="actions">
@@ -468,10 +477,20 @@ export default function ActivityPage() {
               )}
               {activity.waitingRequest && (
                 <dl className="kv">
-                  <dt>Waiting for</dt>
+                  <dt>{activity.waitingRequest.status === 'OFFERED' ? 'Offer' : 'Waiting for'}</dt>
                   <dd>a {activity.waitingRequest.bikeType} {activity.waitingRequest.planType} plan</dd>
-                  <dt>Position</dt>
-                  <dd>position {activity.waitingRequest.position}</dd>
+                  {activity.waitingRequest.position !== null && (
+                    <>
+                      <dt>Position</dt>
+                      <dd>position {activity.waitingRequest.position}</dd>
+                    </>
+                  )}
+                  {activity.waitingRequest.status === 'OFFERED' && activity.waitingRequest.offerExpiresAt && (
+                    <>
+                      <dt>Deadline</dt>
+                      <dd>Offer expires {when(activity.waitingRequest.offerExpiresAt)}</dd>
+                    </>
+                  )}
                 </dl>
               )}
               {!activity.plan && !activity.waitingRequest && (
