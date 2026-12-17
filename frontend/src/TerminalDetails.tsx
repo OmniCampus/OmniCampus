@@ -126,6 +126,8 @@ export default function TerminalDetails() {
   }
 
   const available = details?.bikes.filter((bike) => bike.offer === 'AVAILABLE') ?? []
+  // freeDocks counts every bike in a dock, also the types the API hides from an end user's group.
+  const docked = details ? details.docks - details.freeDocks : 0
 
   function choose(bike: DockedBike) {
     const now = Date.now()
@@ -197,11 +199,11 @@ export default function TerminalDetails() {
             <div className="panel-head"><h2 id="docks-heading">Dock plan</h2><span>One cell, one dock</span></div>
             <div className="dock-strip" aria-hidden="true">
               {Array.from({ length: details.docks }, (_, index) => (
-                <span className={index < details.bikes.length ? 'dock on' : 'dock'} key={index}>
+                <span className={index < docked ? 'dock on' : 'dock'} key={index}>
                   {String(index + 1).padStart(2, '0')}
                 </span>
               ))}
-              <span className="dock-note">{details.bikes.length} docked · {details.freeDocks} free</span>
+              <span className="dock-note">{docked} docked · {details.freeDocks} free</span>
             </div>
           </section>
 
