@@ -587,7 +587,7 @@ flowchart TB
 
 - **Infrastructure as code:** `docker-compose.yml` describes the services. A production override file adds the image tags and the secrets taken from the environment, and keeps the database and the broker off the network. The observability services are not in it yet (practice D6).
 - **Continuous delivery:** a merge to `main` builds and publishes the images, and a deploy job running on the self-hosted runner pulls them, restarts the services and checks the health, the web page, a login and the terminals. If a check fails, it goes back to the last version that passed. Flyway migrates the schema on start-up. A seed profile loads representative demo data: terminals, bikes, users of every role, plans and a waiting list.
-- **Environments:** one production environment for the MVP. A separate staging environment with a promotion step is a valued practice that is not adopted yet (D5).
+- **Environments:** one production environment for the MVP. A separate staging environment with a promotion step is a valued practice that the team did not adopt, because it has one VM (D5).
 
 ---
 
