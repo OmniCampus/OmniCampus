@@ -52,9 +52,12 @@ note() {
   fi
 }
 
-# Flyway migrates the schema when the platform starts.
+# Flyway migrates the schema when the platform starts. Single-file bind mounts keep the old inode when a
+# checkout replaces the file, so compose does not notice config changes: force those containers.
 start() {
   IMAGE_TAG="$1" "${compose[@]}" up -d --no-build --remove-orphans
+  IMAGE_TAG="$1" "${compose[@]}" up -d --no-build --force-recreate --no-deps \
+    proxy prometheus blackbox-exporter grafana
 }
 
 healthy() {
@@ -85,7 +88,9 @@ smoke() {
 }
 
 previous=$(cat "$STATE_DIR/deployed-tag" 2>/dev/null || true)
-IMAGE_TAG="$IMAGE_TAG" "${compose[@]}" pull app simulator proxy prometheus blackbox-exporter grafana
+IMAGE_TAG="$IMAGE_TAG" "${compose[@]}" pull app simulator
+# The pinned third-party images only need pulling when missing (Docker Hub rate limits do not block deploys).
+IMAGE_TAG="$IMAGE_TAG" "${compose[@]}" pull --policy missing proxy prometheus blackbox-exporter grafana
 
 if start "$IMAGE_TAG" && healthy && smoke; then
   mkdir -p "$STATE_DIR"
