@@ -17,9 +17,10 @@ services:
       APP_JWT_SECRET: ${APP_JWT_SECRET:?set APP_JWT_SECRET}
       # Demo accounts of every role (personas), with this password; required, so the demo can be shown in every role.
       DEMO_PASSWORD: ${DEMO_PASSWORD:?set DEMO_PASSWORD}
-      # Stripe test mode (architecture D2): the deployed app charges through Stripe, never the simulated gateway.
-      PAYMENTS_PROVIDER: stripe
-      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:?set STRIPE_SECRET_KEY}
+      # Stripe test mode (architecture D2) by default; PAYMENTS_PROVIDER=simulated falls back without a release.
+      PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-stripe}
+      # Required by the Stripe adapter; the deploy script requires it when PAYMENTS_PROVIDER is stripe.
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       # Representative data: the demo fleet of the simulator (SCRUM-81) and the demo accounts.
       SPRING_PROFILES_ACTIVE: demo
     restart: unless-stopped

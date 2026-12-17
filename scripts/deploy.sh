@@ -5,8 +5,9 @@
 # It starts the version IMAGE_TAG, waits until the platform is healthy and checks it as a user would: the web page, a
 # login and the terminals. If any of that fails, it goes back to the last version that passed and ends with an error.
 #
-# Needs: IMAGE_TAG, DB_PASSWORD, APP_JWT_SECRET, DEMO_PASSWORD, STRIPE_SECRET_KEY. Optional: APP_URL, COMPOSE_EXTRA (one more compose
-# file), STATE_DIR (where the last good version is remembered), HEALTH_ATTEMPTS (5 seconds each).
+# Needs: IMAGE_TAG, DB_PASSWORD, APP_JWT_SECRET, DEMO_PASSWORD and, unless PAYMENTS_PROVIDER=simulated, STRIPE_SECRET_KEY.
+# Optional: PAYMENTS_PROVIDER (stripe by default), APP_URL, COMPOSE_EXTRA (one more compose file), STATE_DIR (where
+# the last good version is remembered), HEALTH_ATTEMPTS (5 seconds each).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -14,10 +15,16 @@ APP_URL="${APP_URL:-http://localhost:8080}"
 STATE_DIR="${STATE_DIR:-$HOME/.omnicampus}"
 HEALTH_ATTEMPTS="${HEALTH_ATTEMPTS:-36}"
 DEMO_OPERATOR="sofia.martins@uvs.example"
+PAYMENTS_PROVIDER="${PAYMENTS_PROVIDER:-stripe}"
+export PAYMENTS_PROVIDER
 IMAGES=(ghcr.io/omnicampus/omnicampus-app ghcr.io/omnicampus/omnicampus-simulator)
 
 missing=()
-for name in IMAGE_TAG DB_PASSWORD APP_JWT_SECRET DEMO_PASSWORD STRIPE_SECRET_KEY; do
+required=(IMAGE_TAG DB_PASSWORD APP_JWT_SECRET DEMO_PASSWORD)
+if [ "$PAYMENTS_PROVIDER" = stripe ]; then
+  required+=(STRIPE_SECRET_KEY)
+fi
+for name in "${required[@]}"; do
   [ -n "${!name:-}" ] || missing+=("$name")
 done
 if [ "${#missing[@]}" -gt 0 ]; then

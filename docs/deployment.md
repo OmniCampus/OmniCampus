@@ -41,9 +41,12 @@ The repository is public, and a self-hosted runner executes what a workflow tell
    **Publishable key** (`pk_test_...`) and the **Secret key** (`sk_test_...`). Never use `sk_live_...` or
    `pk_live_...`. The secret key goes in the `production` environment secrets; the publishable key is not
    secret and goes in *Settings → Secrets and variables → Actions → Variables* as
-   `STRIPE_PUBLISHABLE_KEY` (the `images` job passes it to the SPA build). The deployed app runs with
-   `PAYMENTS_PROVIDER=stripe` and only moves test money: use Stripe test cards such as
-   `4242 4242 4242 4242` (success), `4000 0000 0000 0002` (declined) with any future expiry and any CVC.
+   `STRIPE_PUBLISHABLE_KEY` (the `images` job passes it to the SPA build). **Both** the `STRIPE_SECRET_KEY`
+   secret and the `STRIPE_PUBLISHABLE_KEY` variable must be set before merging Stripe mode: without the
+   publishable key the SPA falls back to the raw-token form, while the Stripe backend only accepts `pm_...`
+   tokens and refuses the demo token. The deployed app runs with `PAYMENTS_PROVIDER=stripe` by default and
+   only moves test money: use Stripe test cards such as `4242 4242 4242 4242` (success),
+   `4000 0000 0000 0002` (declined) with any future expiry and any CVC.
 
 ## 3. Register the runner (once)
 
@@ -81,7 +84,13 @@ When the run is green, open `http://<vm>:8080` and `http://<vm>:8080/swagger-ui.
 
 Going back does not undo a migration. An earlier version runs on the newer schema as long as the migration only added things, so a migration that removes or renames a column is split in two releases.
 
-Moving a VM that was already running the simulated gateway to Stripe test mode: old demo cards (`tok_demo`) and payment rows have no Stripe customer or PaymentIntent reference. Reset the demo data once after switching (`docker compose -p omnicampus down --volumes`, which deletes the database) so the demo seeder registers a Stripe test card and creates the plan through Stripe, or have each user save a new card on the Plans page before paying.
+Moving a VM that was already running the simulated gateway to Stripe test mode: old demo cards (`tok_demo`) and payment rows have no Stripe customer or PaymentIntent reference. Reset the demo data once after switching (`docker compose -p omnicampus down --volumes`, which deletes the database) so the demo seeder registers Stripe's test PaymentMethod (`pm_card_visa`) and creates the plan through Stripe, or have each user save a new card on the Plans page before paying. **Agree with the team when that reset happens**: it deletes the whole database, not only the demo rows.
+
+**Back out to the simulated gateway.** The default provider is Stripe, but the production override reads
+`PAYMENTS_PROVIDER` from the environment (`${PAYMENTS_PROVIDER:-stripe}`), so the team can fall back without a
+new release: set the repository variable `PAYMENTS_PROVIDER` to `simulated` and re-run the `deploy` job
+(or run `PAYMENTS_PROVIDER=simulated scripts/deploy.sh` on the VM with the current `IMAGE_TAG`). No database
+reset is needed to fall back; set `PAYMENTS_PROVIDER` back to `stripe` (or remove it) once Stripe is healthy.
 
 ## When something goes wrong
 

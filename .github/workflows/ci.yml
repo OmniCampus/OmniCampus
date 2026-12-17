@@ -441,6 +441,8 @@ jobs:
           APP_JWT_SECRET: ${{ secrets.APP_JWT_SECRET }}
           DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          # Optional repository variable: "simulated" falls back from Stripe without a new release.
+          PAYMENTS_PROVIDER: ${{ vars.PAYMENTS_PROVIDER }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail

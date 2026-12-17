@@ -36,11 +36,13 @@ No real money moves: only Stripe test keys and test cards are used.
   PaymentIntents and Refunds, EUR amounts in cents, idempotency keys on every create call and
   Stripe Customers for saved cards.
 - Extend the payment port/attempt records so a charge/refund returns the gateway reference
-  (PaymentIntent/Refund id) and reconciliation can retrieve/reissue the same operation. Add a
-  Flyway migration for `payments.gateway_reference` and the Stripe customer/payment-method fields on
+  (PaymentIntent/Refund id) and reconciliation retrieves it when stored, or reissues the same
+  idempotent request with the payment method recorded on the payment row. Add a Flyway migration
+  for `payments.gateway_reference`, `payments.payment_method` and the Stripe customer field on
   `payment_cards`.
-- `PaymentService.registerCard` validates and attaches the `pm_...` to the user's Stripe Customer
-  and stores the card reference; card numbers still never reach the backend.
+- `PaymentService.registerCard` validates and attaches the `pm_...` (or Stripe's test PaymentMethod
+  `pm_card_visa` for the demo token) to the user's Stripe Customer and stores the id the attach
+  returns; card numbers still never reach the backend.
 - Preserve existing rules: BR-14 plan requires a registered card, BR-25 one idempotency key per
   attempt, automatic fine charges, deposit/fine refunds, decline/timeout mapping and sweeper.
 - Keep the existing in-memory simulated gateway only as a test/local fallback; production/demo uses
