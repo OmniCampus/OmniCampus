@@ -8,6 +8,7 @@ import java.util.Set;
 import com.stripe.StripeClient;
 import com.stripe.exception.ApiConnectionException;
 import com.stripe.exception.CardException;
+import com.stripe.exception.IdempotencyException;
 import com.stripe.exception.InvalidRequestException;
 import com.stripe.exception.StripeException;
 import com.stripe.model.Customer;
@@ -18,13 +19,13 @@ import com.stripe.net.RequestOptions;
 import com.stripe.param.CustomerCreateParams;
 import com.stripe.param.PaymentIntentCreateParams;
 import com.stripe.param.PaymentMethodAttachParams;
-import com.stripe.param.PaymentMethodCreateParams;
 import com.stripe.param.RefundCreateParams;
 
 import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
 import pt.ua.tqs.omnicampus.payments.application.GatewayResult;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGateway;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayException;
+import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayIdempotencyException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayTimeoutException;
 import pt.ua.tqs.omnicampus.payments.application.RegisteredCard;
 import pt.ua.tqs.omnicampus.payments.application.StripeSettings;
@@ -38,6 +39,9 @@ public final class StripePaymentGateway implements PaymentGateway {
 
     private static final Set<String> DECLINED_CODES = Set.of("card_declined", "expired_card", "incorrect_cvc",
         "insufficient_funds", "processing_error", "incorrect_number");
+    private static final String DEMO_CARD = "tok_demo";
+    /** Stripe's test PaymentMethod attached for the demo persona, never a raw card number. */
+    private static final String DEMO_PAYMENT_METHOD = "pm_card_visa";
 
     private final StripeClient client;
 
@@ -54,7 +58,12 @@ public final class StripePaymentGateway implements PaymentGateway {
 
     @Override
     public RegisteredCard registerCard(String userId, String customerId, String cardToken) {
-        if (!cardToken.startsWith("pm_") && !"tok_demo".equals(cardToken)) {
+        String paymentMethodId;
+        if (DEMO_CARD.equals(cardToken)) {
+            paymentMethodId = DEMO_PAYMENT_METHOD;
+        } else if (cardToken.startsWith("pm_")) {
+            paymentMethodId = cardToken;
+        } else {
             throw new PaymentGatewayException("invalid payment method");
         }
         try {
@@ -65,24 +74,10 @@ public final class StripePaymentGateway implements PaymentGateway {
                     .build(), options("customer-" + userId));
                 customer = created.getId();
             }
-            String paymentMethod = cardToken;
-            if (!paymentMethod.startsWith("pm_")) {
-                // shortcut: only the demo seeder's tok_demo reaches this path; create Stripe's test Visa, remove when demo uses a pm_
-                PaymentMethod created = client.paymentMethods().create(PaymentMethodCreateParams.builder()
-                    .setType(PaymentMethodCreateParams.Type.CARD)
-                    .setCard(PaymentMethodCreateParams.CardDetails.builder()
-                        .setNumber("4242424242424242")
-                        .setExpMonth(12L)
-                        .setExpYear(2034L)
-                        .setCvc("123")
-                        .build())
-                    .build());
-                paymentMethod = created.getId();
-            }
-            client.paymentMethods().attach(paymentMethod, PaymentMethodAttachParams.builder()
+            PaymentMethod attached = client.paymentMethods().attach(paymentMethodId, PaymentMethodAttachParams.builder()
                 .setCustomer(customer)
                 .build());
-            return new RegisteredCard(customer, paymentMethod);
+            return new RegisteredCard(customer, attached.getId());
         } catch (StripeException e) {
             throw failure(e);
         }
@@ -103,8 +98,16 @@ public final class StripePaymentGateway implements PaymentGateway {
     }
 
     @Override
-    public GatewayResult status(String customerId, String cardToken, BigDecimal amount, String idempotencyKey) {
-        return charge(customerId, cardToken, amount, idempotencyKey);
+    public GatewayResult status(String customerId, String cardToken, BigDecimal amount, String idempotencyKey,
+                                String paymentReference) {
+        if (paymentReference == null || paymentReference.isBlank()) {
+            return charge(customerId, cardToken, amount, idempotencyKey);
+        }
+        try {
+            return intentResult(client.paymentIntents().retrieve(paymentReference));
+        } catch (StripeException e) {
+            throw failure(e);
+        }
     }
 
     @Override
@@ -128,8 +131,15 @@ public final class StripePaymentGateway implements PaymentGateway {
 
     @Override
     public GatewayResult statusRefund(String chargeReference, String cardToken, BigDecimal amount,
-                                      String idempotencyKey) {
-        return refund(chargeReference, cardToken, amount, idempotencyKey);
+                                      String idempotencyKey, String paymentReference) {
+        if (paymentReference == null || paymentReference.isBlank()) {
+            return refund(chargeReference, cardToken, amount, idempotencyKey);
+        }
+        try {
+            return refundResult(client.refunds().retrieve(paymentReference));
+        } catch (StripeException e) {
+            throw failure(e);
+        }
     }
 
     private PaymentIntentCreateParams intentParams(String customerId, String cardToken, BigDecimal amount) {
@@ -178,6 +188,9 @@ public final class StripePaymentGateway implements PaymentGateway {
     }
 
     static PaymentGatewayException failure(StripeException e) {
+        if (e instanceof IdempotencyException) {
+            return new PaymentGatewayIdempotencyException(e);
+        }
         if (e instanceof ApiConnectionException && isTimeout(e)) {
             return new PaymentGatewayTimeoutException();
         }

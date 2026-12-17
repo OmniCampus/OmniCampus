@@ -10,6 +10,7 @@ import java.util.function.Supplier;
 import pt.ua.tqs.omnicampus.payments.application.GatewayResult;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGateway;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayException;
+import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayIdempotencyException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayTimeoutException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentSettings;
 import pt.ua.tqs.omnicampus.payments.application.RegisteredCard;
@@ -32,7 +33,7 @@ public class RetryingPaymentGateway implements PaymentGateway {
 
     @Override
     public RegisteredCard registerCard(String userId, String customerId, String cardToken) {
-        return gateway.registerCard(userId, customerId, cardToken);
+        return withinDeadline(() -> gateway.registerCard(userId, customerId, cardToken));
     }
 
     @Override
@@ -41,8 +42,9 @@ public class RetryingPaymentGateway implements PaymentGateway {
     }
 
     @Override
-    public GatewayResult status(String customerId, String cardToken, BigDecimal amount, String idempotencyKey) {
-        return call(() -> gateway.status(customerId, cardToken, amount, idempotencyKey));
+    public GatewayResult status(String customerId, String cardToken, BigDecimal amount, String idempotencyKey,
+                                String paymentReference) {
+        return call(() -> gateway.status(customerId, cardToken, amount, idempotencyKey, paymentReference));
     }
 
     @Override
@@ -52,15 +54,17 @@ public class RetryingPaymentGateway implements PaymentGateway {
 
     @Override
     public GatewayResult statusRefund(String chargeReference, String cardToken, BigDecimal amount,
-                                      String idempotencyKey) {
-        return call(() -> gateway.statusRefund(chargeReference, cardToken, amount, idempotencyKey));
+                                      String idempotencyKey, String paymentReference) {
+        return call(() -> gateway.statusRefund(chargeReference, cardToken, amount, idempotencyKey, paymentReference));
     }
 
-    private GatewayResult call(Supplier<GatewayResult> request) {
+    private <T> T call(Supplier<T> request) {
         for (int attempt = 1; ; attempt++) {
             try {
                 return withinDeadline(request);
             } catch (PaymentGatewayTimeoutException e) {
+                throw e;
+            } catch (PaymentGatewayIdempotencyException e) {
                 throw e;
             } catch (PaymentGatewayException e) {
                 if (attempt >= settings.attempts()) {
@@ -70,7 +74,7 @@ public class RetryingPaymentGateway implements PaymentGateway {
         }
     }
 
-    private GatewayResult withinDeadline(Supplier<GatewayResult> request) {
+    private <T> T withinDeadline(Supplier<T> request) {
         try {
             return CompletableFuture.supplyAsync(request)
                 .orTimeout(settings.timeout().toMillis(), TimeUnit.MILLISECONDS)

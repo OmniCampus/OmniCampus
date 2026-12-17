@@ -8,8 +8,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.stripe.exception.ApiConnectionException;
+import com.stripe.exception.IdempotencyException;
 
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayException;
+import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayIdempotencyException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayTimeoutException;
 
 /** The Stripe adapter maps connection failures and timeouts to the port's exceptions (BR-25). */
@@ -41,5 +43,15 @@ class StripePaymentGatewayFailureTest {
         assertThat(StripePaymentGateway.failure(error)).isInstanceOf(PaymentGatewayException.class)
             .isNotInstanceOf(PaymentGatewayTimeoutException.class);
         assertThat(StripePaymentGateway.isTimeout(error)).isFalse();
+    }
+
+    @Test
+    @DisplayName("A Stripe idempotency error maps to its explicit exception")
+    void testIdempotencyError() {
+        IdempotencyException error = new IdempotencyException("key reused with other parameters", "req_1",
+            "idempotency_error", 400);
+
+        assertThat(StripePaymentGateway.failure(error)).isInstanceOf(PaymentGatewayIdempotencyException.class)
+            .isInstanceOf(PaymentGatewayException.class);
     }
 }

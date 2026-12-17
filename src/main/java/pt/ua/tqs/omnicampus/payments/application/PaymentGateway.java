@@ -12,7 +12,8 @@ public interface PaymentGateway {
 
     /**
      * Validates and attaches the card token to the user's gateway customer, returning the references stored for
-     * later charges. A token from the simulated gateway has no customer id.
+     * later charges. A token from the simulated gateway has no customer id. The demo token registers Stripe's test
+     * PaymentMethod instead of sending a card number.
      */
     RegisteredCard registerCard(String userId, String customerId, String cardToken);
 
@@ -24,8 +25,12 @@ public interface PaymentGateway {
      */
     GatewayResult charge(String customerId, String cardToken, BigDecimal amount, String idempotencyKey);
 
-    /** The answer the gateway gave for a key already sent: AUTHORISED, DECLINED, or PENDING while not settled. */
-    GatewayResult status(String customerId, String cardToken, BigDecimal amount, String idempotencyKey);
+    /**
+     * The answer of an attempt already sent: AUTHORISED, DECLINED, or PENDING while not settled. With a stored
+     * {@code paymentReference} it retrieves that PaymentIntent; without one it resends the same idempotent create.
+     */
+    GatewayResult status(String customerId, String cardToken, BigDecimal amount, String idempotencyKey,
+                         String paymentReference);
 
     /**
      * Returns {@code amount} EUR of a charge to the card (SCRUM-52, BR-14). It carries its own idempotency key, so a
@@ -36,6 +41,10 @@ public interface PaymentGateway {
      */
     GatewayResult refund(String chargeReference, String cardToken, BigDecimal amount, String idempotencyKey);
 
-    /** The answer of the gateway for a refund key already sent (BR-25). */
-    GatewayResult statusRefund(String chargeReference, String cardToken, BigDecimal amount, String idempotencyKey);
+    /**
+     * The answer of a refund already sent (BR-25): retrieves the stored refund reference when there is one, otherwise
+     * resends the same idempotent create.
+     */
+    GatewayResult statusRefund(String chargeReference, String cardToken, BigDecimal amount, String idempotencyKey,
+                               String paymentReference);
 }

@@ -81,7 +81,7 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
-        <!-- Stripe test mode payments (SCRUM-??, architecture D2): PaymentIntents and Refunds over HTTPS -->
+        <!-- Stripe test mode payments (architecture D2): PaymentIntents and Refunds over HTTPS -->
         <dependency>
             <groupId>com.stripe</groupId>
             <artifactId>stripe-java</artifactId>

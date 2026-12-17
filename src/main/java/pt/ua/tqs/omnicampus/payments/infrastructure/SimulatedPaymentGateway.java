@@ -13,12 +13,13 @@ import pt.ua.tqs.omnicampus.payments.application.RegisteredCard;
 
 /**
  * The in-memory payment gateway used by local development and tests until Stripe test mode is configured. The card
- * token decides the answer: {@code tok_declined} is declined, {@code tok_timeout_once} is charged but not answered,
- * {@code tok_unavailable} fails before taking the charge, and any other card is authorised. A repeated key answers
- * as the first time.
+ * token decides the answer: {@code tok_invalid} is refused when registering, {@code tok_declined} is declined,
+ * {@code tok_timeout_once} is charged but not answered, {@code tok_unavailable} fails before taking the charge, and
+ * any other card is authorised. A repeated key answers as the first time.
  */
 public class SimulatedPaymentGateway implements PaymentGateway {
 
+    public static final String INVALID_CARD = "tok_invalid";
     public static final String DECLINED_CARD = "tok_declined";
     public static final String TIMEOUT_ONCE_CARD = "tok_timeout_once";
     public static final String UNAVAILABLE_CARD = "tok_unavailable";
@@ -27,6 +28,9 @@ public class SimulatedPaymentGateway implements PaymentGateway {
 
     @Override
     public RegisteredCard registerCard(String userId, String customerId, String cardToken) {
+        if (INVALID_CARD.equals(cardToken)) {
+            throw new PaymentGatewayException("invalid payment method");
+        }
         return new RegisteredCard(customerId, cardToken);
     }
 
@@ -51,7 +55,8 @@ public class SimulatedPaymentGateway implements PaymentGateway {
     }
 
     @Override
-    public GatewayResult status(String customerId, String cardToken, BigDecimal amount, String idempotencyKey) {
+    public GatewayResult status(String customerId, String cardToken, BigDecimal amount, String idempotencyKey,
+                                String paymentReference) {
         return GatewayResult.of(answered.getOrDefault(idempotencyKey, ChargeOutcome.PENDING));
     }
 
@@ -62,8 +67,8 @@ public class SimulatedPaymentGateway implements PaymentGateway {
 
     @Override
     public GatewayResult statusRefund(String chargeReference, String cardToken, BigDecimal amount,
-                                      String idempotencyKey) {
-        return status(null, cardToken, amount, idempotencyKey);
+                                      String idempotencyKey, String paymentReference) {
+        return status(null, cardToken, amount, idempotencyKey, paymentReference);
     }
 
     private ChargeOutcome answer(String idempotencyKey, ChargeOutcome outcome) {

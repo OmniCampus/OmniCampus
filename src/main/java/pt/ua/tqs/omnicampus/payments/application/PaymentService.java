@@ -90,7 +90,8 @@ public class PaymentService {
     public ChargeOutcome send(ChargeStep step) {
         return attempt(step,
             () -> gateway.charge(step.customerId(), step.cardToken(), step.amount(), step.idempotencyKey()),
-            () -> gateway.status(step.customerId(), step.cardToken(), step.amount(), step.idempotencyKey()));
+            () -> gateway.status(step.customerId(), step.cardToken(), step.amount(), step.idempotencyKey(),
+                step.gatewayReference()));
     }
 
     /** Sends a refund of a plan's deposit with the same policy as a charge (SCRUM-52, BR-25). */
@@ -98,7 +99,7 @@ public class PaymentService {
         return attempt(step,
             () -> gateway.refund(step.chargeReference(), step.cardToken(), step.amount(), step.idempotencyKey()),
             () -> gateway.statusRefund(step.chargeReference(), step.cardToken(), step.amount(),
-                step.idempotencyKey()));
+                step.idempotencyKey(), step.gatewayReference()));
     }
 
     private ChargeOutcome attempt(ChargeStep step, Supplier<GatewayResult> take, Supplier<GatewayResult> status) {
@@ -109,6 +110,9 @@ public class PaymentService {
             return result.outcome();
         } catch (PaymentGatewayTimeoutException e) {
             LOG.warn("payment attempt {} got no answer", step.idempotencyKey());
+            return ChargeOutcome.PENDING;
+        } catch (PaymentGatewayIdempotencyException e) {
+            LOG.warn("payment attempt {} conflicted with an earlier request", step.idempotencyKey());
             return ChargeOutcome.PENDING;
         } catch (PaymentGatewayException e) {
             LOG.warn("payment attempt {} failed: {}", step.idempotencyKey(), e.getMessage());

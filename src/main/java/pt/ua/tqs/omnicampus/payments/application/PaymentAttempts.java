@@ -41,11 +41,12 @@ public class PaymentAttempts {
 
     /** What the caller has to send to the gateway: a new charge/refund, or the status of the attempt already sent. */
     public record ChargeStep(String paymentId, String customerId, String cardToken, String chargeReference,
-                             BigDecimal amount, String idempotencyKey, PaymentKind kind, boolean send) {
+                             String gatewayReference, BigDecimal amount, String idempotencyKey, PaymentKind kind,
+                             boolean send) {
 
         /** Convenience constructor for a plain charge/renewal step in tests. */
         public ChargeStep(String paymentId, String cardToken, BigDecimal amount, String idempotencyKey, boolean send) {
-            this(paymentId, null, cardToken, null, amount, idempotencyKey, PaymentKind.CHARGE, send);
+            this(paymentId, null, cardToken, null, null, amount, idempotencyKey, PaymentKind.CHARGE, send);
         }
     }
 
@@ -104,13 +105,15 @@ public class PaymentAttempts {
     private ChargeStep next(Fine fine, PaymentCard card) {
         Optional<Payment> last = payments.findFirstByFineIdOrderByCreatedAtDesc(fine.getId());
         if (last.isPresent() && last.get().isOpen()) {
-            return new ChargeStep(last.get().getId(), card.getCustomerId(), card.getCardToken(), null,
-                fine.getAmount(), last.get().getIdempotencyKey(), last.get().getKind(), false);
+            Payment open = last.get();
+            return new ChargeStep(open.getId(), card.getCustomerId(), paymentMethodOf(open, card), null,
+                open.getGatewayReference(), fine.getAmount(), open.getIdempotencyKey(), open.getKind(), false);
         }
         String key = fineKey(fine.getId(), payments.countByFineId(fine.getId()));
-        Payment payment = payments.save(new Payment(UUID.randomUUID().toString(), fine, key, clock.instant()));
-        return new ChargeStep(payment.getId(), card.getCustomerId(), card.getCardToken(), null, fine.getAmount(), key,
-            PaymentKind.CHARGE, true);
+        Payment payment = payments.save(new Payment(UUID.randomUUID().toString(), fine, card.getCardToken(), key,
+            clock.instant()));
+        return new ChargeStep(payment.getId(), card.getCustomerId(), card.getCardToken(), null, null, fine.getAmount(),
+            key, PaymentKind.CHARGE, true);
     }
 
     /** Records the answer of the gateway and pays the fine when it was authorised; returns the fine. */
@@ -164,12 +167,14 @@ public class PaymentAttempts {
         Optional<Payment> last = payments.findFirstByFineIdAndKindOrderByCreatedAtDesc(fine.getId(),
             PaymentKind.REFUND);
         if (last.isPresent() && last.get().isOpen()) {
-            return new ChargeStep(last.get().getId(), card.getCustomerId(), card.getCardToken(), chargeReference,
-                fine.getAmount(), last.get().getIdempotencyKey(), PaymentKind.REFUND, false);
+            Payment open = last.get();
+            return new ChargeStep(open.getId(), card.getCustomerId(), paymentMethodOf(open, card), chargeReference,
+                open.getGatewayReference(), fine.getAmount(), open.getIdempotencyKey(), PaymentKind.REFUND, false);
         }
         String key = fineRefundKey(fine.getId(), payments.countByFineIdAndKind(fine.getId(), PaymentKind.REFUND));
-        Payment payment = payments.save(Payment.refundOf(UUID.randomUUID().toString(), fine, key, clock.instant()));
-        return new ChargeStep(payment.getId(), card.getCustomerId(), card.getCardToken(), chargeReference,
+        Payment payment = payments.save(Payment.refundOf(UUID.randomUUID().toString(), fine, card.getCardToken(), key,
+            clock.instant()));
+        return new ChargeStep(payment.getId(), card.getCustomerId(), card.getCardToken(), chargeReference, null,
             fine.getAmount(), key, PaymentKind.REFUND, true);
     }
 
@@ -235,8 +240,9 @@ public class PaymentAttempts {
         String chargeReference = kind == PaymentKind.REFUND ? chargeReferenceOfPlan(planId) : null;
         Optional<Payment> last = payments.findFirstByPlanIdAndKindOrderByCreatedAtDesc(planId, kind);
         if (last.isPresent() && last.get().isOpen()) {
-            return new ChargeStep(last.get().getId(), card.getCustomerId(), card.getCardToken(), chargeReference,
-                last.get().getAmount(), last.get().getIdempotencyKey(), kind, false);
+            Payment open = last.get();
+            return new ChargeStep(open.getId(), card.getCustomerId(), paymentMethodOf(open, card), chargeReference,
+                open.getGatewayReference(), open.getAmount(), open.getIdempotencyKey(), kind, false);
         }
         String prefix = switch (kind) {
             case CHARGE -> "plan";
@@ -245,9 +251,13 @@ public class PaymentAttempts {
         };
         String key = "%s-%s-%d".formatted(prefix, planId, payments.countByPlanIdAndKind(planId, kind));
         Payment payment = payments.save(Payment.forPlan(UUID.randomUUID().toString(), userId, planId, amount, kind,
-            key, clock.instant()));
-        return new ChargeStep(payment.getId(), card.getCustomerId(), card.getCardToken(), chargeReference, amount,
-            key, kind, true);
+            card.getCardToken(), key, clock.instant()));
+        return new ChargeStep(payment.getId(), card.getCustomerId(), card.getCardToken(), chargeReference, null,
+            amount, key, kind, true);
+    }
+
+    private static String paymentMethodOf(Payment payment, PaymentCard card) {
+        return payment.getPaymentMethod() == null ? card.getCardToken() : payment.getPaymentMethod();
     }
 
     private String chargeReferenceOfFine(String fineId) {

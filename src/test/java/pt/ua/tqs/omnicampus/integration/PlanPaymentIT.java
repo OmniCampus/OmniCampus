@@ -120,7 +120,8 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
 
         assertThat(gateway.charges(chargeKey(plan))).singleElement()
             .satisfies(charge -> assertThat(charge.amount()).isEqualByComparingTo("110.00"));
-        assertThat(payment(plan)).containsEntry("kind", "CHARGE").containsEntry("status", "AUTHORISED");
+        assertThat(payment(plan)).containsEntry("kind", "CHARGE").containsEntry("status", "AUTHORISED")
+            .containsEntry("payment_method", "tok_visa");
         assertThat(paymentAmount(plan)).isEqualByComparingTo("110.00");
     }
 
@@ -370,7 +371,8 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
     }
 
     private Map<String, Object> payment(String plan, String kind) {
-        return jdbc.queryForMap("SELECT kind, status FROM payments WHERE plan_id = ? AND kind = ?", plan, kind);
+        return jdbc.queryForMap("SELECT kind, status, payment_method FROM payments WHERE plan_id = ? AND kind = ?",
+            plan, kind);
     }
 
     private BigDecimal paymentAmount(String plan) {

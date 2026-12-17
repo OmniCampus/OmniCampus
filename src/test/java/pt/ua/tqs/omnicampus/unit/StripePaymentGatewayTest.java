@@ -2,6 +2,8 @@ package pt.ua.tqs.omnicampus.unit;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.matching;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
@@ -25,6 +27,7 @@ import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
 import pt.ua.tqs.omnicampus.payments.application.GatewayResult;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayException;
+import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayIdempotencyException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayTimeoutException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentSettings;
 import pt.ua.tqs.omnicampus.payments.application.RegisteredCard;
@@ -32,7 +35,7 @@ import pt.ua.tqs.omnicampus.payments.application.StripeSettings;
 import pt.ua.tqs.omnicampus.payments.infrastructure.RetryingPaymentGateway;
 import pt.ua.tqs.omnicampus.payments.infrastructure.StripePaymentGateway;
 
-/** The Stripe adapter against a WireMock stub of the Stripe API (SCRUM-??, BR-25). */
+/** The Stripe adapter against a WireMock stub of the Stripe API (BR-25). */
 class StripePaymentGatewayTest {
 
     private static final BigDecimal AMOUNT = new BigDecimal("110.00");
@@ -92,7 +95,7 @@ class StripePaymentGatewayTest {
     }
 
     @Test
-    @DisplayName("A status reconciliation reissues the same idempotent request and returns its reference")
+    @DisplayName("Without a stored reference, status resends the same idempotent request and returns its reference")
     void testStatus() {
         server.stubFor(post(urlEqualTo("/v1/payment_intents"))
             .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
@@ -100,12 +103,29 @@ class StripePaymentGatewayTest {
                     {"id":"pi_1","object":"payment_intent","status":"succeeded","amount":11000,"currency":"eur"}
                     """)));
 
-        GatewayResult result = gateway.status("cus_1", "pm_1", AMOUNT, "k-1");
+        GatewayResult result = gateway.status("cus_1", "pm_1", AMOUNT, "k-1", null);
 
         assertThat(result.outcome()).isEqualTo(ChargeOutcome.AUTHORISED);
         assertThat(result.reference()).isEqualTo("pi_1");
         server.verify(postRequestedFor(urlEqualTo("/v1/payment_intents"))
             .withHeader("Idempotency-Key", equalTo("k-1")));
+    }
+
+    @Test
+    @DisplayName("status retrieves the stored PaymentIntent by its reference instead of creating one")
+    void testStatusByReference() {
+        server.stubFor(get(urlEqualTo("/v1/payment_intents/pi_1"))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"id":"pi_1","object":"payment_intent","status":"succeeded","amount":11000,"currency":"eur"}
+                    """)));
+
+        GatewayResult result = gateway.status("cus_1", "pm_1", AMOUNT, "k-1", "pi_1");
+
+        assertThat(result.outcome()).isEqualTo(ChargeOutcome.AUTHORISED);
+        assertThat(result.reference()).isEqualTo("pi_1");
+        server.verify(getRequestedFor(urlEqualTo("/v1/payment_intents/pi_1")));
+        server.verify(0, postRequestedFor(urlEqualTo("/v1/payment_intents")));
     }
 
     @Test
@@ -151,7 +171,7 @@ class StripePaymentGatewayTest {
     }
 
     @Test
-    @DisplayName("Registering a card creates a Stripe customer and attaches the payment method")
+    @DisplayName("Registering a card creates a Stripe customer and stores the id the attach returns")
     void testRegisterNewCard() {
         server.stubFor(post(urlEqualTo("/v1/customers"))
             .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
@@ -161,15 +181,16 @@ class StripePaymentGatewayTest {
         server.stubFor(post(urlEqualTo("/v1/payment_methods/pm_1/attach"))
             .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
                 .withBody("""
-                    {"id":"pm_1","object":"payment_method","type":"card"}
+                    {"id":"pm_attached_1","object":"payment_method","type":"card"}
                     """)));
 
         RegisteredCard card = gateway.registerCard("u-1", null, "pm_1");
 
         assertThat(card.customerId()).isEqualTo("cus_1");
-        assertThat(card.paymentMethodId()).isEqualTo("pm_1");
+        assertThat(card.paymentMethodId()).isEqualTo("pm_attached_1");
         server.verify(postRequestedFor(urlEqualTo("/v1/payment_methods/pm_1/attach"))
             .withRequestBody(matching(".*customer=cus_1.*")));
+        server.verify(0, postRequestedFor(urlEqualTo("/v1/payment_methods")));
     }
 
     @Test
@@ -236,19 +257,14 @@ class StripePaymentGatewayTest {
     }
 
     @Test
-    @DisplayName("The demo token creates Stripe's test Visa and attaches it to the customer")
+    @DisplayName("The demo token attaches Stripe's test PaymentMethod pm_card_visa and stores the returned id")
     void testRegisterDemoCard() {
         server.stubFor(post(urlEqualTo("/v1/customers"))
             .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
                 .withBody("""
                     {"id":"cus_1","object":"customer"}
                     """)));
-        server.stubFor(post(urlEqualTo("/v1/payment_methods"))
-            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
-                .withBody("""
-                    {"id":"pm_demo","object":"payment_method","type":"card"}
-                    """)));
-        server.stubFor(post(urlEqualTo("/v1/payment_methods/pm_demo/attach"))
+        server.stubFor(post(urlEqualTo("/v1/payment_methods/pm_card_visa/attach"))
             .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
                 .withBody("""
                     {"id":"pm_demo","object":"payment_method","type":"card"}
@@ -258,8 +274,9 @@ class StripePaymentGatewayTest {
 
         assertThat(card.customerId()).isEqualTo("cus_1");
         assertThat(card.paymentMethodId()).isEqualTo("pm_demo");
-        server.verify(postRequestedFor(urlEqualTo("/v1/payment_methods"))
-            .withRequestBody(matching(".*number]=4242424242424242.*")));
+        server.verify(postRequestedFor(urlEqualTo("/v1/payment_methods/pm_card_visa/attach"))
+            .withRequestBody(matching(".*customer=cus_1.*")));
+        server.verify(0, postRequestedFor(urlEqualTo("/v1/payment_methods")));
     }
 
     @Test
@@ -400,7 +417,7 @@ class StripePaymentGatewayTest {
     }
 
     @Test
-    @DisplayName("statusRefund reconciles the same refund request under the same key")
+    @DisplayName("Without a stored reference, statusRefund resends the same refund request under the same key")
     void testStatusRefund() {
         server.stubFor(post(urlEqualTo("/v1/refunds"))
             .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
@@ -408,11 +425,42 @@ class StripePaymentGatewayTest {
                     {"id":"re_1","object":"refund","status":"succeeded"}
                     """)));
 
-        GatewayResult result = gateway.statusRefund("pi_1", null, AMOUNT, "r-status");
+        GatewayResult result = gateway.statusRefund("pi_1", null, AMOUNT, "r-status", null);
 
         assertThat(result.outcome()).isEqualTo(ChargeOutcome.AUTHORISED);
         assertThat(result.reference()).isEqualTo("re_1");
         server.verify(postRequestedFor(urlEqualTo("/v1/refunds"))
             .withHeader("Idempotency-Key", equalTo("r-status")));
+    }
+
+    @Test
+    @DisplayName("statusRefund retrieves the stored refund by its reference instead of creating another")
+    void testStatusRefundByReference() {
+        server.stubFor(get(urlEqualTo("/v1/refunds/re_1"))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"id":"re_1","object":"refund","status":"succeeded"}
+                    """)));
+
+        GatewayResult result = gateway.statusRefund("pi_1", null, AMOUNT, "r-status", "re_1");
+
+        assertThat(result.outcome()).isEqualTo(ChargeOutcome.AUTHORISED);
+        assertThat(result.reference()).isEqualTo("re_1");
+        server.verify(getRequestedFor(urlEqualTo("/v1/refunds/re_1")));
+        server.verify(0, postRequestedFor(urlEqualTo("/v1/refunds")));
+    }
+
+    @Test
+    @DisplayName("Stripe's idempotency error is mapped explicitly, not as a decline or a plain failure")
+    void testIdempotencyError() {
+        server.stubFor(post(urlEqualTo("/v1/payment_intents"))
+            .willReturn(aResponse().withStatus(400).withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"error":{"type":"idempotency_error","message":"key reused with other parameters"}}
+                    """)));
+
+        assertThatThrownBy(() -> gateway.charge("cus_1", "pm_1", AMOUNT, "k-conflict"))
+            .isInstanceOf(PaymentGatewayIdempotencyException.class)
+            .isInstanceOf(PaymentGatewayException.class);
     }
 }

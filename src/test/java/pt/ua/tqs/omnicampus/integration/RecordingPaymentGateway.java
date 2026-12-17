@@ -37,9 +37,10 @@ public final class RecordingPaymentGateway implements PaymentGateway {
     }
 
     @Override
-    public GatewayResult status(String customerId, String cardToken, BigDecimal amount, String idempotencyKey) {
+    public GatewayResult status(String customerId, String cardToken, BigDecimal amount, String idempotencyKey,
+                                String paymentReference) {
         calls.add(new Call("status", cardToken, amount, idempotencyKey));
-        return gateway.status(customerId, cardToken, amount, idempotencyKey);
+        return gateway.status(customerId, cardToken, amount, idempotencyKey, paymentReference);
     }
 
     @Override
@@ -50,9 +51,9 @@ public final class RecordingPaymentGateway implements PaymentGateway {
 
     @Override
     public GatewayResult statusRefund(String chargeReference, String cardToken, BigDecimal amount,
-                                      String idempotencyKey) {
+                                      String idempotencyKey, String paymentReference) {
         calls.add(new Call("statusRefund", cardToken, amount, idempotencyKey));
-        return gateway.statusRefund(chargeReference, cardToken, amount, idempotencyKey);
+        return gateway.statusRefund(chargeReference, cardToken, amount, idempotencyKey, paymentReference);
     }
 
     /** The charges the platform sent with this key: more than one would be a double charge (BR-25). */

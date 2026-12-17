@@ -30,8 +30,10 @@ import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts;
 import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts.ChargeStep;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGateway;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayException;
+import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayIdempotencyException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayTimeoutException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentService;
+import pt.ua.tqs.omnicampus.payments.domain.PaymentKind;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.FineCreated;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
@@ -116,7 +118,7 @@ class PaymentServiceTest {
     @DisplayName("A stored attempt that got no answer is asked for its status, not charged again (BR-25)")
     void testReconcile() {
         when(attempts.begin("f-1", EMAIL)).thenReturn(RECONCILE);
-        when(gateway.status(null, "tok_visa", new BigDecimal("1.50"), KEY))
+        when(gateway.status(null, "tok_visa", new BigDecimal("1.50"), KEY, null))
             .thenReturn(GatewayResult.of(ChargeOutcome.AUTHORISED));
         fine.markPaid();
         when(attempts.settle("p-1", ChargeOutcome.AUTHORISED)).thenReturn(fine);
@@ -128,10 +130,25 @@ class PaymentServiceTest {
     }
 
     @Test
+    @DisplayName("An attempt with a stored gateway reference asks for that PaymentIntent, not a new create")
+    void testReconcileByReference() {
+        ChargeStep reconcile = new ChargeStep("p-1", "cus_1", "pm_1", null, "pi_1",
+            new BigDecimal("1.50"), KEY, PaymentKind.CHARGE, false);
+        when(attempts.begin("f-1", EMAIL)).thenReturn(reconcile);
+        when(gateway.status("cus_1", "pm_1", new BigDecimal("1.50"), KEY, "pi_1"))
+            .thenReturn(GatewayResult.of(ChargeOutcome.AUTHORISED));
+        fine.markPaid();
+        when(attempts.settle("p-1", ChargeOutcome.AUTHORISED)).thenReturn(fine);
+
+        assertThat(service.payFine(EMAIL, "f-1").status()).isEqualTo(FineStatus.PAID);
+        verify(gateway, never()).charge(any(), any(), any(), any());
+    }
+
+    @Test
     @DisplayName("An attempt the gateway never saw is sent again under the same key, never under a new one")
     void testReconcileUnknown() {
         when(attempts.begin("f-1", EMAIL)).thenReturn(RECONCILE);
-        when(gateway.status(null, "tok_visa", new BigDecimal("1.50"), KEY))
+        when(gateway.status(null, "tok_visa", new BigDecimal("1.50"), KEY, null))
             .thenReturn(GatewayResult.of(ChargeOutcome.PENDING));
         when(gateway.charge(null, "tok_visa", new BigDecimal("1.50"), KEY))
             .thenReturn(GatewayResult.of(ChargeOutcome.AUTHORISED));
@@ -142,6 +159,19 @@ class PaymentServiceTest {
 
         assertThat(paid.status()).isEqualTo(FineStatus.PAID);
         verify(gateway).charge(null, "tok_visa", new BigDecimal("1.50"), KEY);
+    }
+
+    @Test
+    @DisplayName("An idempotency conflict leaves the attempt open, never a failed charge that retries with a new key (BR-25)")
+    void testIdempotencyConflict() {
+        when(gateway.charge(any(), anyString(), any(), anyString()))
+            .thenThrow(new PaymentGatewayIdempotencyException(new IllegalStateException("key reused")));
+        when(attempts.settle("p-1", ChargeOutcome.PENDING)).thenReturn(fine);
+
+        assertThatThrownBy(() -> service.payFine(EMAIL, "f-1"))
+            .isInstanceOf(PaymentGatewayUnavailableException.class)
+            .hasMessage("payment gateway did not answer, try again later");
+        verify(attempts).settle("p-1", ChargeOutcome.PENDING);
     }
 
     @Test
@@ -208,5 +238,18 @@ class PaymentServiceTest {
 
         assertThat(service.refund(refund)).isEqualTo(ChargeOutcome.AUTHORISED);
         verify(gateway, never()).charge(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("A refund reconciliation uses the stored refund reference when there is one (BR-25)")
+    void testRefundReconcileByReference() {
+        ChargeStep refund = new ChargeStep("p-2", "cus_1", "pm_1", "pi_1", "re_1",
+            new BigDecimal("50.00"), "refund-plan-p-1-0", PaymentKind.REFUND, false);
+        when(gateway.statusRefund("pi_1", "pm_1", new BigDecimal("50.00"), "refund-plan-p-1-0", "re_1"))
+            .thenReturn(GatewayResult.of(ChargeOutcome.AUTHORISED));
+
+        assertThat(service.refund(refund)).isEqualTo(ChargeOutcome.AUTHORISED);
+        verify(gateway).statusRefund("pi_1", "pm_1", new BigDecimal("50.00"), "refund-plan-p-1-0", "re_1");
+        verify(gateway, never()).refund(any(), any(), any(), any());
     }
 }

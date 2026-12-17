@@ -16,6 +16,7 @@ import pt.ua.tqs.omnicampus.payments.application.GatewayResult;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayTimeoutException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentSettings;
+import pt.ua.tqs.omnicampus.payments.application.RegisteredCard;
 import pt.ua.tqs.omnicampus.payments.infrastructure.RetryingPaymentGateway;
 import pt.ua.tqs.omnicampus.payments.infrastructure.SimulatedPaymentGateway;
 
@@ -39,6 +40,17 @@ class RetryingPaymentGatewayTest {
             if (failure != null) {
                 throw failure;
             }
+            pause();
+            return GatewayResult.of(ChargeOutcome.AUTHORISED);
+        }
+
+        @Override
+        public RegisteredCard registerCard(String userId, String customerId, String cardToken) {
+            pause();
+            return super.registerCard(userId, customerId, cardToken);
+        }
+
+        private void pause() {
             if (delayMillis > 0) {
                 try {
                     Thread.sleep(delayMillis);
@@ -46,7 +58,6 @@ class RetryingPaymentGatewayTest {
                     Thread.currentThread().interrupt();
                 }
             }
-            return GatewayResult.of(ChargeOutcome.AUTHORISED);
         }
     }
 
@@ -93,6 +104,17 @@ class RetryingPaymentGatewayTest {
 
         assertThatThrownBy(() -> new RetryingPaymentGateway(gateway, new PaymentSettings(Duration.ofMillis(10), 1))
             .charge(null, "tok_visa", AMOUNT, "k-1"))
+            .isInstanceOf(PaymentGatewayTimeoutException.class);
+    }
+
+    @Test
+    @DisplayName("Registering a card also gets the deadline of the gateway call")
+    void testRegisterDeadline() {
+        StubGateway gateway = new StubGateway();
+        gateway.delayMillis = 200;
+
+        assertThatThrownBy(() -> new RetryingPaymentGateway(gateway, new PaymentSettings(Duration.ofMillis(10), 1))
+            .registerCard("u-1", null, "pm_1"))
             .isInstanceOf(PaymentGatewayTimeoutException.class);
     }
 }
