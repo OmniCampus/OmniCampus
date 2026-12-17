@@ -236,6 +236,29 @@ class NoShowFineIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("A third no-show expired while starting a ride blocks that ride with unpaid fines (BR-21, BR-23)")
+    void testLazilyExpiredThirdNoShowBlocksStartRide() throws Exception {
+        AppUser rider = user(Role.END_USER);
+        missReservations(rider, 2);
+        String third = reservation(rider);
+        startedMinutesAgo(third, 16);
+        String bike = availableBike();
+
+        mvc.perform(post("/api/rides").header("Authorization", bearer(rider))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"bikeId\":\"%s\"}".formatted(bike)))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("unpaid fines"));
+
+        mvc.perform(get("/api/rides").header("Authorization", bearer(rider)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/bikes/" + bike).header("Authorization", operator()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("AVAILABLE"));
+    }
+
+    @Test
     @DisplayName("Each no-show after the third in the window is fined too (BR-21)")
     void testEachFurtherNoShowIsFined() throws Exception {
         AppUser rider = user(Role.END_USER);
