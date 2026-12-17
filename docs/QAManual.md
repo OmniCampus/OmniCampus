@@ -53,7 +53,7 @@ By the end of the project no practice may remain *Planned*.
 | D6 | Observability with SLO alerts | V | Planned | Actuator, Micrometer, Prometheus and Grafana, with one alert per SLO (4.3); SLO7 depends on it. In place: the metrics at `/actuator/prometheus` and the figures against the SLOs in the client backoffice (SCRUM-85). Not in place at the end of I4: Prometheus, Grafana and the alerts |
 | AI1 | Team AI policy and declaration of AI use | E | Partial | Policy in 6.1; declaration in 6.2. Missing: the rows of the members who have not filled in theirs |
 | AI2 | Versioned agent instructions | E | Done | [AGENTS.md](../AGENTS.md): project, build commands, code and test rules, definition of done, Git conventions and hard limits; kept consistent with this manual in the same pull request (6.3) |
-| AI3 | AI-assisted code review | E | Partial | Process in 3.2. The pull requests of SCRUM-64 to SCRUM-71 and SCRUM-41 were reviewed with Claude Code's code review before the human review, and their authors answered the findings with commits named after them (e.g. *SCRUM-65 address review findings on login*). Recording each finding and decision in the [PR template](../.github/pull_request_template.md) is still uneven |
+| AI3 | AI-assisted code review | E | Partial | Process in 3.2. The pull requests of SCRUM-64 to SCRUM-71 and SCRUM-41 were reviewed with Claude Code's code review before the human review, and their authors answered the findings with commits named after them (e.g. *SCRUM-65 address review findings on login*). Findings recorded with their decision in the pull request: [#30](https://github.com/OmniCampus/OmniCampus/pull/30), [#57](https://github.com/OmniCampus/OmniCampus/pull/57), [#59](https://github.com/OmniCampus/OmniCampus/pull/59), [#60](https://github.com/OmniCampus/OmniCampus/pull/60). All the findings found, with category, decision and evidence, are in [ai-review-findings.csv](qa/ai/ai-review-findings.csv). Missing: the tables of #54, #55, #56 and #58, the answers to the review of #12, and the declaration of the AI-drafted reviews ([what to correct](qa/ai/ai-contribution-data.md#to-correct-before-closing-ai3)) |
 | AI4 | Specification-driven generation (≥ 2 stories) | E | Done | OpenSpec 2 set up in the repository ([`openspec/config.yaml`](../openspec/config.yaml), with the project context and the rules of this manual). Two stories generated from their validated OpenSpec changes in I2, SCRUM-81 (task SCRUM-14) and SCRUM-45, archived with their specs in [`openspec/specs`](../openspec/specs/) (6.4) |
 | AI5 | Critical analysis of AI's contribution | E | Planned | Data collected on every PR from I2 (labels and review findings); analysis at the end (6.6) |
 | AI6 | Coordination of several agents | V | Not yet adopted | |
@@ -555,7 +555,7 @@ Not yet adopted (AI7). If adopted, an agent may summarise pull requests or triag
 
 ### 6.6 Critical analysis of AI's contribution
 
-*To be written at the end of the project (AI5), with the data collected from I2 onwards.*
+*To be written at the end of the project (AI5), with the data collected from I2 onwards: [numbers for each question](qa/ai/ai-contribution-data.md), collected on 2026-12-17.*
 
 | Question | Data and source |
 |---|---|
