@@ -328,6 +328,7 @@ button {
 }
 
 .panel {
+  min-width: 0;
   background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
@@ -356,6 +357,11 @@ button {
 .stack {
   display: grid;
   gap: 16px;
+  min-width: 0;
+}
+
+.stack > * {
+  min-width: 0;
 }
 
 /* ---------- controls ---------- */
@@ -809,6 +815,7 @@ fieldset.field {
 
 .table-wrap {
   width: 100%;
+  max-width: 100%;
   overflow-x: auto;
 }
 
@@ -903,6 +910,17 @@ tbody tr:hover {
 .reserve-choices {
   display: grid;
   gap: 7px;
+}
+
+.reserve-choice {
+  display: flex;
+  align-items: stretch;
+  gap: 7px;
+}
+
+.reserve-choice .bike-choice {
+  flex: 1;
+  min-width: 0;
 }
 
 .bike-choice {
