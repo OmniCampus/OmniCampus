@@ -1,6 +1,8 @@
 import { FormEvent, useId, useState } from 'react'
 import { CardElement, Elements, useElements, useStripe } from '@stripe/react-stripe-js'
-import { loadStripe, Stripe } from '@stripe/stripe-js'
+import type { Stripe } from '@stripe/stripe-js'
+// The plain import loads Stripe.js, and its third-party cookies, on every page. This one waits for loadStripe().
+import { loadStripe } from '@stripe/stripe-js/pure'
 
 export interface PaymentCardFormProps {
   /** Used only by tests; the app takes the build-time VITE_STRIPE_PUBLISHABLE_KEY. */

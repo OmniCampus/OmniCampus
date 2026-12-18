@@ -9,7 +9,7 @@ const stripeMocks = vi.hoisted(() => ({
   clear: vi.fn(),
 }))
 
-vi.mock('@stripe/stripe-js', () => ({
+vi.mock('@stripe/stripe-js/pure', () => ({
   loadStripe: stripeMocks.loadStripe,
 }))
 
