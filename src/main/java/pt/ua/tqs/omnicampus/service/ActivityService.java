@@ -67,7 +67,8 @@ public class ActivityService {
         PlanResponse plan = plans.listOwn(email).stream()
             .filter(p -> p.status() == PlanStatus.ACTIVE).findFirst().orElse(null);
         WaitingRequestResponse waiting = plans.listOwnRequests(email).stream()
-            .filter(r -> r.status() == WaitingStatus.WAITING).findFirst().orElse(null);
+            .filter(r -> r.status() == WaitingStatus.WAITING || r.status() == WaitingStatus.OFFERED).findFirst()
+            .orElse(null);
         List<MoneyMovement> money = myFines.stream().map(MoneyMovement::fine).toList();
         return new ActivityResponse(current(email, myRides, now), plan, waiting, pastRides(myRides, myFines), money);
     }

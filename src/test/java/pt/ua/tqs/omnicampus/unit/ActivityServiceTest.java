@@ -142,6 +142,21 @@ class ActivityServiceTest {
     }
 
     @Test
+    @DisplayName("An offered waiting request shows its offered bike and deadline")
+    void testOfferedWaitingRequest() {
+        WaitingRequestResponse offered = new WaitingRequestResponse("w-2", PlanType.MONTH, BikeType.E_BIKE,
+            WaitingStatus.OFFERED, NOW, 3, null, "b-9", NOW.plus(Duration.ofHours(48)));
+        when(plans.listOwnRequests(EMAIL)).thenReturn(List.of(offered));
+
+        ActivityResponse activity = service.of(EMAIL);
+
+        assertThat(activity.waitingRequest()).isEqualTo(offered);
+        assertThat(activity.waitingRequest().status()).isEqualTo(WaitingStatus.OFFERED);
+        assertThat(activity.waitingRequest().offeredBikeId()).isEqualTo("b-9");
+        assertThat(activity.waitingRequest().offerExpiresAt()).isEqualTo(NOW.plus(Duration.ofHours(48)));
+    }
+
+    @Test
     @DisplayName("The active plan shows its end date, and the waiting request its position")
     void testPlanAndWaitingRequest() {
         PlanResponse active = new PlanResponse("p-1", PlanType.SEMESTER, "b-9", "UVS-0009", LocalDate.of(2026, 12, 1),

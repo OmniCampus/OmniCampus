@@ -56,6 +56,7 @@ import pt.ua.tqs.omnicampus.plans.application.ActivePlan;
 import pt.ua.tqs.omnicampus.plans.application.PlanService;
 import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.service.AvailabilityRules;
+import pt.ua.tqs.omnicampus.service.ReservationNoShowExpiry;
 import pt.ua.tqs.omnicampus.service.ReservationRules;
 import pt.ua.tqs.omnicampus.service.ReservationService;
 import pt.ua.tqs.omnicampus.service.RideService;
@@ -80,8 +81,10 @@ class RideServiceTest {
         Duration.ofMinutes(15));
     private final AvailabilityRules availabilityRules = new AvailabilityRules(Duration.ofMinutes(5), 20);
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    private final ReservationNoShowExpiry noShowExpiry = new ReservationNoShowExpiry(reservations, bikes,
+        reservationRules, policy, events, clock);
     private final ReservationService reservationService = new ReservationService(reservations, rides, bikes, users,
-        reservationRules, availabilityRules, fines, events, policy, clock);
+        reservationRules, availabilityRules, fines, policy, noShowExpiry, clock);
     private final RideService service = new RideService(rides, reservationService, bikes, users, reservationRules,
         availabilityRules, terminals, plans, events, clock);
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);
@@ -141,6 +144,31 @@ class RideServiceTest {
             .isInstanceOf(BusinessRuleViolationException.class)
             .hasMessage("unpaid fines");
         verify(fines).requireNoUnpaidFines("u-1");
+        assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
+        verify(rides, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("An overdue reservation that becomes a fined no-show refuses the ride, and the no-show stays recorded (BR-23)")
+    void testNoShowFineBlocksRide() {
+        signedIn();
+        Bike bike = bike("b-1", BikeState.RESERVED);
+        Instant start = NOW.minus(Duration.ofMinutes(20));
+        Reservation overdue = Reservation.confirm("r-1", "u-1", bike,
+            new ReservationPeriod(start, start.plus(Duration.ofHours(1))), start.minusSeconds(600));
+        when(reservations.findIdByUserIdAndStatusStartedBy("u-1", ReservationStatus.CONFIRMED,
+            NOW.minus(Duration.ofMinutes(15)))).thenReturn(Optional.of("r-1"));
+        when(reservations.findByIdWithBike("r-1")).thenReturn(Optional.of(overdue));
+        when(policy.noShowWindow()).thenReturn(Duration.ofDays(30));
+        when(reservations.countByUserIdAndStatusAndStartAtGreaterThanEqual("u-1", ReservationStatus.NO_SHOW,
+            NOW.minus(Duration.ofDays(30)))).thenReturn(3L);
+        doThrow(new BusinessRuleViolationException("unpaid fines")).when(fines).requireNoUnpaidFines("u-1");
+
+        assertThatThrownBy(() -> service.start(EMAIL, new RideRequest("b-1")))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("unpaid fines");
+
+        assertThat(overdue.getStatus()).isEqualTo(ReservationStatus.NO_SHOW);
         assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
         verify(rides, never()).saveAndFlush(any());
     }

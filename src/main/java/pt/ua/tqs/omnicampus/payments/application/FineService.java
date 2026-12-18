@@ -143,6 +143,14 @@ public class FineService {
         LOG.info("late-return fine of {} EUR for plan {} after {} days", amount, planId, daysLate);
     }
 
+    /** BR-20: after 30 days the forfeited deposit settles the capped late-return fine of the plan. */
+    @Transactional
+    public void settleLateReturnFromDeposit(String planId) {
+        fineRepository.findByPlanIdAndType(planId, FineType.LATE_RETURN)
+            .filter(fine -> OWED.contains(fine.getStatus()))
+            .ifPresent(Fine::markPaid);
+    }
+
     /**
      * Records a damage found at an inspection (SCRUM-60, BR-22): the part paid from the plan's deposit, already paid,
      * and the part charged to the user, unpaid. Returns the fines recorded, one or two.
