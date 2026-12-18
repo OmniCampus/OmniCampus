@@ -41,8 +41,10 @@ services:
     image: eclipse-mosquitto:2
     container_name: omnicampus-mqtt
     command: ["mosquitto", "-c", "/mosquitto-no-auth.conf"]
+    # The broker has no authentication, so only this machine reaches it: on the campus network anyone could otherwise
+    # publish telemetry and faults. The services use the Compose network.
     ports:
-      - "1883:1883"
+      - "127.0.0.1:1883:1883"
     healthcheck:
       test: ["CMD", "mosquitto_pub", "-h", "localhost", "-t", "healthcheck", "-m", "ok"]
       interval: 5s

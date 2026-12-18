@@ -21,9 +21,9 @@ import tools.jackson.databind.json.JsonMapper;
 public record FleetConfig(String bikePrefix, int bikes, List<TerminalSpec> terminals) {
 
     static final String DEFAULT_FLEET = "/fleet.json";
-    // faultyCharger is optional in the file: a missing value means false.
+    // A number missing from the file is an error: read as zero, it would put a terminal in the Gulf of Guinea.
     private static final JsonMapper MAPPER = JsonMapper.builder()
-        .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+        .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
         .build();
 
     public FleetConfig {
@@ -69,7 +69,8 @@ public record FleetConfig(String bikePrefix, int bikes, List<TerminalSpec> termi
         try {
             return MAPPER.readValue(in, FleetConfig.class);
         } catch (JacksonException e) {
-            throw new IllegalArgumentException("invalid fleet file: " + e.getOriginalMessage(), e);
+            String field = e.getPath().isEmpty() ? "" : " (" + e.getPathReference() + ")";
+            throw new IllegalArgumentException("invalid fleet file: " + e.getOriginalMessage() + field, e);
         }
     }
 

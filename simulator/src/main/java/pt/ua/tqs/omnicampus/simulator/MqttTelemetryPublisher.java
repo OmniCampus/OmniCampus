@@ -14,7 +14,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Publishes to the topics of the integration contract (architecture proposal, 2.3): telemetry on
  * {@code {prefix}/{vehicleId}/telemetry} with QoS 0, fault events on {@code {prefix}/{vehicleId}/events} with QoS 1.
- * Messages are not retained. While the broker is down, messages are dropped and the simulation goes on.
+ * Messages are not retained. While the broker is down or does not confirm, messages are dropped and the simulation
+ * goes on.
  */
 public final class MqttTelemetryPublisher implements TelemetryPublisher {
 
@@ -22,6 +23,8 @@ public final class MqttTelemetryPublisher implements TelemetryPublisher {
     private static final int TELEMETRY_QOS = 0;
     private static final int EVENT_QOS = 1;
     private static final int CONNECTION_TIMEOUT_SECONDS = 10;
+    /** How long a call waits for the broker. Paho waits forever by default, which would stop the simulation thread. */
+    private static final Duration ANSWER_TIMEOUT = Duration.ofSeconds(5);
 
     private final MqttClient client;
     private final String topicPrefix;
@@ -34,6 +37,7 @@ public final class MqttTelemetryPublisher implements TelemetryPublisher {
         } catch (MqttException e) {
             throw new IllegalArgumentException("invalid MQTT broker URL " + brokerUrl, e);
         }
+        client.setTimeToWait(ANSWER_TIMEOUT.toMillis());
         this.topicPrefix = topicPrefix;
     }
 
@@ -66,20 +70,26 @@ public final class MqttTelemetryPublisher implements TelemetryPublisher {
 
     @Override
     public void publishEvent(FaultEvent event) {
-        publish(topicPrefix + "/" + event.vehicleId() + "/events", event, EVENT_QOS);
+        if (!publish(topicPrefix + "/" + event.vehicleId() + "/events", event, EVENT_QOS)) {
+            // Unlike telemetry, a fault is not repeated in the next period, so each one that may be lost is logged.
+            LOG.log(Level.WARNING, "fault {0} of bike {1} was not confirmed by the broker", event.code(), event.vehicleId());
+        }
     }
 
-    private void publish(String topic, Object payload, int qos) {
+    /** Publishes the message and returns whether the broker took it. */
+    private boolean publish(String topic, Object payload, int qos) {
         try {
             client.publish(topic, mapper.writeValueAsBytes(payload), qos, false);
             if (dropping.compareAndSet(true, false)) {
                 LOG.log(Level.INFO, "publishing again");
             }
+            return true;
         } catch (MqttException e) {
             // Logged once per outage, not once per message.
             if (dropping.compareAndSet(false, true)) {
                 LOG.log(Level.WARNING, "cannot publish ({0}); dropping messages until the broker is back", e.getMessage());
             }
+            return false;
         }
     }
 
