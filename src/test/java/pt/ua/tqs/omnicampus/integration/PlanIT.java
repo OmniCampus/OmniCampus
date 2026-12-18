@@ -178,6 +178,22 @@ class PlanIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("A plan past its end date cannot start a ride: 409, not a 500 (BR-13)")
+    void testExpiredPlanCannotStartRide() throws Exception {
+        AppUser holder = api.endUser();
+        api.freePlanBike("E_BIKE");
+        String paid = paidPlan(holder, "MONTH", "E_BIKE");
+        String plan = JsonPath.read(paid, "$.plan.id");
+        String bike = JsonPath.read(paid, "$.plan.bikeId");
+        jdbc.update("UPDATE rental_plans SET start_date = current_date - 40, end_date = current_date - 10 "
+            + "WHERE id = ?", plan);
+
+        api.startRide(holder, bike)
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("bike is no longer available"));
+    }
+
+    @Test
     @DisplayName("A plan bike with an open ticket cannot be ridden by its holder, and stays held for them (BR-26)")
     void testPlanBikeWithTicket() throws Exception {
         AppUser holder = api.endUser();

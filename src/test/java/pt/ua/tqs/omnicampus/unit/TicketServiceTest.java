@@ -117,6 +117,7 @@ class TicketServiceTest {
     private MaintenanceTicket stored(String id) {
         MaintenanceTicket ticket = MaintenanceTicket.open(id, "b-1", TicketSeverity.HIGH, null, NOW, Duration.ofHours(8));
         when(tickets.findById(id)).thenReturn(Optional.of(ticket));
+        when(tickets.findByIdForUpdate(id)).thenReturn(Optional.of(ticket));
         when(tickets.save(ticket)).thenReturn(ticket);
         return ticket;
     }
@@ -138,6 +139,37 @@ class TicketServiceTest {
         assertThat(assigned.assignedTechnicianId()).isEqualTo("tech-1");
         assertThatThrownBy(() -> service.assign("nope", new AssignTicketRequest("tech-1")))
             .isInstanceOf(ResourceNotFoundException.class).hasMessage("ticket not found");
+    }
+
+    @Test
+    @DisplayName("Assigning a ticket locks it, so a concurrent close is not overwritten (BR-31)")
+    void testAssignLocksTheTicket() {
+        MaintenanceTicket ticket = MaintenanceTicket.open("k-1", "b-1", TicketSeverity.NORMAL, null, NOW,
+            Duration.ofHours(48));
+        when(tickets.findById("k-1")).thenReturn(Optional.of(ticket));
+        when(tickets.findByIdForUpdate("k-1")).thenReturn(Optional.of(ticket));
+        when(tickets.save(ticket)).thenReturn(ticket);
+        when(users.isTechnician("tech-1")).thenReturn(true);
+
+        service.assign("k-1", new AssignTicketRequest("tech-1"));
+
+        verify(tickets).findByIdForUpdate("k-1");
+    }
+
+    @Test
+    @DisplayName("Closing a ticket locks it, so a concurrent assign is not overwritten (BR-31)")
+    void testCloseLocksTheTicket() {
+        MaintenanceTicket ticket = MaintenanceTicket.open("k-1", "b-1", TicketSeverity.NORMAL, null, NOW,
+            Duration.ofHours(48));
+        ticket.assignTo("tech-1");
+        when(tickets.findById("k-1")).thenReturn(Optional.of(ticket));
+        when(tickets.findByIdForUpdate("k-1")).thenReturn(Optional.of(ticket));
+        when(tickets.save(ticket)).thenReturn(ticket);
+        when(users.idOf("tech-1@uvs.example")).thenReturn("tech-1");
+
+        service.close("k-1", "tech-1@uvs.example", new CloseTicketRequest("done"));
+
+        verify(tickets).findByIdForUpdate("k-1");
     }
 
     @Test
@@ -170,6 +202,7 @@ class TicketServiceTest {
             TicketSeverity.NORMAL, NOW, Duration.ofHours(48), false);
         ticket.assignTo("tech-1");
         when(tickets.findById("k-9")).thenReturn(Optional.of(ticket));
+        when(tickets.findByIdForUpdate("k-9")).thenReturn(Optional.of(ticket));
         when(tickets.save(ticket)).thenReturn(ticket);
         when(users.idOf("tech@uvs.example")).thenReturn("tech-1");
 

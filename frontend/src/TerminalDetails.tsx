@@ -126,6 +126,8 @@ export default function TerminalDetails() {
   }
 
   const available = details?.bikes.filter((bike) => bike.offer === 'AVAILABLE') ?? []
+  // freeDocks counts every bike in a dock, also the types the API hides from an end user's group.
+  const docked = details ? details.docks - details.freeDocks : 0
 
   function choose(bike: DockedBike) {
     const now = Date.now()
@@ -197,11 +199,11 @@ export default function TerminalDetails() {
             <div className="panel-head"><h2 id="docks-heading">Dock plan</h2><span>One cell, one dock</span></div>
             <div className="dock-strip" aria-hidden="true">
               {Array.from({ length: details.docks }, (_, index) => (
-                <span className={index < details.bikes.length ? 'dock on' : 'dock'} key={index}>
+                <span className={index < docked ? 'dock on' : 'dock'} key={index}>
                   {String(index + 1).padStart(2, '0')}
                 </span>
               ))}
-              <span className="dock-note">{details.bikes.length} docked · {details.freeDocks} free</span>
+              <span className="dock-note">{docked} docked · {details.freeDocks} free</span>
             </div>
           </section>
 
@@ -253,6 +255,7 @@ export default function TerminalDetails() {
             )}
           </section>
 
+          {session.role === 'END_USER' && (
           <section className="panel reserve-panel" aria-labelledby="reserve-heading">
             <div className="panel-head"><h2 id="reserve-heading">Reserve a bike</h2><span>Free</span></div>
             <div className="section-body">
@@ -306,18 +309,19 @@ export default function TerminalDetails() {
                 </form>
               )}
 
-              {reservation && (
-                <div className="reserve-confirmed">
-                  <p role="status">Reservation confirmed for {reservation.frameNumber}.</p>
-                  <p>
-                    Pick up by {new Date(reservationStart).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' })},
-                    return by {when(new Date(reservationEnd).toISOString())}.
-                  </p>
-                  <Link to="/activity">Go to my activity</Link>
-                </div>
-              )}
-            </div>
-          </section>
+                {reservation && (
+                  <div className="reserve-confirmed">
+                    <p role="status">Reservation confirmed for {reservation.frameNumber}.</p>
+                    <p>
+                      Pick up by {new Date(reservationStart).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' })},
+                      return by {when(new Date(reservationEnd).toISOString())}.
+                    </p>
+                    <Link to="/activity">Go to my activity</Link>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
         </>
       )}
     </Layout>

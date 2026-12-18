@@ -137,6 +137,27 @@ class ActivityIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("I see the offer of an offered waiting request, with its bike and deadline")
+    void testOfferedWaitingRequest() throws Exception {
+        AppUser rider = api.endUser();
+        api.noFreePlanBike("E_BIKE");
+        api.subscribe(rider, "MONTH", "E_BIKE").andExpect(status().isCreated());
+        String request = JsonPath.read(mvc.perform(get("/api/waiting-list-requests")
+                .header("Authorization", api.bearer(rider)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$[0].id");
+        String bike = api.bike(api.terminal(10), "PLAN", "E_BIKE");
+        jdbc.update("UPDATE waiting_list_requests SET status = 'OFFERED', offered_bike_id = ?, "
+            + "offer_expires_at = now() + interval '48 hours' WHERE id = ?", bike, request);
+
+        mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(rider)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.waitingRequest.id").value(request))
+            .andExpect(jsonPath("$.waitingRequest.status").value("OFFERED"))
+            .andExpect(jsonPath("$.waitingRequest.offeredBikeId").value(bike))
+            .andExpect(jsonPath("$.waitingRequest.offerExpiresAt").isNotEmpty());
+    }
+
+    @Test
     @DisplayName("Another user's plan and reservation never show on my dashboard (BR-02)")
     void testOtherUsersPlanAndReservationExcluded() throws Exception {
         AppUser planner = api.endUser();

@@ -29,8 +29,11 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Role;
+import pt.ua.tqs.omnicampus.domain.TelemetryOutcome;
+import pt.ua.tqs.omnicampus.domain.TelemetryReading;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
+import pt.ua.tqs.omnicampus.service.TelemetryPort;
 
 /** Starting rides (SCRUM-46) against PostgreSQL, including concurrent requests (BR-07, BR-08). */
 class RideIT extends AbstractOmniCampusIT {
@@ -48,6 +51,9 @@ class RideIT extends AbstractOmniCampusIT {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TelemetryPort telemetry;
 
     private ApiFixture api;
 
@@ -98,6 +104,46 @@ class RideIT extends AbstractOmniCampusIT {
         mvc.perform(get("/api/rides").header("Authorization", api.bearer(api.endUser())))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("Telemetry of a bike in use never docks it at a terminal while the ride is in progress")
+    void testTelemetryDoesNotDockBikeInUse() throws Exception {
+        String from = api.terminal(10);
+        String other = api.terminal(10);
+        String bike = api.availableBike(from);
+        AppUser rider = api.endUser();
+        api.startRide(rider, bike).andExpect(status().isCreated());
+
+        assertThat(telemetry.accept(new TelemetryReading(api.frameOf(bike), Instant.now().plusSeconds(2), 80, true,
+            40.63, -8.65, other, true))).isEqualTo(TelemetryOutcome.APPLIED);
+
+        mvc.perform(get("/api/bikes/" + bike).header("Authorization", api.operator()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("IN_USE"))
+            .andExpect(jsonPath("$.terminalId").doesNotExist());
+        mvc.perform(get("/api/terminals/" + other).header("Authorization", api.operator()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.freeDocks").value(10))
+            .andExpect(jsonPath("$.bikes.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("Telemetry of a reserved bike keeps it at the terminal where its holder reserved it")
+    void testTelemetryDoesNotMoveReservedBike() throws Exception {
+        String terminal = api.terminal(10);
+        String bike = api.availableBike(terminal);
+        AppUser rider = api.endUser();
+        api.reserve(rider, bike, inMinutes(0), inMinutes(60)).andExpect(status().isCreated());
+
+        assertThat(telemetry.accept(new TelemetryReading(api.frameOf(bike), Instant.now().plusSeconds(2), 80, false,
+            40.63, -8.65, null, false))).isEqualTo(TelemetryOutcome.APPLIED);
+
+        mvc.perform(get("/api/bikes/" + bike).header("Authorization", api.operator()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("RESERVED"))
+            .andExpect(jsonPath("$.terminalId").value(terminal));
+        api.startRide(rider, bike).andExpect(status().isCreated());
     }
 
     @Test

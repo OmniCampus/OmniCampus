@@ -450,9 +450,9 @@ export default function PlanPage() {
             <div className="panel-head"><h2 id="close-plan-heading">Close this plan?</h2><span>{planToClose.frameNumber}</span></div>
             <div className="section-body">
               <p className="notice">
-                Closing the plan ends it now and cannot be undone. The plan price is not refunded. The deposit is not
-                returned immediately: the operator inspects the returned bike first, and any damage or late-return
-                fines are taken from the deposit; what is left is returned to you.
+                Closing the plan ends it now, starts the deposit return and cannot be undone. The plan price is not
+                refunded. The deposit is not returned immediately: the operator inspects the returned bike first, and
+                any damage or late-return fines are taken from the deposit; what is left is returned to you.
               </p>
               <div className="actions">
                 <button className="btn btn-primary" type="button" disabled={busy === `close-${planToClose.id}`}

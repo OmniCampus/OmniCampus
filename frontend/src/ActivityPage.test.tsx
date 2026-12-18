@@ -26,12 +26,19 @@ const RIDE = {
 
 const PLAN = {
   id: 'p-1', planType: 'SEMESTER', bikeId: 'b-9', frameNumber: 'UVS-0009',
-  startDate: '2026-12-01', endDate: '2027-02-05', price: 60.0, status: 'ACTIVE',
+  startDate: '2026-12-01', endDate: '2027-02-05', price: 60.0, depositAmount: 50.0,
+  depositStatus: 'HELD', status: 'ACTIVE',
 }
 
 const WAITING = {
   id: 'w-1', planType: 'MONTH', bikeType: 'CARGO_BIKE', status: 'WAITING',
-  requestedAt: '2026-12-07T13:00:00Z', position: 3,
+  requestedAt: '2026-12-07T13:00:00Z', position: 3, offeredBikeId: null, offerExpiresAt: null,
+}
+
+const OFFERED = {
+  id: 'w-2', planType: 'YEAR', bikeType: 'E_BIKE', status: 'OFFERED',
+  requestedAt: '2026-12-07T13:00:00Z', position: null, offeredBikeId: 'b-9',
+  offerExpiresAt: '2026-12-09T13:00:00Z',
 }
 
 const PAST_RIDE = {
@@ -123,13 +130,14 @@ describe('ActivityPage', () => {
     expect(shown.join(' ')).not.toMatch(/no terminal is open/i)
   })
 
-  it('shows the plan with its end date and price', async () => {
+  it('shows the plan with its end date, price and deposit', async () => {
     mocks.api.mockResolvedValue(activity({ pastRides: [], money: [] }))
 
     renderPage()
 
     expect(await screen.findByText(/2027-02-05/)).toBeInTheDocument()
     expect(screen.getByText('60.00 EUR')).toBeInTheDocument()
+    expect(screen.getByText('50.00 EUR held')).toBeInTheDocument()
   })
 
   it('starts a ride on the plan bike without a reservation (BR-13)', async () => {
@@ -158,6 +166,16 @@ describe('ActivityPage', () => {
     renderPage()
 
     expect(await screen.findByText(/position 3/i)).toBeInTheDocument()
+  })
+
+  it('shows the deadline of an offered waiting-list request', async () => {
+    mocks.api.mockResolvedValue(activity({ plan: null, waitingRequest: OFFERED }))
+
+    renderPage()
+
+    expect(await screen.findByText(/offer expires/i)).toBeInTheDocument()
+    expect(screen.getByText(/9 Dec 2026/i)).toBeInTheDocument()
+    expect(screen.queryByText(/position/i)).not.toBeInTheDocument()
   })
 
   it('lists past rides with their terminals, duration and fine', async () => {

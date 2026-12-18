@@ -14,10 +14,12 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import pt.ua.tqs.omnicampus.domain.BikeType;
+import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.UserGroup;
 import pt.ua.tqs.omnicampus.payments.application.FineRules;
 import pt.ua.tqs.omnicampus.payments.domain.NoShowFine;
@@ -41,6 +43,8 @@ import pt.ua.tqs.omnicampus.service.UserService;
  */
 @Service
 public class PolicyService {
+
+    public static final String CHANGED_MEANWHILE = "the rule changed meanwhile, try again";
 
     private final RuleOverrideRepository overrides;
     private final RuleChangeRepository changes;
@@ -77,12 +81,20 @@ public class PolicyService {
     @Transactional
     public RuleResponse change(String email, String slug, String value) {
         RuleKey key = RuleKey.ofSlug(slug);
-        String oldValue = effective(key);
         String newValue = key.canonical(value);
-        RuleOverride override = overrides.findById(key.slug())
-            .orElseGet(() -> new RuleOverride(key.slug(), newValue));
-        override.setValue(newValue);
-        overrides.save(override);
+        RuleOverride override = overrides.findByIdForUpdate(key.slug()).orElse(null);
+        String oldValue = override == null ? defaultValue(key) : override.getValue();
+        if (override == null) {
+            override = new RuleOverride(key.slug(), newValue);
+        } else {
+            override.setValue(newValue);
+        }
+        try {
+            overrides.saveAndFlush(override);
+        } catch (DataIntegrityViolationException e) {
+            // Another manager inserted the override of this rule first; its value and audit stay as they are.
+            throw new BusinessRuleViolationException(CHANGED_MEANWHILE);
+        }
         changes.save(new RuleChange(UUID.randomUUID().toString(), key.slug(), oldValue, newValue,
             users.fullNameOf(email), clock.instant()));
         return RuleResponse.of(key, newValue);
