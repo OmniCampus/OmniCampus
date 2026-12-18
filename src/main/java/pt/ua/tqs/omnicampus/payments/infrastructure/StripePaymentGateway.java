@@ -23,6 +23,7 @@ import com.stripe.param.RefundCreateParams;
 
 import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
 import pt.ua.tqs.omnicampus.payments.application.GatewayResult;
+import pt.ua.tqs.omnicampus.payments.application.PaymentCardRefusedException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGateway;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayIdempotencyException;
@@ -39,6 +40,7 @@ public final class StripePaymentGateway implements PaymentGateway {
 
     private static final Set<String> DECLINED_CODES = Set.of("card_declined", "expired_card", "incorrect_cvc",
         "insufficient_funds", "processing_error", "incorrect_number");
+    private static final String INVALID_METHOD = "invalid payment method";
     private static final String DEMO_CARD = "tok_demo";
     /** Stripe's test PaymentMethod attached for the demo persona, never a raw card number. */
     private static final String DEMO_PAYMENT_METHOD = "pm_card_visa";
@@ -64,7 +66,7 @@ public final class StripePaymentGateway implements PaymentGateway {
         } else if (cardToken.startsWith("pm_")) {
             paymentMethodId = cardToken;
         } else {
-            throw new PaymentGatewayException("invalid payment method");
+            throw new PaymentCardRefusedException(INVALID_METHOD);
         }
         try {
             String customer = customerId;
@@ -79,7 +81,7 @@ public final class StripePaymentGateway implements PaymentGateway {
                 .build());
             return new RegisteredCard(customer, attached.getId());
         } catch (StripeException e) {
-            throw failure(e);
+            throw registrationFailure(e);
         }
     }
 
@@ -185,6 +187,17 @@ public final class StripePaymentGateway implements PaymentGateway {
             .setIdempotencyKey(idempotencyKey)
             .setMaxNetworkRetries(0)
             .build();
+    }
+
+    /** Tells a refused card, which the user can correct, from a failure of the gateway or of the stored customer. */
+    private static PaymentGatewayException registrationFailure(StripeException e) {
+        if (isDeclined(e)) {
+            return new PaymentCardRefusedException("card declined", e);
+        }
+        if (e instanceof InvalidRequestException invalid && !"customer".equals(invalid.getParam())) {
+            return new PaymentCardRefusedException(INVALID_METHOD, e);
+        }
+        return failure(e);
     }
 
     static PaymentGatewayException failure(StripeException e) {

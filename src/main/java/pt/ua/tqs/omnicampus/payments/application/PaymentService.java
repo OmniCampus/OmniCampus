@@ -50,11 +50,27 @@ public class PaymentService {
         };
     }
 
-    /** The caller registers the card the gateway gave them a token for, replacing any previous one. */
+    /**
+     * The caller registers the card the gateway gave them a token for, replacing any previous one. A card the gateway
+     * refuses is the caller's to correct; when the gateway itself fails, they are told to try again later.
+     */
     public void registerCard(String email, String cardToken) {
         String userId = attempts.userIdOf(email);
-        RegisteredCard card = gateway.registerCard(userId, attempts.customerIdOf(userId), cardToken);
-        attempts.saveCard(userId, card);
+        attempts.saveCard(userId, registered(userId, cardToken));
+    }
+
+    private RegisteredCard registered(String userId, String cardToken) {
+        try {
+            return gateway.registerCard(userId, attempts.customerIdOf(userId), cardToken);
+        } catch (PaymentCardRefusedException e) {
+            throw e;
+        } catch (PaymentGatewayTimeoutException e) {
+            LOG.warn("the card of user {} was not registered: no answer from the gateway", userId);
+            throw new PaymentGatewayUnavailableException(NO_ANSWER);
+        } catch (PaymentGatewayException e) {
+            LOG.warn("the card of user {} was not registered", userId, e);
+            throw new PaymentGatewayUnavailableException(UNAVAILABLE);
+        }
     }
 
     /**

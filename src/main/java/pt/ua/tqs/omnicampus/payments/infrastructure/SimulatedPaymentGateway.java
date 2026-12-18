@@ -6,6 +6,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
 import pt.ua.tqs.omnicampus.payments.application.GatewayResult;
+import pt.ua.tqs.omnicampus.payments.application.PaymentCardRefusedException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGateway;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayTimeoutException;
@@ -29,7 +30,7 @@ public class SimulatedPaymentGateway implements PaymentGateway {
     @Override
     public RegisteredCard registerCard(String userId, String customerId, String cardToken) {
         if (INVALID_CARD.equals(cardToken)) {
-            throw new PaymentGatewayException("invalid payment method");
+            throw new PaymentCardRefusedException("invalid payment method");
         }
         return new RegisteredCard(customerId, cardToken);
     }

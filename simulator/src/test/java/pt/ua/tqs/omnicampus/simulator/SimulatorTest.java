@@ -1,6 +1,7 @@
 package pt.ua.tqs.omnicampus.simulator;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
@@ -12,8 +13,11 @@ import java.util.List;
 import java.util.SplittableRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class SimulatorTest {
 
@@ -90,5 +94,29 @@ class SimulatorTest {
         assertThatThrownBy(() -> new Simulator(sim, publisher, Duration.ofSeconds(1), 0, CLOCK)).hasMessageContaining("scale");
         assertThatThrownBy(() -> new Simulator(sim, publisher, Duration.ofSeconds(1), Double.NaN, CLOCK))
             .hasMessageContaining("scale");
+    }
+
+    @ParameterizedTest(name = "{0} accepted: {1}")
+    @CsvSource({"3600, true", "3601, false"})
+    @DisplayName("The time scale stops at 3600, an hour per second, so that a step never takes longer than the period")
+    void testTimeScaleLimit(double timeScale, boolean accepted) {
+        var sim = new FleetSimulation(List.of(LIBRARY), List.of(), SimulationSettings.defaults(), new SplittableRandom());
+        ThrowingCallable create = () -> new Simulator(sim, new RecordingPublisher(), Duration.ofSeconds(5), timeScale, CLOCK)
+            .close();
+
+        if (accepted) {
+            assertThatCode(create).doesNotThrowAnyException();
+        } else {
+            assertThatThrownBy(create).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("3600");
+        }
+    }
+
+    @Test
+    @DisplayName("A period under a millisecond is scheduled as it is, not rounded to zero")
+    void testShortPeriod() {
+        var sim = new FleetSimulation(List.of(LIBRARY), List.of(), SimulationSettings.defaults(), new SplittableRandom());
+        try (var simulator = new Simulator(sim, new RecordingPublisher(), Duration.ofNanos(500_000), 1, CLOCK)) {
+            assertThatCode(simulator::start).doesNotThrowAnyException();
+        }
     }
 }

@@ -35,7 +35,7 @@ public final class FleetSimulation {
 
     /**
      * Docks the fleet's bikes at its terminals in turn, with batteries between 40 % and 100 %. Bikes that find
-     * no free dock start riding to a random terminal.
+     * no free dock start riding to another terminal.
      */
     public static FleetSimulation create(FleetConfig fleet, SimulationSettings settings, RandomGenerator random) {
         List<TerminalSpec> terminals = fleet.terminals();
@@ -47,7 +47,7 @@ public final class FleetSimulation {
             int slot = firstWithFreeDock(terminals, docked, next);
             if (slot < 0) {
                 TerminalSpec from = terminals.get(next);
-                bikes.add(SimulatedBike.ridingFrom(id, battery, from, terminals.get(random.nextInt(terminals.size()))));
+                bikes.add(SimulatedBike.ridingFrom(id, battery, from, anotherTerminal(terminals, from, random)));
             } else {
                 docked[slot]++;
                 bikes.add(SimulatedBike.dockedAt(id, battery, terminals.get(slot)));
@@ -94,26 +94,39 @@ public final class FleetSimulation {
             }
             if (terminals.size() > 1 && bike.battery() >= settings.minBatteryToDepart()
                 && happens(settings.departuresPerHour(), hours)) {
-                bike.depart(randomTerminalOtherThan(bike.terminal()));
+                bike.depart(anotherTerminal(terminals, bike.terminal(), random));
             }
+            return;
+        }
+        if (bike.isStranded()) {
+            takeToFreeDock(bike);
             return;
         }
         bike.drain(settings.drainPctPerMinute() * minutes);
         if (bike.rideTowardsDestination(settings.speedKmh() * hours)) {
             TerminalSpec destination = bike.destination();
-            if (dockedAt(destination) < destination.docks()) {
+            if (hasFreeDock(destination)) {
                 bike.dock(destination);
             } else {
-                bike.rerouteTo(randomTerminalOtherThan(destination));
+                bike.rerouteTo(anotherTerminal(terminals, destination, random));
             }
         }
+    }
+
+    /** Staff take a bike without battery to the first terminal with a free dock; until there is one, it stays put. */
+    private void takeToFreeDock(SimulatedBike bike) {
+        terminals.stream().filter(this::hasFreeDock).findFirst().ifPresent(bike::dock);
+    }
+
+    private boolean hasFreeDock(TerminalSpec terminal) {
+        return dockedAt(terminal) < terminal.docks();
     }
 
     private boolean happens(double ratePerHour, double hours) {
         return ratePerHour > 0 && random.nextDouble() < -Math.expm1(-ratePerHour * hours);
     }
 
-    private TerminalSpec randomTerminalOtherThan(TerminalSpec excluded) {
+    private static TerminalSpec anotherTerminal(List<TerminalSpec> terminals, TerminalSpec excluded, RandomGenerator random) {
         List<TerminalSpec> others = terminals.stream().filter(t -> !t.id().equals(excluded.id())).toList();
         if (others.isEmpty()) {
             return excluded;
