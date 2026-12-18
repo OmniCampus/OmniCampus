@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       base_url:
-        description: "Application under test (the platform deployed on the VM)"
+        description: "Application under test (the platform deployed on the VM, through the proxy on port 80)"
         type: string
-        default: "http://localhost:8080"
+        default: "http://localhost"
       ramp:
         description: "Ramp-up of each run (Product Specification 4.2)"
         type: string
