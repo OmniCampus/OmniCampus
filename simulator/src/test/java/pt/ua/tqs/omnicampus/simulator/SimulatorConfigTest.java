@@ -81,4 +81,13 @@ class SimulatorConfigTest {
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("faultsPerHour");
     }
+
+    @Test
+    @DisplayName("A variable that is set but blank counts as missing, as Docker Compose sends a key without a value")
+    void testBlankVariables() {
+        SimulatorConfig config = SimulatorConfig.fromEnvironment(Map.of(
+            "MQTT_URL", "", "FLEET_FILE", "", "FLEET_SIZE", " ", "PUBLISH_PERIOD_MS", "", "SEED", ""));
+
+        assertThat(config).isEqualTo(SimulatorConfig.fromEnvironment(Map.of()));
+    }
 }
