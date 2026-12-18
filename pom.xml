@@ -484,5 +484,24 @@
                 </plugins>
             </build>
         </profile>
+
+        <!-- T4: selects only the Playwright browser journeys for a local run; `mvn verify` still runs them with
+             the rest of the suite. The SPA must be built first. -->
+        <profile>
+            <id>e2e</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <configuration>
+                            <includes>
+                                <include>**/e2e/*IT.java</include>
+                            </includes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
     </profiles>
 </project>
