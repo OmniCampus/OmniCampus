@@ -139,6 +139,23 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("Paying a plan past its deadline expires it and frees its bike (BR-14)")
+    void testPayAfterPaymentDeadlineExpiresPlan() throws Exception {
+        AppUser holder = api.endUser();
+        String plan = subscribe(holder, "tok_visa");
+        String bike = jdbc.queryForObject("SELECT bike_id FROM rental_plans WHERE id = ?", String.class, plan);
+        jdbc.update("UPDATE rental_plans SET payment_expires_at = now() - interval '1 minute' WHERE id = ?", plan);
+
+        pay(holder, plan)
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("plan is not awaiting payment"));
+
+        assertThat(jdbc.queryForObject("SELECT status FROM rental_plans WHERE id = ?", String.class, plan))
+            .isEqualTo("EXPIRED");
+        assertThat(api.bikeState(bike)).isEqualTo("AVAILABLE");
+    }
+
+    @Test
     @DisplayName("A declined payment leaves the plan waiting and its bike reserved for the holder (BR-14)")
     void testPaymentDeclined() throws Exception {
         AppUser holder = api.endUser();

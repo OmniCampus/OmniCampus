@@ -5,13 +5,14 @@
 # It starts the version IMAGE_TAG, waits until the platform is healthy and checks it as a user would: the web page, a
 # login and the terminals. If any of that fails, it goes back to the last version that passed and ends with an error.
 #
-# Needs: IMAGE_TAG, DB_PASSWORD, APP_JWT_SECRET, DEMO_PASSWORD and, unless PAYMENTS_PROVIDER=simulated, STRIPE_SECRET_KEY.
+# Needs: IMAGE_TAG, DB_PASSWORD, APP_JWT_SECRET, DEMO_PASSWORD, GRAFANA_ADMIN_PASSWORD and, unless
+# PAYMENTS_PROVIDER=simulated, STRIPE_SECRET_KEY.
 # Optional: PAYMENTS_PROVIDER (stripe by default), APP_URL, COMPOSE_EXTRA (one more compose file), STATE_DIR (where
 # the last good version is remembered), HEALTH_ATTEMPTS (5 seconds each).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-APP_URL="${APP_URL:-http://localhost:8080}"
+APP_URL="${APP_URL:-http://localhost}"
 STATE_DIR="${STATE_DIR:-$HOME/.omnicampus}"
 HEALTH_ATTEMPTS="${HEALTH_ATTEMPTS:-36}"
 DEMO_OPERATOR="sofia.martins@uvs.example"
@@ -20,7 +21,7 @@ export PAYMENTS_PROVIDER
 IMAGES=(ghcr.io/omnicampus/omnicampus-app ghcr.io/omnicampus/omnicampus-simulator)
 
 missing=()
-required=(IMAGE_TAG DB_PASSWORD APP_JWT_SECRET DEMO_PASSWORD)
+required=(IMAGE_TAG DB_PASSWORD APP_JWT_SECRET DEMO_PASSWORD GRAFANA_ADMIN_PASSWORD)
 if [ "$PAYMENTS_PROVIDER" = stripe ]; then
   required+=(STRIPE_SECRET_KEY)
 fi
@@ -29,6 +30,13 @@ for name in "${required[@]}"; do
 done
 if [ "${#missing[@]}" -gt 0 ]; then
   echo "::error::not set: ${missing[*]} (repository secrets, see docs/deployment.md)"
+  exit 1
+fi
+
+# `ports: !reset []` in the production override needs Docker Compose 2.24.4 or later.
+compose_version=$(docker compose version --short 2>/dev/null || true)
+if [ -z "$compose_version" ] || [ "$(printf '%s\n%s\n' "2.24.4" "$compose_version" | sort -V | head -n 1)" != "2.24.4" ]; then
+  echo "::error::Docker Compose 2.24.4 or later is required (found '${compose_version:-none}'), see docs/deployment.md"
   exit 1
 fi
 
@@ -44,9 +52,12 @@ note() {
   fi
 }
 
-# Flyway migrates the schema when the platform starts.
+# Flyway migrates the schema when the platform starts. Single-file bind mounts keep the old inode when a
+# checkout replaces the file, so compose does not notice config changes: force those containers.
 start() {
   IMAGE_TAG="$1" "${compose[@]}" up -d --no-build --remove-orphans
+  IMAGE_TAG="$1" "${compose[@]}" up -d --no-build --force-recreate --no-deps \
+    proxy prometheus blackbox-exporter grafana
 }
 
 healthy() {
@@ -78,6 +89,8 @@ smoke() {
 
 previous=$(cat "$STATE_DIR/deployed-tag" 2>/dev/null || true)
 IMAGE_TAG="$IMAGE_TAG" "${compose[@]}" pull app simulator
+# The pinned third-party images only need pulling when missing (Docker Hub rate limits do not block deploys).
+IMAGE_TAG="$IMAGE_TAG" "${compose[@]}" pull --policy missing proxy prometheus blackbox-exporter grafana
 
 if start "$IMAGE_TAG" && healthy && smoke; then
   mkdir -p "$STATE_DIR"

@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { api, getSession } from './api'
 import Layout from './Layout'
 
@@ -81,6 +81,7 @@ export default function TerminalDetails() {
   // getSession() parses the stored session on every render, so the effect depends on whether there is one, not on
   // the object: depending on the object reloaded the details after every render, for ever.
   const signedIn = session !== null
+  const navigate = useNavigate()
   const { id } = useParams()
   const [details, setDetails] = useState<Details | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -88,6 +89,7 @@ export default function TerminalDetails() {
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
   const [reservingNow, setReservingNow] = useState(false)
+  const [startingNow, setStartingNow] = useState<string | null>(null)
   const [reserveError, setReserveError] = useState<string | null>(null)
   const [reservation, setReservation] = useState<Reservation | null>(null)
   const [reservationStart, setReservationStart] = useState('')
@@ -124,6 +126,8 @@ export default function TerminalDetails() {
   }
 
   const available = details?.bikes.filter((bike) => bike.offer === 'AVAILABLE') ?? []
+  // freeDocks counts every bike in a dock, also the types the API hides from an end user's group.
+  const docked = details ? details.docks - details.freeDocks : 0
 
   function choose(bike: DockedBike) {
     const now = Date.now()
@@ -132,6 +136,21 @@ export default function TerminalDetails() {
     setReservation(null)
     setStart(localInput(new Date(now + 5 * MINUTE)))
     setEnd(localInput(new Date(now + 125 * MINUTE)))
+  }
+
+  async function startNow(bike: DockedBike) {
+    setStartingNow(bike.id)
+    setReserveError(null)
+    setReservation(null)
+    setReserving(null)
+    try {
+      await api('/api/rides', { method: 'POST', body: JSON.stringify({ bikeId: bike.id }) })
+      navigate('/activity')
+    } catch (e) {
+      setReserveError((e as Error).message)
+    } finally {
+      setStartingNow(null)
+    }
   }
 
   async function reserve(event: FormEvent) {
@@ -180,16 +199,16 @@ export default function TerminalDetails() {
             <div className="panel-head"><h2 id="docks-heading">Dock plan</h2><span>One cell, one dock</span></div>
             <div className="dock-strip" aria-hidden="true">
               {Array.from({ length: details.docks }, (_, index) => (
-                <span className={index < details.bikes.length ? 'dock on' : 'dock'} key={index}>
+                <span className={index < docked ? 'dock on' : 'dock'} key={index}>
                   {String(index + 1).padStart(2, '0')}
                 </span>
               ))}
-              <span className="dock-note">{details.bikes.length} docked · {details.freeDocks} free</span>
+              <span className="dock-note">{docked} docked · {details.freeDocks} free</span>
             </div>
           </section>
 
           <section className="panel" aria-labelledby="bikes-heading">
-            <div className="panel-head"><h2 id="bikes-heading">Bikes at {details.name}</h2><span>Battery must be ≥ 20%</span></div>
+            <div className="panel-head"><h2 id="bikes-heading">Bikes at {details.name}</h2><span>Battery must meet the threshold</span></div>
             {details.bikes.length === 0 ? (
               <p className="empty">No bike in its docks.</p>
             ) : (
@@ -215,7 +234,7 @@ export default function TerminalDetails() {
                           ) : (
                             <span className="battery">
                               <span className="track">
-                                <i className={bike.batteryPct < 20 ? 'low' : bike.batteryPct < 50 ? 'mid' : ''} style={{ width: `${bike.batteryPct}%` }} />
+                                <i className={bike.offer === 'CHARGING' || bike.offer === 'NOT_CHARGING' ? 'low' : bike.batteryPct < 50 ? 'mid' : ''} style={{ width: `${bike.batteryPct}%` }} />
                               </span>
                               {bike.batteryPct}%
                             </span>
@@ -236,19 +255,29 @@ export default function TerminalDetails() {
             )}
           </section>
 
+          {session.role === 'END_USER' && (
           <section className="panel reserve-panel" aria-labelledby="reserve-heading">
             <div className="panel-head"><h2 id="reserve-heading">Reserve a bike</h2><span>Free</span></div>
             <div className="section-body">
+              {reserveError && <p className="alert" role="alert">{reserveError}</p>}
               {!reserving && !reservation && (
                 available.length === 0 ? (
                   <p className="empty">No bike can be reserved at this terminal right now.</p>
                 ) : (
                   <div className="reserve-choices">
                     {available.map((bike) => (
-                      <button className="bike-choice" type="button" key={bike.id} onClick={() => choose(bike)}>
-                        <b>Reserve {bike.frameNumber}</b>
-                        <span>{typeText(bike.type)} · {bike.batteryPct === null ? 'battery unknown' : `${bike.batteryPct}%`}</span>
-                      </button>
+                      <div className="reserve-choice" key={bike.id}>
+                        <button className="bike-choice" type="button" onClick={() => choose(bike)}>
+                          <b>Reserve {bike.frameNumber}</b>
+                          <span>{typeText(bike.type)} · {bike.batteryPct === null ? 'battery unknown' : `${bike.batteryPct}%`}</span>
+                        </button>
+                        {session.role === 'END_USER' && (
+                          <button className="btn btn-primary" type="button" disabled={startingNow === bike.id}
+                            aria-label={`Start now with ${bike.frameNumber}`} onClick={() => { void startNow(bike) }}>
+                            {startingNow === bike.id ? 'Starting…' : 'Start now'}
+                          </button>
+                        )}
+                      </div>
                     ))}
                   </div>
                 )
@@ -270,8 +299,7 @@ export default function TerminalDetails() {
                       <input id="reservation-end" type="datetime-local" required value={end} onChange={(e) => setEnd(e.target.value)} />
                     </div>
                   </div>
-                  <p className="fine">A short reservation lasts at most 120 minutes and starts at most 24 hours ahead. One active reservation at a time.</p>
-                  {reserveError && <p className="alert" role="alert">{reserveError}</p>}
+                  <p className="fine">The maximum duration and how far ahead a reservation can start come from the rules of use. One active reservation at a time.</p>
                   <div className="actions">
                     <button className="btn btn-primary" type="submit" disabled={reservingNow}>
                       {reservingNow ? 'Reserving…' : 'Confirm reservation'}
@@ -281,18 +309,19 @@ export default function TerminalDetails() {
                 </form>
               )}
 
-              {reservation && (
-                <div className="reserve-confirmed">
-                  <p role="status">Reservation confirmed for {reservation.frameNumber}.</p>
-                  <p>
-                    Pick up by {new Date(reservationStart).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' })},
-                    return by {when(new Date(reservationEnd).toISOString())}.
-                  </p>
-                  <Link to="/activity">Go to my activity</Link>
-                </div>
-              )}
-            </div>
-          </section>
+                {reservation && (
+                  <div className="reserve-confirmed">
+                    <p role="status">Reservation confirmed for {reservation.frameNumber}.</p>
+                    <p>
+                      Pick up by {new Date(reservationStart).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' })},
+                      return by {when(new Date(reservationEnd).toISOString())}.
+                    </p>
+                    <Link to="/activity">Go to my activity</Link>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
         </>
       )}
     </Layout>

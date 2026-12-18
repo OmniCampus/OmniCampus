@@ -14,6 +14,10 @@ public interface PaymentGateway {
      * Validates and attaches the card token to the user's gateway customer, returning the references stored for
      * later charges. A token from the simulated gateway has no customer id. The demo token registers Stripe's test
      * PaymentMethod instead of sending a card number.
+     *
+     * @throws PaymentCardRefusedException if the gateway or the bank refuses this card
+     * @throws PaymentGatewayTimeoutException if the gateway does not answer in time
+     * @throws PaymentGatewayException if the gateway fails for a reason that is not the card
      */
     RegisteredCard registerCard(String userId, String customerId, String cardToken);
 

@@ -70,7 +70,7 @@ public interface BikeRepository extends JpaRepository<Bike, String> {
      * The bike with this frame number, compared as stored (upper case, BR-27), with what a telemetry reading needs:
      * where it is docked, its battery and when the battery last rose (BR-10).
      */
-    @Query("select new pt.ua.tqs.omnicampus.repository.BikeTelemetryState(b.id, t.id, b.batteryPct, b.batteryRoseAt) "
+    @Query("select new pt.ua.tqs.omnicampus.repository.BikeTelemetryState(b.id, t.id, b.batteryPct, b.batteryRoseAt, b.state) "
         + "from Bike b left join b.terminal t where upper(b.frameNumber) = :frameNumber")
     Optional<BikeTelemetryState> findTelemetryStateByFrameNumber(@Param("frameNumber") String frameNumber);
 

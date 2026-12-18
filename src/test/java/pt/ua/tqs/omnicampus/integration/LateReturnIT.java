@@ -234,6 +234,39 @@ class LateReturnIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("A plan bike 30 days late forfeits its deposit and settles the capped late-return fine from it (BR-20)")
+    void testDepositForfeitedAndFineTakenAfterThirtyDays() throws Exception {
+        PlanOf plan = planEndingOn(LocalDate.parse("2026-03-30"));
+        clock.set(dueAt(plan.plan()).plus(Duration.ofDays(30)));
+
+        lateReturnJob.applyLateReturnFines();
+
+        assertThat(jdbc.queryForObject("SELECT deposit_status FROM rental_plans WHERE id = ?", String.class,
+            plan.plan().getId())).isEqualTo("FORFEITED");
+        assertThat(finesOf(plan.holder()).getFirst().get("status")).isEqualTo("PAID");
+    }
+
+    @Test
+    @DisplayName("A late-return fine is limited to the plan's own deposit, not a later change of the deposit rule (BR-20, BR-33)")
+    void testLateReturnUsesThePlanDeposit() throws Exception {
+        PlanOf plan = planEndingOn(LocalDate.parse("2026-03-30"));
+        AppUser manager = api.user(Role.CLIENT_MANAGER);
+        String originalDeposit = policy.rules().stream().filter(rule -> rule.key().equals("deposit"))
+            .findFirst().orElseThrow().value();
+        try {
+            policy.change(manager.getEmail(), "deposit", "20.00");
+            clock.set(dueAt(plan.plan()).plus(Duration.ofDays(15)));
+
+            Map<String, Object> entry = entryOf(plan.plan().getId());
+
+            assertThat(new BigDecimal(entry.get("fine").toString())).isEqualByComparingTo("30.00");
+            assertThat(new BigDecimal(entry.get("refund").toString())).isEqualByComparingTo("20.00");
+        } finally {
+            policy.change(manager.getEmail(), "deposit", originalDeposit);
+        }
+    }
+
+    @Test
     @DisplayName("Running the daily job twice keeps one fine per plan and only raises its amount (BR-20)")
     void testIdempotent() throws Exception {
         PlanOf plan = planEndingOn(LocalDate.parse("2026-03-30"));

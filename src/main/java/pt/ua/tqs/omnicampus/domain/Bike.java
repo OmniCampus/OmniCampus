@@ -217,7 +217,7 @@ public class Bike {
     /** Releases a plan bike held for an offer that was declined or expired, so the next applicant can get it (BR-18). */
     public void releasePlanHold() {
         requireState(BikeState.AVAILABLE, BikeState.RESERVED);
-        state = BikeState.AVAILABLE;
+        state = releasedState();
     }
 
     /**
@@ -226,7 +226,12 @@ public class Bike {
      */
     public void releaseFromPlan() {
         requireState(BikeState.AVAILABLE, BikeState.RESERVED);
-        state = BikeState.AVAILABLE;
+        state = releasedState();
+    }
+
+    /** A released hold returns the bike to service only when it has no open ticket (BR-26). */
+    private BikeState releasedState() {
+        return openTickets > 0 ? BikeState.MAINTENANCE : BikeState.AVAILABLE;
     }
 
     /**
