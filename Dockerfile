@@ -4,6 +4,8 @@
 # 1) Build the React SPA
 # ---------------------------------------------------------------------------
 FROM node:22-alpine AS spa
+ARG STRIPE_PUBLISHABLE_KEY=""
+ENV VITE_STRIPE_PUBLISHABLE_KEY=$STRIPE_PUBLISHABLE_KEY
 WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 # No lifecycle scripts, as in CI: esbuild's binary comes from its optional dependency.

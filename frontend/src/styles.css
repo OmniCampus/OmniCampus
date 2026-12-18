@@ -411,7 +411,8 @@ button {
   gap: 12px;
 }
 
-.field label {
+.field label,
+.field legend {
   display: block;
   margin-bottom: 5px;
   color: var(--muted);
@@ -419,6 +420,12 @@ button {
   font-weight: 600;
   letter-spacing: .08em;
   text-transform: uppercase;
+}
+
+fieldset.field {
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .field input,
@@ -1187,6 +1194,29 @@ dl.kv dd {
   grid-template-columns: minmax(280px, .75fr) minmax(0, 1.25fr);
   gap: 16px;
   align-items: start;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 45%);
+}
+
+.payment-modal {
+  width: min(480px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+}
+
+.stripe-card-element {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
 }
 
 .bike-id {

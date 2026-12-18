@@ -17,6 +17,8 @@ OmniCampus is a light-mobility fleet offered as a service to a university. An op
 
 Built with Spring Boot (Java 21), PostgreSQL, a React web UI, an MQTT fleet simulator and a simulated payment gateway.
 
+Payments in the deployed app run through **Stripe test mode** using Stripe Elements: save a card tokenised by Stripe (test card `4242 4242 4242 4242`, any future expiry, any CVC) on the Plans page, then pay a plan or fine. No real money moves.
+
 ## Project team
 
 | Name | Student number | Role |

@@ -86,7 +86,7 @@ class PlanCheckoutTest {
     }
 
     private static Payment planPayment(String planId, PaymentKind kind) {
-        return Payment.forPlan("pay-1", "u-1", planId, new BigDecimal("50.00"), kind, "refund-plan-p-1-0", NOW);
+        return Payment.forPlan("pay-1", "u-1", planId, new BigDecimal("50.00"), kind, "tok_visa", "refund-plan-p-1-0", NOW);
     }
 
     @Test
@@ -333,7 +333,7 @@ class PlanCheckoutTest {
         LocalDate renewedEnd = end.plusDays(30);
         when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
         Payment renewal = Payment.forPlan("pay-3", "u-1", "p-1", new BigDecimal("15.00"), PaymentKind.RENEWAL,
-            "renewal-plan-p-1-0", NOW);
+            "tok_visa", "renewal-plan-p-1-0", NOW);
         when(attempts.settlePlan("pay-3", ChargeOutcome.DECLINED)).thenReturn(renewal);
         when(attempts.settlePlan("pay-3", ChargeOutcome.AUTHORISED)).thenReturn(renewal);
 
