@@ -132,6 +132,26 @@ describe('ActivityPage', () => {
     expect(screen.getByText('60.00 EUR')).toBeInTheDocument()
   })
 
+  it('starts a ride on the plan bike without a reservation (BR-13)', async () => {
+    mocks.api.mockImplementation((path: string) => {
+      if (path === '/api/fines/no-shows') {
+        return Promise.resolve({ noShowsInWindow: 0, warned: false })
+      }
+      if (path === '/api/rides') {
+        return Promise.resolve({ id: 'r-2', status: 'IN_PROGRESS' })
+      }
+      return Promise.resolve(activity({ current: null, pastRides: [], money: [] }))
+    })
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /start ride on uvs-0009/i }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/rides', {
+      method: 'POST',
+      body: JSON.stringify({ bikeId: 'b-9' }),
+    }))
+  })
+
   it('shows the waiting-list position', async () => {
     mocks.api.mockResolvedValue(activity({ plan: null, waitingRequest: WAITING }))
 
@@ -230,6 +250,39 @@ describe('ActivityPage', () => {
       method: 'PATCH',
       body: JSON.stringify({ terminalId: 'lib' }),
     }))
+  })
+
+  it('suggests the nearest terminals with a free dock when the chosen terminal is full', async () => {
+    const full = Object.assign(new Error('terminal is full'), {
+      nearestTerminals: [
+        { id: 'lib', name: 'Library', freeDocks: 4, distanceMeters: 120 },
+        { id: 'rec', name: 'Rectory', freeDocks: 1, distanceMeters: 300 },
+      ],
+    })
+    mocks.api.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === '/api/terminals') {
+        return Promise.resolve([{ id: 'eng', name: 'Engineering', active: true }])
+      }
+      if (path === '/api/fines/no-shows') {
+        return Promise.resolve({ noShowsInWindow: 0, warned: false })
+      }
+      if (path === '/api/rides/r-1' && init?.method === 'PATCH') {
+        return Promise.reject(full)
+      }
+      return Promise.resolve(activity())
+    })
+
+    renderPage()
+    await screen.findByRole('option', { name: 'Engineering' })
+    fireEvent.change(screen.getByLabelText(/dock at/i), { target: { value: 'eng' } })
+    fireEvent.click(screen.getByRole('button', { name: /end ride/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('terminal is full')
+    const nearest = await screen.findByRole('list', { name: /nearest terminals with a free dock/i })
+    expect(nearest).toHaveTextContent('Library')
+    expect(nearest).toHaveTextContent('4 free docks')
+    expect(nearest).toHaveTextContent('1 free dock')
+    expect(within(nearest).getByRole('link', { name: 'Library' })).toHaveAttribute('href', '/terminals/lib')
   })
 
   it('cancels the current reservation and reloads the dashboard', async () => {

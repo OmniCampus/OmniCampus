@@ -160,9 +160,11 @@ class ReservationIT extends AbstractOmniCampusIT {
         AppUser rider = endUser();
         String bike = availableBike();
 
-        reserve(rider, body(bike, inMinutes(60), inMinutes(30))).andExpect(status().isBadRequest());
+        reserve(rider, body(bike, inMinutes(60), inMinutes(30))).andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("end must be after start"));
         reserve(rider, "{\"bikeId\":\"" + bike + "\"}").andExpect(status().isBadRequest());
-        reserve(rider, body(bike, inMinutes(60), inMinutes(60))).andExpect(status().isBadRequest());
+        reserve(rider, body(bike, inMinutes(60), inMinutes(60))).andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("end must be after start"));
         reserve(rider, body("no-such-bike", inMinutes(10), inMinutes(40)))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.detail").value("bike not found"));

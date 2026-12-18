@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react'
+import { FormEvent, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from './api'
 import ThemeToggle from './ThemeToggle'
@@ -9,6 +9,10 @@ export default function RegisterPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [registered, setRegistered] = useState<string | null>(null)
+
+  useEffect(() => {
+    document.title = 'OmniCampus'
+  }, [])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
