@@ -46,8 +46,10 @@ The repository is public, and a self-hosted runner executes what a workflow tell
    secret and the `STRIPE_PUBLISHABLE_KEY` variable must be set before merging Stripe mode: without the
    publishable key the SPA falls back to the raw-token form, while the Stripe backend only accepts `pm_...`
    tokens and refuses the demo token. The deployed app runs with `PAYMENTS_PROVIDER=stripe` by default and
-   only moves test money: use Stripe test cards such as `4242 4242 4242 4242` (success),
-   `4000 0000 0000 0002` (declined) with any future expiry and any CVC.
+   only moves test money: use [Stripe test cards](https://docs.stripe.com/testing) such as
+   `4242 4242 4242 4242` (success), `4000 0000 0000 0341` (saved, but every payment is declined) and
+   `4000 0000 0000 0002` (declined already when it is saved), with any future expiry and any CVC.
+   The `images` job stops a deployment in Stripe mode when the publishable key is missing.
 
    Add `GRAFANA_ADMIN_PASSWORD` to the `production` environment **before** merging the observability stack to `main` and before any deploy: `scripts/deploy.sh` stops with `not set: GRAFANA_ADMIN_PASSWORD` if it is missing, and [docker-compose.prod.yml](../docker-compose.prod.yml) refuses to start Grafana without it. Do not put the value in the repository.
 

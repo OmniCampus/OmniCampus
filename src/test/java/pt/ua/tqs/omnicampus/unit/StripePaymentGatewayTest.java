@@ -26,6 +26,7 @@ import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 
 import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
 import pt.ua.tqs.omnicampus.payments.application.GatewayResult;
+import pt.ua.tqs.omnicampus.payments.application.PaymentCardRefusedException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayIdempotencyException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayTimeoutException;
@@ -462,5 +463,51 @@ class StripePaymentGatewayTest {
         assertThatThrownBy(() -> gateway.charge("cus_1", "pm_1", AMOUNT, "k-conflict"))
             .isInstanceOf(PaymentGatewayIdempotencyException.class)
             .isInstanceOf(PaymentGatewayException.class);
+    }
+
+    private void attachAnswers(int status, String error) {
+        server.stubFor(post(urlEqualTo("/v1/payment_methods/pm_1/attach"))
+            .willReturn(aResponse().withStatus(status).withHeader("Content-Type", "application/json")
+                .withBody("{\"error\":" + error + "}")));
+    }
+
+    @Test
+    @DisplayName("A card the bank declines when it is registered is refused as \"card declined\"")
+    void testRegisterDeclinedCard() {
+        attachAnswers(402, """
+            {"type":"card_error","code":"card_declined","message":"Your card was declined."}
+            """);
+
+        assertThatThrownBy(() -> gateway.registerCard("u-1", "cus_1", "pm_1"))
+            .isInstanceOf(PaymentCardRefusedException.class)
+            .hasMessage("card declined");
+    }
+
+    @Test
+    @DisplayName("A payment method Stripe does not know is refused as \"invalid payment method\"")
+    void testRegisterUnknownPaymentMethod() {
+        attachAnswers(404, """
+            {"type":"invalid_request_error","code":"resource_missing","param":"payment_method",
+             "message":"No such PaymentMethod: 'pm_1'"}
+            """);
+
+        assertThatThrownBy(() -> gateway.registerCard("u-1", "cus_1", "pm_1"))
+            .isInstanceOf(PaymentCardRefusedException.class)
+            .hasMessage("invalid payment method");
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+        "500 | {\"type\":\"api_error\",\"message\":\"boom\"}",
+        "401 | {\"type\":\"invalid_request_error\",\"message\":\"Invalid API Key provided\"}",
+        "404 | {\"type\":\"invalid_request_error\",\"code\":\"resource_missing\",\"param\":\"customer\",\"message\":\"No such customer\"}"
+    })
+    @DisplayName("A failure that is not about the card is a gateway failure, not a refused card")
+    void testRegisterGatewayFailure(int status, String error) {
+        attachAnswers(status, error);
+
+        assertThatThrownBy(() -> gateway.registerCard("u-1", "cus_1", "pm_1"))
+            .isInstanceOf(PaymentGatewayException.class)
+            .isNotInstanceOf(PaymentCardRefusedException.class);
     }
 }

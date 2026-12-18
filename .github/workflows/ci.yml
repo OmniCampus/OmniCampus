@@ -405,7 +405,14 @@ jobs:
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           STRIPE_PUBLISHABLE_KEY: ${{ vars.STRIPE_PUBLISHABLE_KEY }}
+          PAYMENTS_PROVIDER: ${{ vars.PAYMENTS_PROVIDER }}
+          DEPLOYS: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true' }}
         run: |
+          # Without the key the SPA shows the token form, whose tokens the Stripe backend refuses: nobody could save a card.
+          if [ "${DEPLOYS}" = true ] && [ "${PAYMENTS_PROVIDER:-stripe}" = stripe ] && [ -z "${STRIPE_PUBLISHABLE_KEY}" ]; then
+            echo "::error::set the repository variable STRIPE_PUBLISHABLE_KEY, or PAYMENTS_PROVIDER=simulated (docs/deployment.md)"
+            exit 1
+          fi
           docker build --pull --build-arg STRIPE_PUBLISHABLE_KEY="${STRIPE_PUBLISHABLE_KEY}" -t "${APP_IMAGE}:${TAG}" .
           docker build --pull -t "${SIMULATOR_IMAGE}:${TAG}" simulator
 
