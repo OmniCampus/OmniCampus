@@ -40,6 +40,7 @@ function renderDetails(id = 'lib') {
       <Routes>
         <Route path="/terminals/:id" element={<TerminalDetails />} />
         <Route path="/map" element={<p>Map page</p>} />
+        <Route path="/activity" element={<p>Activity page</p>} />
         <Route path="/login" element={<p>Login page</p>} />
       </Routes>
     </MemoryRouter>
@@ -84,6 +85,15 @@ describe('TerminalDetails', () => {
     await waitFor(() => expect(heading).toHaveFocus())
   })
 
+  it('counts every docked bike, also the types the server hides from this group', async () => {
+    // A student restricted from cargo bikes sees one e-bike listed, but two docks hold bikes: 12 docks, 10 free.
+    mocks.api.mockResolvedValue({ ...LIBRARY, freeDocks: 10, bikes: [LIBRARY.bikes[0]] })
+
+    renderDetails()
+
+    expect(await screen.findByText('2 docked · 10 free')).toBeInTheDocument()
+  })
+
   it('says when no bike is in the docks', async () => {
     mocks.api.mockResolvedValue({ ...LIBRARY, freeDocks: 12, bikes: [] })
 
@@ -106,6 +116,17 @@ describe('TerminalDetails', () => {
     expect(screen.queryByRole('link', { name: /report a problem/i })).not.toBeInTheDocument()
   })
 
+  it('does not offer to reserve bikes to staff who cannot reserve', async () => {
+    mocks.api.mockResolvedValue(LIBRARY)
+    mocks.getSession.mockReturnValue({ token: 'token', email: 'op@uvs.example', role: 'OPERATOR' })
+
+    renderDetails()
+
+    await screen.findByRole('heading', { level: 1, name: 'Library' })
+    expect(screen.queryByRole('heading', { name: /reserve a bike/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /reserve uvs-0001/i })).not.toBeInTheDocument()
+  })
+
   it('links back to the map', async () => {
     mocks.api.mockResolvedValue(LIBRARY)
 
@@ -120,6 +141,17 @@ describe('TerminalDetails', () => {
     renderDetails('nope')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Error: terminal not found')
+  })
+
+  it('does not repeat hardcoded policy limits in the help text', async () => {
+    mocks.api.mockResolvedValue(LIBRARY)
+
+    renderDetails()
+    expect(await screen.findByText('4 of 12 docks free')).toBeInTheDocument()
+    expect(screen.queryByText(/≥ 20%/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /reserve uvs-0001/i }))
+    expect(screen.queryByText(/120 minutes/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/24 hours/)).not.toBeInTheDocument()
   })
 
   it('reserves an available bike for the chosen period', async () => {
@@ -142,6 +174,41 @@ describe('TerminalDetails', () => {
     }))
     expect(await screen.findByRole('status')).toHaveTextContent(/reservation confirmed/i)
   })
+
+  it('starts an immediate ride on an available bike', async () => {
+    mocks.api.mockImplementation((path: string) =>
+      path === '/api/terminals/lib' ? Promise.resolve(LIBRARY) : Promise.resolve({ id: 'r1', status: 'IN_PROGRESS' }))
+
+    renderDetails()
+    fireEvent.click(await screen.findByRole('button', { name: /start now with uvs-0001/i }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/rides', {
+      method: 'POST',
+      body: JSON.stringify({ bikeId: 'b1' }),
+    }))
+    expect(await screen.findByText('Activity page')).toBeInTheDocument()
+  })
+
+  it('shows the server message when an immediate ride is rejected', async () => {
+    mocks.api.mockImplementation((path: string) =>
+      path === '/api/terminals/lib' ? Promise.resolve(LIBRARY) : Promise.reject(new Error('unpaid fines')))
+
+    renderDetails()
+    fireEvent.click(await screen.findByRole('button', { name: /start now with uvs-0001/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('unpaid fines')
+  })
+
+  it.each(['OPERATOR', 'TECHNICIAN', 'CLIENT_MANAGER', 'ADMIN'])(
+    'does not offer an immediate ride start to %s', async (role) => {
+      mocks.getSession.mockReturnValue({ token: 'token', email: 'staff@uvs.example', role })
+      mocks.api.mockResolvedValue(LIBRARY)
+
+      renderDetails()
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'Library' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /start now/i })).not.toBeInTheDocument()
+    })
 
   it('shows the server message when the reservation is rejected', async () => {
     mocks.api.mockImplementation((path: string) =>

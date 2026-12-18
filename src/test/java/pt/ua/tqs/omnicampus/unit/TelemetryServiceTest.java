@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.ApplicationEventPublisher;
 
 import pt.ua.tqs.omnicampus.analytics.application.TelemetryLag;
+import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.FaultEvent;
 import pt.ua.tqs.omnicampus.domain.TelemetryOutcome;
 import pt.ua.tqs.omnicampus.domain.TelemetryReading;
@@ -54,7 +55,7 @@ class TelemetryServiceTest {
 
     private void registered(String frame, String id) {
         when(bikes.findTelemetryStateByFrameNumber(frame))
-            .thenReturn(Optional.of(new BikeTelemetryState(id, "t-1", 64, NOW.minusSeconds(600))));
+            .thenReturn(Optional.of(new BikeTelemetryState(id, "t-1", 64, NOW.minusSeconds(600), BikeState.AVAILABLE)));
     }
 
     @Test

@@ -35,6 +35,7 @@ playwright-report/
 
 # Reports
 *.exec
+.tear-failures/
 
 # Python
 __pycache__/

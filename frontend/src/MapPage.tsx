@@ -42,16 +42,26 @@ function stateClass(terminal: Terminal): string {
   return terminal.availability === 'FULL' ? 'state state-full' : terminal.availability === 'EMPTY' ? 'state state-empty' : 'state'
 }
 
+function counted(amount: number, noun: string): string {
+  return `${amount} ${noun}${amount === 1 ? '' : 's'}`
+}
+
 /** What the permanent label reads: the counts of AC 1 plus the state word, never the state by shape or colour alone. */
 function markerLabel(terminal: Terminal): string {
-  const bikes = terminal.availableBikes === 1 ? 'bike' : 'bikes'
-  const docks = terminal.freeDocks === 1 ? 'dock' : 'docks'
-  return `${terminal.availableBikes} ${bikes} · ${terminal.freeDocks} ${docks} — ${stateWord(terminal)}`
+  return `${counted(terminal.availableBikes, 'bike')} · ${counted(terminal.freeDocks, 'dock')} — ${stateWord(terminal)}`
 }
 
 function markerText(terminal: Terminal): string {
-  return `${terminal.name} — ${terminal.availableBikes} bikes available, ${terminal.freeDocks} free docks, ${stateText(terminal)}`
+  return `${terminal.name} — ${counted(terminal.availableBikes, 'bike')} available, `
+    + `${counted(terminal.freeDocks, 'free dock')}, ${stateText(terminal)}`
 }
+
+const BIKE_TYPES = [
+  { value: '', label: 'All bikes' },
+  { value: 'E_BIKE', label: 'E-bike' },
+  { value: 'CARGO_BIKE', label: 'Cargo bike' },
+  { value: 'ADAPTED_BIKE', label: 'Adapted bike' },
+]
 
 /** Empty and full terminals get a bigger circle; the word on the marker carries the state, never the size alone. */
 const RADIUS = { AVAILABLE: 8, EMPTY: 14, FULL: 14 }
@@ -71,6 +81,7 @@ export default function MapPage() {
   const map = useRef<L.Map | null>(null)
   const markers = useRef(new Map<string, L.CircleMarker>())
   const [terminals, setTerminals] = useState<Terminal[]>([])
+  const [bikeType, setBikeType] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   /** A marker opens the terminal's details page (US-03); the list links to the same page. */
@@ -100,7 +111,7 @@ export default function MapPage() {
     }
     let active = true
     const load = () => {
-      api<Terminal[]>('/api/terminals')
+      api<Terminal[]>(bikeType ? `/api/terminals?type=${bikeType}` : '/api/terminals')
         .then((list) => {
           if (active) {
             // AC 4, once for the markers and the list: a deactivated terminal is never shown.
@@ -125,7 +136,7 @@ export default function MapPage() {
       active = false
       window.clearInterval(timer)
     }
-  }, [signedIn])
+  }, [signedIn, bikeType])
 
   useEffect(() => {
     const current = map.current
@@ -196,6 +207,16 @@ export default function MapPage() {
             <h2 id="terminals-heading">Terminals</h2>
             <span>Bikes · free docks</span>
           </div>
+          <div className="section-body">
+            <div className="field">
+              <label htmlFor="terminal-type">Bike type</label>
+              <select id="terminal-type" value={bikeType} onChange={(e) => setBikeType(e.target.value)}>
+                {BIKE_TYPES.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+            </div>
+          </div>
           {!loading && !error && terminals.length === 0 && (
             <p className="empty">No terminal is registered.</p>
           )}
@@ -210,7 +231,7 @@ export default function MapPage() {
                   <span className="terminal-name">{terminal.name}</span>{' '}
                   <span className={stateClass(terminal)}>{stateWord(terminal)}</span>{' '}
                   <span className="terminal-meta">
-                    {terminal.availableBikes} bikes · {terminal.freeDocks} free docks
+                    {counted(terminal.availableBikes, 'bike')} · {counted(terminal.freeDocks, 'free dock')}
                     <span className="mini-cells" aria-hidden="true">{cells(terminal)}</span>
                   </span>
                 </button>

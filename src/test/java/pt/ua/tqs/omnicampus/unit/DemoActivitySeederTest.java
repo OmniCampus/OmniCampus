@@ -58,7 +58,7 @@ class DemoActivitySeederTest {
 
     private static PlanResponse plan(PlanStatus status) {
         return new PlanResponse("plan-1", PlanType.MONTH, "demo-0016", "UVS-0016", LocalDate.of(2026, 12, 9),
-            LocalDate.of(2027, 1, 8), new BigDecimal("15.00"), new BigDecimal("50.00"), DepositStatus.HELD, status);
+            LocalDate.of(2027, 1, 8), new BigDecimal("15.00"), new BigDecimal("50.00"), DepositStatus.HELD, status, false);
     }
 
     @Test

@@ -126,6 +126,23 @@ class PlanCheckoutTest {
     }
 
     @Test
+    @DisplayName("A plan past its payment deadline is not charged: it expires and frees its bike (BR-14)")
+    void testBeginChargeOverdue() {
+        RentalPlan overdue = RentalPlan.subscribe("p-2", "u-1", "b-2", PlanType.MONTH,
+            LocalDate.parse("2026-11-06"), CALENDAR, new BigDecimal("15.00"), new BigDecimal("50.00"),
+            Duration.ZERO, NOW);
+        when(plans.findByIdForUpdate("p-2")).thenReturn(Optional.of(overdue));
+
+        assertThatThrownBy(() -> checkout.beginCharge(EMAIL, "p-2"))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("plan is not awaiting payment");
+
+        assertThat(overdue.getStatus()).isEqualTo(PlanStatus.EXPIRED);
+        verify(bikes).releaseFromPlan("b-2");
+        verify(attempts, never()).beginPlanCharge(any(), any(), any());
+    }
+
+    @Test
     @DisplayName("An authorised charge activates the plan with its deposit held; a decline leaves it unpaid")
     void testSettleCharge() {
         RentalPlan plan = endedPlan();

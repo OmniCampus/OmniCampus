@@ -116,8 +116,31 @@ describe('MapPage', () => {
     const entries = await screen.findAllByRole('listitem')
     expect(entries).toHaveLength(TERMINALS.length)
     expect(entries[0]).toHaveTextContent('Library — 2 bikes available, 10 free docks, available')
-    expect(entries[1]).toHaveTextContent('1 bikes available, 0 free docks, full: no free dock')
+    expect(entries[1]).toHaveTextContent('1 bike available, 0 free docks, full: no free dock')
     expect(entries[2]).toHaveTextContent('0 bikes available, 12 free docks, empty: no bike to take')
+  })
+
+  it('uses singular words for one bike and one free dock', async () => {
+    mocks.api.mockResolvedValue([{ ...TERMINALS[0], availableBikes: 1, freeDocks: 1 }])
+
+    renderMap()
+
+    const entry = await screen.findByRole('listitem')
+    expect(entry).toHaveTextContent('1 bike available, 1 free dock, available')
+    expect(screen.getByRole('button', { name: /^Library available 1 bike · 1 free dock/ })).toBeInTheDocument()
+  })
+
+  it('filters the terminals by bike type through the API (US-01)', async () => {
+    mocks.api.mockImplementation((path: string) => path === '/api/terminals?type=CARGO_BIKE'
+      ? Promise.resolve([{ ...TERMINALS[0], availableBikes: 1 }])
+      : Promise.resolve(TERMINALS))
+
+    renderMap()
+    await screen.findByRole('button', { name: /^Library available/ })
+    fireEvent.change(screen.getByLabelText('Bike type'), { target: { value: 'CARGO_BIKE' } })
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/terminals?type=CARGO_BIKE'))
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1))
   })
 
   it('makes every list entry a button with an accessible name', async () => {

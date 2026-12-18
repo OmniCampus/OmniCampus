@@ -68,8 +68,14 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     window.location.assign('/login')
   }
   if (!response.ok) {
-    const problem = (await response.json().catch(() => null)) as { detail?: string } | null
-    throw new Error(problem?.detail ?? `request failed (${response.status})`)
+    const problem = (await response.json().catch(() => null)) as
+      { detail?: string, nearestTerminals?: unknown } | null
+    const error = new Error(problem?.detail ?? `request failed (${response.status})`) as
+      Error & { nearestTerminals?: unknown }
+    if (problem?.nearestTerminals !== undefined) {
+      error.nearestTerminals = problem.nearestTerminals
+    }
+    throw error
   }
   return (response.status === 204 ? undefined : await response.json()) as T
 }

@@ -27,6 +27,10 @@ const NEEDS = [
 /** How many terminals the answer lists. */
 const LIMIT = 5
 
+function counted(amount: number, noun: string): string {
+  return `${amount} ${noun}${amount === 1 ? '' : 's'}`
+}
+
 function query(need: string): string {
   if (need === 'BIKE' || need === 'DOCK') {
     return `need=${need}`
@@ -107,7 +111,8 @@ export default function NearestSearch({ terminals }: Props) {
           {found.map((terminal) => (
             <li key={terminal.id}>
               <Link to={`/terminals/${terminal.id}`}>{terminal.name}</Link>
-              {` — ${terminal.distanceMeters} m — ${terminal.availableBikes} bikes, ${terminal.freeDocks} free docks`}
+              {` — ${terminal.distanceMeters} m — ${counted(terminal.availableBikes, 'bike')}, `
+                + counted(terminal.freeDocks, 'free dock')}
             </li>
           ))}
         </ol>

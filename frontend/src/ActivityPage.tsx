@@ -23,6 +23,8 @@ interface Plan {
   startDate: string
   endDate: string
   price: number
+  depositAmount: number
+  depositStatus: string | null
   status: string
 }
 
@@ -33,6 +35,8 @@ interface WaitingRequest {
   status: string
   requestedAt: string
   position: number | null
+  offeredBikeId?: string | null
+  offerExpiresAt?: string | null
 }
 
 interface PastRide {
@@ -55,6 +59,13 @@ interface RideTerminal {
   id: string
   name: string
   active?: boolean
+}
+
+interface NearbyDock {
+  id: string
+  name: string
+  freeDocks: number
+  distanceMeters: number
 }
 
 interface MoneyMovement {
@@ -133,7 +144,9 @@ export default function ActivityPage() {
   const [error, setError] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState(false)
   const [starting, setStarting] = useState(false)
+  const [startingPlan, setStartingPlan] = useState(false)
   const [ending, setEnding] = useState(false)
+  const [nearby, setNearby] = useState<NearbyDock[]>([])
   /** Null until they are loaded: only a loaded, empty list means that no terminal is open. */
   const [terminals, setTerminals] = useState<RideTerminal[] | null>(null)
   const [dockAt, setDockAt] = useState('')
@@ -295,19 +308,24 @@ export default function ActivityPage() {
       })
   }, [signedIn, current?.kind])
 
-  async function startRide() {
-    if (!current) {
+  async function startRide(bikeId = current?.bikeId) {
+    if (!bikeId) {
       return
     }
-    setStarting(true)
+    if (current) {
+      setStarting(true)
+    } else {
+      setStartingPlan(true)
+    }
     setError(null)
     try {
-      await api('/api/rides', { method: 'POST', body: JSON.stringify({ bikeId: current.bikeId }) })
+      await api('/api/rides', { method: 'POST', body: JSON.stringify({ bikeId }) })
       await load()
     } catch (e) {
       setError((e as Error).message)
     } finally {
       setStarting(false)
+      setStartingPlan(false)
     }
   }
 
@@ -317,11 +335,14 @@ export default function ActivityPage() {
     }
     setEnding(true)
     setError(null)
+    setNearby([])
     try {
       await api(`/api/rides/${current.id}`, { method: 'PATCH', body: JSON.stringify({ terminalId: dockAt }) })
       await load()
     } catch (e) {
-      setError((e as Error).message)
+      const failure = e as Error & { nearestTerminals?: NearbyDock[] }
+      setError(failure.message)
+      setNearby(failure.nearestTerminals ?? [])
     } finally {
       setEnding(false)
     }
@@ -359,6 +380,22 @@ export default function ActivityPage() {
 
       {activity && (
         <div className="stack">
+          {nearby.length > 0 && (
+            <section className="panel" aria-labelledby="nearby-heading">
+              <div className="panel-head">
+                <h2 id="nearby-heading">Nearest terminals with a free dock</h2>
+                <span>{nearby.length}</span>
+              </div>
+              <ul className="section-body" aria-label="Nearest terminals with a free dock">
+                {nearby.map((terminal) => (
+                  <li key={terminal.id}>
+                    <Link to={`/terminals/${terminal.id}`}>{terminal.name}</Link>
+                    {` — ${terminal.distanceMeters} m — ${terminal.freeDocks} ${terminal.freeDocks === 1 ? 'free dock' : 'free docks'}`}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <section className="panel" aria-labelledby="now-heading">
             <div className="panel-head"><h2 id="now-heading">Now</h2><span>Live from the dock</span></div>
             <div className="activity-now">
@@ -374,7 +411,8 @@ export default function ActivityPage() {
                     <b>{countdown(current.minutesLeft)}</b>
                     {current.kind === 'RESERVATION' && (
                       <div className="actions">
-                        <button className="btn btn-primary" type="button" disabled={starting} onClick={startRide}>
+                        <button className="btn btn-primary" type="button" disabled={starting}
+                          onClick={() => { void startRide() }}>
                           {starting ? 'Starting…' : 'Start ride'}
                         </button>
                         <button className="btn btn-ghost" type="button" disabled={cancelling}
@@ -415,19 +453,44 @@ export default function ActivityPage() {
             <div className="panel-head"><h2 id="plan-heading">My plan or waiting list</h2><span>One place</span></div>
             <div className="section-body">
               {activity.plan && (
-                <dl className="kv">
-                  <dt>Plan</dt>
-                  <dd>{activity.plan.planType} until {activity.plan.endDate}</dd>
-                  <dt>Price</dt>
-                  <dd>{money(activity.plan.price)}</dd>
-                </dl>
+                <>
+                  <dl className="kv">
+                    <dt>Plan</dt>
+                    <dd>{activity.plan.planType} until {activity.plan.endDate}</dd>
+                    <dt>Price</dt>
+                    <dd>{money(activity.plan.price)}</dd>
+                    <dt>Deposit</dt>
+                    <dd>
+                      {money(activity.plan.depositAmount)}
+                      {activity.plan.depositStatus ? ` ${activity.plan.depositStatus.toLowerCase()}` : ' no deposit'}
+                    </dd>
+                  </dl>
+                  {!activity.current && (
+                    <div className="actions">
+                      <button className="btn btn-primary" type="button" disabled={startingPlan}
+                        onClick={() => { void startRide(activity.plan?.bikeId) }}>
+                        {startingPlan ? 'Starting…' : `Start ride on ${activity.plan.frameNumber}`}
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
               {activity.waitingRequest && (
                 <dl className="kv">
-                  <dt>Waiting for</dt>
+                  <dt>{activity.waitingRequest.status === 'OFFERED' ? 'Offer' : 'Waiting for'}</dt>
                   <dd>a {activity.waitingRequest.bikeType} {activity.waitingRequest.planType} plan</dd>
-                  <dt>Position</dt>
-                  <dd>position {activity.waitingRequest.position}</dd>
+                  {activity.waitingRequest.position !== null && (
+                    <>
+                      <dt>Position</dt>
+                      <dd>position {activity.waitingRequest.position}</dd>
+                    </>
+                  )}
+                  {activity.waitingRequest.status === 'OFFERED' && activity.waitingRequest.offerExpiresAt && (
+                    <>
+                      <dt>Deadline</dt>
+                      <dd>Offer expires {when(activity.waitingRequest.offerExpiresAt)}</dd>
+                    </>
+                  )}
                 </dl>
               )}
               {!activity.plan && !activity.waitingRequest && (
