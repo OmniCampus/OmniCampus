@@ -28,6 +28,7 @@ import pt.ua.tqs.omnicampus.payments.application.GatewayResult;
 import pt.ua.tqs.omnicampus.payments.application.RegisteredCard;
 import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts;
 import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts.ChargeStep;
+import pt.ua.tqs.omnicampus.payments.application.PaymentCardRefusedException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGateway;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayIdempotencyException;
@@ -251,5 +252,38 @@ class PaymentServiceTest {
         assertThat(service.refund(refund)).isEqualTo(ChargeOutcome.AUTHORISED);
         verify(gateway).statusRefund("pi_1", "pm_1", new BigDecimal("50.00"), "refund-plan-p-1-0", "re_1");
         verify(gateway, never()).refund(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("When the gateway does not answer, registering a card is told to try again later and saves nothing")
+    void testRegisterCardNoAnswer() {
+        when(gateway.registerCard(any(), any(), anyString())).thenThrow(new PaymentGatewayTimeoutException());
+
+        assertThatThrownBy(() -> service.registerCard(EMAIL, "pm_1"))
+            .isInstanceOf(PaymentGatewayUnavailableException.class)
+            .hasMessage("payment gateway did not answer, try again later");
+        verify(attempts, never()).saveCard(any(), any());
+    }
+
+    @Test
+    @DisplayName("When the gateway fails, registering a card is not blamed on the card")
+    void testRegisterCardGatewayFailure() {
+        when(gateway.registerCard(any(), any(), anyString())).thenThrow(new PaymentGatewayException("gateway down"));
+
+        assertThatThrownBy(() -> service.registerCard(EMAIL, "pm_1"))
+            .isInstanceOf(PaymentGatewayUnavailableException.class)
+            .hasMessage("payment gateway unavailable, try again later");
+        verify(attempts, never()).saveCard(any(), any());
+    }
+
+    @Test
+    @DisplayName("A card the gateway refuses is answered with the reason of the refusal")
+    void testRegisterCardRefused() {
+        when(gateway.registerCard(any(), any(), anyString())).thenThrow(new PaymentCardRefusedException("card declined"));
+
+        assertThatThrownBy(() -> service.registerCard(EMAIL, "pm_1"))
+            .isInstanceOf(PaymentCardRefusedException.class)
+            .hasMessage("card declined");
+        verify(attempts, never()).saveCard(any(), any());
     }
 }
