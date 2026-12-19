@@ -500,7 +500,9 @@ class StripePaymentGatewayTest {
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
         "500 | {\"type\":\"api_error\",\"message\":\"boom\"}",
         "401 | {\"type\":\"invalid_request_error\",\"message\":\"Invalid API Key provided\"}",
-        "404 | {\"type\":\"invalid_request_error\",\"code\":\"resource_missing\",\"param\":\"customer\",\"message\":\"No such customer\"}"
+        "404 | {\"type\":\"invalid_request_error\",\"code\":\"resource_missing\",\"param\":\"customer\",\"message\":\"No such customer\"}",
+        "400 | {\"type\":\"invalid_request_error\",\"param\":\"expand\",\"message\":\"This property cannot be expanded\"}",
+        "400 | {\"type\":\"invalid_request_error\",\"message\":\"Invalid request\"}"
     })
     @DisplayName("A failure that is not about the card is a gateway failure, not a refused card")
     void testRegisterGatewayFailure(int status, String error) {
