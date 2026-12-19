@@ -118,12 +118,25 @@ class MqttTelemetryPublisherIT {
     @Test
     @DisplayName("A broker that stops confirming messages does not block the simulation")
     void testBrokerThatNeverConfirms() throws Exception {
-        try (var broker = new SilentBroker()) {
-            var publisher = new MqttTelemetryPublisher(broker.url(), "it-silent", "fleet");
+        try (var broker = new SilentBroker();
+             var publisher = new MqttTelemetryPublisher(broker.url(), "it-silent", "fleet")) {
             publisher.connect(Duration.ofMillis(200));
 
             assertTimeoutPreemptively(Duration.ofSeconds(10),
                 () -> publisher.publishEvent(FaultEvent.fault("UVS-0001", "2026-11-26T10:00:00Z", FaultCode.BRAKE)));
+        }
+    }
+
+    @Test
+    @DisplayName("Stopping does not wait for a broker that never confirms, so the container stops in time")
+    void testCloseWithBrokerThatNeverConfirms() throws Exception {
+        try (var broker = new SilentBroker()) {
+            var publisher = new MqttTelemetryPublisher(broker.url(), "it-silent-close", "fleet");
+            publisher.connect(Duration.ofMillis(200));
+            publisher.publishEvent(FaultEvent.fault("UVS-0001", "2026-11-26T10:00:00Z", FaultCode.BRAKE));
+
+            // Docker kills a container 10 seconds after asking it to stop.
+            assertTimeoutPreemptively(Duration.ofSeconds(5), publisher::close);
         }
     }
 

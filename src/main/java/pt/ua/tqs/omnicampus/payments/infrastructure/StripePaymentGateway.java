@@ -189,12 +189,12 @@ public final class StripePaymentGateway implements PaymentGateway {
             .build();
     }
 
-    /** Tells a refused card, which the user can correct, from a failure of the gateway or of the stored customer. */
+    /** Tells a refused card, which the user can correct, from a failure of the gateway or of our request to it. */
     private static PaymentGatewayException registrationFailure(StripeException e) {
         if (isDeclined(e)) {
             return new PaymentCardRefusedException("card declined", e);
         }
-        if (e instanceof InvalidRequestException invalid && !"customer".equals(invalid.getParam())) {
+        if (e instanceof InvalidRequestException invalid && "payment_method".equals(invalid.getParam())) {
             return new PaymentCardRefusedException(INVALID_METHOD, e);
         }
         return failure(e);

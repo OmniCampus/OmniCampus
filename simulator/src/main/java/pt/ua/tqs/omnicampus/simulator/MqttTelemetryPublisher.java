@@ -25,6 +25,8 @@ public final class MqttTelemetryPublisher implements TelemetryPublisher {
     private static final int CONNECTION_TIMEOUT_SECONDS = 10;
     /** How long a call waits for the broker. Paho waits forever by default, which would stop the simulation thread. */
     private static final Duration ANSWER_TIMEOUT = Duration.ofSeconds(5);
+    /** How long closing waits for messages not confirmed yet. Paho's 30 seconds are more than Docker gives to stop. */
+    private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(2);
 
     private final MqttClient client;
     private final String topicPrefix;
@@ -97,7 +99,7 @@ public final class MqttTelemetryPublisher implements TelemetryPublisher {
     public void close() {
         try {
             if (client.isConnected()) {
-                client.disconnect();
+                client.disconnect(CLOSE_TIMEOUT.toMillis());
             }
             client.close();
         } catch (MqttException e) {
