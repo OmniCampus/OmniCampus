@@ -24,7 +24,6 @@ import pt.ua.tqs.omnicampus.domain.PlanBikeFreed;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
 import pt.ua.tqs.omnicampus.dto.BikeResponse;
 import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
-import pt.ua.tqs.omnicampus.payments.application.FineService;
 import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts.ChargeStep;
 import pt.ua.tqs.omnicampus.payments.application.PaymentService;
 import pt.ua.tqs.omnicampus.payments.domain.PaymentGatewayUnavailableException;
@@ -43,6 +42,7 @@ import pt.ua.tqs.omnicampus.plans.infrastructure.WaitingListRepository;
 import pt.ua.tqs.omnicampus.policy.application.PolicyService;
 import pt.ua.tqs.omnicampus.service.BikeService;
 import pt.ua.tqs.omnicampus.service.PriorityClaimService;
+import pt.ua.tqs.omnicampus.service.ReservationService;
 import pt.ua.tqs.omnicampus.service.UserService;
 
 /** Rental plans (plans module): BR-11 through the calendar, BR-12 here, BR-13 through the fleet, BR-14 with payment. */
@@ -65,7 +65,7 @@ public class PlanService {
     private final WaitingListRepository waitingList;
     private final BikeService bikes;
     private final UserService users;
-    private final FineService fines;
+    private final ReservationService reservations;
     private final PriorityClaimService claims;
     private final PolicyService policy;
     private final PlanCheckout checkout;
@@ -73,13 +73,13 @@ public class PlanService {
     private final Clock clock;
 
     public PlanService(RentalPlanRepository planRepository, WaitingListRepository waitingList, BikeService bikes,
-                       UserService users, FineService fines, PriorityClaimService claims, PolicyService policy,
-                       PlanCheckout checkout, PaymentService payments, Clock clock) {
+                       UserService users, ReservationService reservations, PriorityClaimService claims,
+                       PolicyService policy, PlanCheckout checkout, PaymentService payments, Clock clock) {
         this.planRepository = planRepository;
         this.waitingList = waitingList;
         this.bikes = bikes;
         this.users = users;
-        this.fines = fines;
+        this.reservations = reservations;
         this.claims = claims;
         this.policy = policy;
         this.checkout = checkout;
@@ -100,8 +100,8 @@ public class PlanService {
             || waitingList.existsByUserIdAndStatusIn(userId, OPEN_REQUESTS)) {
             throw new BusinessRuleViolationException(ACTIVE_PLAN);
         }
-        // BR-23: the same check refuses a plan and a place in the waiting list.
-        fines.requireNoUnpaidFines(userId);
+        // BR-23: the same check expires a late no-show first and refuses a plan or a place in the waiting list.
+        reservations.expireNoShowAndRequireNoUnpaidFines(userId);
         Instant now = clock.instant();
         LocalDate today = LocalDate.ofInstant(now, policy.timeZone());
         // Checked before a bike is held: a date outside the calendar is refused for everyone.
@@ -200,11 +200,16 @@ public class PlanService {
         };
     }
 
-    /** The user's active plan of this bike, if they hold one: they ride it without a reservation (BR-13). */
+    /**
+     * The user's active plan of this bike, if they hold one and it has not ended: they ride it without a reservation
+     * (BR-13). An ended plan still waits for its close or late-return fine, but it can no longer start a ride.
+     */
     @Transactional(readOnly = true)
     public Optional<ActivePlan> activePlanOf(String userId, String bikeId) {
+        Instant now = clock.instant();
         return planRepository.findByUserIdAndBikeIdAndStatus(userId, bikeId, PlanStatus.ACTIVE)
-            .map(plan -> new ActivePlan(plan.getId(), plan.dueAt(policy.timeZone())));
+            .map(plan -> new ActivePlan(plan.getId(), plan.dueAt(policy.timeZone())))
+            .filter(plan -> plan.endsAt().isAfter(now));
     }
 
     /** Whether the bike is held for a plan of the user: awaiting payment, active or past its last day (SCRUM-75). */
@@ -290,7 +295,7 @@ public class PlanService {
     @Transactional
     public PlanResponse acceptOffer(String email, String offerId) {
         WaitingListRequest offer = lockedOfferOf(email, offerId);
-        fines.requireNoUnpaidFines(offer.getUserId());
+        reservations.expireNoShowAndRequireNoUnpaidFines(offer.getUserId());
         Instant now = clock.instant();
         String bikeId = offer.getOfferedBikeId();
         offer.accept(now);
@@ -375,6 +380,9 @@ public class PlanService {
     }
 
     private PlanResponse responseOf(RentalPlan plan) {
-        return PlanResponse.of(plan, bikes.get(plan.getBikeId()).frameNumber());
+        LocalDate today = LocalDate.ofInstant(clock.instant(), policy.timeZone());
+        boolean canRenew = plan.getStatus() == PlanStatus.ACTIVE
+            && plan.inRenewalWindow(today, policy.renewalWindowDays());
+        return PlanResponse.of(plan, bikes.get(plan.getBikeId()).frameNumber(), canRenew);
     }
 }

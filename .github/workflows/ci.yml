@@ -24,7 +24,7 @@ permissions:
   contents: read
 
 # The test jobs run in parallel: the frontend tests and build, the backend suite, the simulator and the images. The
-# backend serves the SPA in its end-to-end tests, so it waits for the SPA artifact of the frontend job. The `result`
+# backend checks that it serves the files of the SPA, so it waits for the artifact of the frontend job. The `result`
 # job aggregates every one of them and is the single required check of the branch protection rule.
 jobs:
   frontend:
@@ -52,7 +52,7 @@ jobs:
           npm run test
           npm run build
 
-      # Vite writes the SPA to target/classes/static; the backend downloads it for the Playwright journeys.
+      # Vite writes the SPA to target/classes/static; the backend downloads it for the tests of its static files.
       - name: Upload the built SPA
         uses: actions/upload-artifact@v7
         with:
@@ -60,6 +60,97 @@ jobs:
           path: target/classes/static
           if-no-files-found: error
           retention-days: 1
+
+      # T8, 3.4: auditable scores on the login page (desktop preset); accessibility, best practices and SEO are gated.
+      # Performance is reported in the run summary without a gate, because its score varies from run to run on shared
+      # runners. The JSON report is kept as an artifact.
+      - name: Lighthouse audit of the login page
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/vite-preview.log 2>&1 &
+          preview_pid=$!
+          trap 'kill "${preview_pid}" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:4173/login >/dev/null 2>&1 && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4173/login >/dev/null
+          ./node_modules/.bin/lighthouse http://127.0.0.1:4173/login \
+            --quiet --preset=desktop --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage" \
+            --only-categories=performance,accessibility,best-practices,seo \
+            --output=json --output-path=../lighthouse-login.json
+          node - <<'NODE'
+          const { appendFileSync, readFileSync } = require('node:fs');
+          const report = JSON.parse(readFileSync('../lighthouse-login.json', 'utf8'));
+          const thresholds = { accessibility: 0.95, 'best-practices': 0.9, seo: 0.8 };
+          let failed = false;
+          const lines = [];
+          for (const category of ['performance', 'accessibility', 'best-practices', 'seo']) {
+            const score = report.categories[category]?.score ?? 0;
+            const gated = category in thresholds;
+            const note = gated ? `minimum ${Math.round(thresholds[category] * 100)}` : 'reported only';
+            console.log(`${category}: ${Math.round(score * 100)} (${note})`);
+            lines.push(`- ${category}: ${Math.round(score * 100)} (${note})`);
+            if (gated && score < thresholds[category]) failed = true;
+          }
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Lighthouse (desktop preset, login page)\n${lines.join('\n')}\n`);
+          process.exit(failed ? 1 : 0);
+          NODE
+
+      - name: Upload the Lighthouse report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lighthouse-login-report
+          path: lighthouse-login.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  codeql:
+    name: CodeQL
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: java-kotlin
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      - name: Build the platform and the simulator for analysis
+        if: matrix.language == 'java-kotlin'
+        run: |
+          mvn -B -DskipTests compile
+          mvn -B -f simulator/pom.xml -DskipTests compile
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
 
   backend:
     name: Backend build, tests and quality
@@ -86,16 +177,7 @@ jobs:
           name: spa
           path: target/classes/static
 
-      - name: Cache Playwright browsers
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('pom.xml', 'frontend/package-lock.json') }}
-          restore-keys: playwright-${{ runner.os }}-
-
-      - name: Install Playwright browser
-        run: mvn -B exec:java -Dexec.args="install --with-deps chromium"
-
+      # The browser journeys are not part of this build: they have their own workflow, e2e.yml (T4).
       - name: Quality gate (tests + Checkstyle, SpotBugs, JaCoCo)
         run: mvn -B verify -Pquality
 
@@ -313,8 +395,16 @@ jobs:
       - name: Build the platform and simulator images
         env:
           TAG: ${{ steps.tag.outputs.tag }}
+          STRIPE_PUBLISHABLE_KEY: ${{ vars.STRIPE_PUBLISHABLE_KEY }}
+          PAYMENTS_PROVIDER: ${{ vars.PAYMENTS_PROVIDER }}
+          DEPLOYS: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true' }}
         run: |
-          docker build --pull -t "${APP_IMAGE}:${TAG}" .
+          # Without the key the SPA shows the token form, whose tokens the Stripe backend refuses: nobody could save a card.
+          if [ "${DEPLOYS}" = true ] && [ "${PAYMENTS_PROVIDER:-stripe}" = stripe ] && [ -z "${STRIPE_PUBLISHABLE_KEY}" ]; then
+            echo "::error::set the repository variable STRIPE_PUBLISHABLE_KEY, or PAYMENTS_PROVIDER=simulated (docs/deployment.md)"
+            exit 1
+          fi
+          docker build --pull --build-arg STRIPE_PUBLISHABLE_KEY="${STRIPE_PUBLISHABLE_KEY}" -t "${APP_IMAGE}:${TAG}" .
           docker build --pull -t "${SIMULATOR_IMAGE}:${TAG}" simulator
 
       # Q6 (QA Manual 3.4, SCRUM-27): the images that would be deployed are scanned too, operating system packages
@@ -364,7 +454,7 @@ jobs:
   # The single required check once main is protected (QA Manual 4.1): a skipped, cancelled or failed job fails it.
   result:
     name: CI result
-    needs: [ backend, frontend, simulator, images ]
+    needs: [ backend, frontend, codeql, simulator, images ]
     if: always() && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -373,11 +463,12 @@ jobs:
         env:
           BACKEND: ${{ needs.backend.result }}
           FRONTEND: ${{ needs.frontend.result }}
+          CODEQL: ${{ needs.codeql.result }}
           SIMULATOR: ${{ needs.simulator.result }}
           IMAGES: ${{ needs.images.result }}
         run: |
-          echo "backend=$BACKEND frontend=$FRONTEND simulator=$SIMULATOR images=$IMAGES"
-          for result in "$BACKEND" "$FRONTEND" "$SIMULATOR" "$IMAGES"; do
+          echo "backend=$BACKEND frontend=$FRONTEND codeql=$CODEQL simulator=$SIMULATOR images=$IMAGES"
+          for result in "$BACKEND" "$FRONTEND" "$CODEQL" "$SIMULATOR" "$IMAGES"; do
             if [ "$result" != "success" ]; then
               echo "::error::a CI job did not succeed"
               exit 1
@@ -439,6 +530,10 @@ jobs:
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
           APP_JWT_SECRET: ${{ secrets.APP_JWT_SECRET }}
           DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          # Optional repository variable: "simulated" falls back from Stripe without a new release.
+          PAYMENTS_PROVIDER: ${{ vars.PAYMENTS_PROVIDER }}
+          GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail

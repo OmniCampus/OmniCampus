@@ -32,6 +32,8 @@ import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.BikeType;
 import pt.ua.tqs.omnicampus.domain.BikeUsage;
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
+import pt.ua.tqs.omnicampus.domain.InvalidRequestException;
+import pt.ua.tqs.omnicampus.domain.NoShowRecorded;
 import pt.ua.tqs.omnicampus.domain.Reservation;
 import pt.ua.tqs.omnicampus.domain.ReservationAccessDeniedException;
 import pt.ua.tqs.omnicampus.domain.ReservationPeriod;
@@ -49,6 +51,7 @@ import pt.ua.tqs.omnicampus.repository.BikeRepository;
 import pt.ua.tqs.omnicampus.repository.ReservationRepository;
 import pt.ua.tqs.omnicampus.repository.RideRepository;
 import pt.ua.tqs.omnicampus.service.AvailabilityRules;
+import pt.ua.tqs.omnicampus.service.ReservationNoShowExpiry;
 import pt.ua.tqs.omnicampus.service.ReservationRules;
 import pt.ua.tqs.omnicampus.service.ReservationService;
 
@@ -65,10 +68,13 @@ class ReservationServiceTest {
     private final FineService fines = mock(FineService.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final PolicyService policy = mock(PolicyService.class);
+    private final ReservationRules reservationRules = new ReservationRules(Duration.ofMinutes(120), Duration.ofHours(24),
+        Duration.ofMinutes(15));
+    private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    private final ReservationNoShowExpiry noShowExpiry = new ReservationNoShowExpiry(reservations, bikes,
+        reservationRules, policy, events, clock);
     private final ReservationService service = new ReservationService(reservations, rides, bikes, users,
-        new ReservationRules(Duration.ofMinutes(120), Duration.ofHours(24), Duration.ofMinutes(15)),
-        new AvailabilityRules(Duration.ofMinutes(5), 20), fines, events, policy,
-        Clock.fixed(NOW, ZoneOffset.UTC));
+        reservationRules, new AvailabilityRules(Duration.ofMinutes(5), 20), fines, policy, noShowExpiry, clock);
     private final AppUser ines = new AppUser("u-1", EMAIL, "hash", "Inês Carvalho", Role.END_USER);
 
     @BeforeEach
@@ -126,6 +132,18 @@ class ReservationServiceTest {
     }
 
     @Test
+    @DisplayName("A reservation whose end is not after its start is rejected as invalid input without a field name")
+    void testEndNotAfterStart() {
+        when(users.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(ines));
+        ReservationRequest backwards = new ReservationRequest("b-1", NOW.plus(Duration.ofHours(2)),
+            NOW.plus(Duration.ofHours(1)));
+
+        assertThatThrownBy(() -> service.reserve(EMAIL, backwards))
+            .isInstanceOf(InvalidRequestException.class)
+            .hasMessage("end must be after start");
+    }
+
+    @Test
     @DisplayName("Reserving asks the payments module's one unpaid-fine check, and the bike stays available (BR-23)")
     void testUnpaidFineBlocksReservation() {
         Bike bike = givenUserAndBike();
@@ -137,6 +155,30 @@ class ReservationServiceTest {
         verify(fines).requireNoUnpaidFines("u-1");
         assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
         verify(reservations, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("The plan unpaid-fine check expires an overdue no-show before refusing the plan (BR-09, BR-23)")
+    void testExpireNoShowBeforeUnpaidFineCheck() {
+        Bike bike = availableBike();
+        ReflectionTestUtils.setField(bike, "state", BikeState.RESERVED);
+        Reservation overdue = Reservation.confirm("r-1", "u-1", bike,
+            new ReservationPeriod(NOW.minus(Duration.ofMinutes(20)), NOW.plus(Duration.ofMinutes(40))),
+            NOW.minus(Duration.ofMinutes(30)));
+        when(reservations.findIdByUserIdAndStatusStartedBy("u-1", ReservationStatus.CONFIRMED,
+            NOW.minus(Duration.ofMinutes(15)))).thenReturn(Optional.of("r-1"));
+        when(reservations.findByIdWithBike("r-1")).thenReturn(Optional.of(overdue));
+        when(policy.noShowWindow()).thenReturn(Duration.ofDays(30));
+        when(reservations.countByUserIdAndStatusAndStartAtGreaterThanEqual("u-1", ReservationStatus.NO_SHOW,
+            NOW.minus(Duration.ofDays(30)))).thenReturn(3L);
+        doThrow(new BusinessRuleViolationException("unpaid fines")).when(fines).requireNoUnpaidFines("u-1");
+
+        assertThatThrownBy(() -> service.expireNoShowAndRequireNoUnpaidFines("u-1"))
+            .isInstanceOf(BusinessRuleViolationException.class).hasMessage("unpaid fines");
+
+        assertThat(overdue.getStatus()).isEqualTo(ReservationStatus.NO_SHOW);
+        assertThat(bike.getState()).isEqualTo(BikeState.AVAILABLE);
+        verify(events).publishEvent(new NoShowRecorded("r-1", "u-1", 3));
     }
 
     @Test

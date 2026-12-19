@@ -33,6 +33,15 @@ public interface ReservationRepository extends JpaRepository<Reservation, String
     @Query("select r.id from Reservation r where r.status = :status and r.startAt <= :cutoff")
     List<String> findIdsByStatusStartedBy(@Param("status") ReservationStatus status, @Param("cutoff") Instant cutoff);
 
+    /**
+     * The id of the user's reservation in this status whose period started at or before {@code cutoff} (BR-09), read
+     * without loading the reservation or its bike, so a later expiry in its own transaction cannot leave them stale.
+     */
+    @Query("select r.id from Reservation r where r.userId = :userId and r.status = :status and r.startAt <= :cutoff")
+    Optional<String> findIdByUserIdAndStatusStartedBy(@Param("userId") String userId,
+                                                      @Param("status") ReservationStatus status,
+                                                      @Param("cutoff") Instant cutoff);
+
     /** The user of a reservation, read without loading it, so it can be locked first (BR-09). */
     @Query("select r.userId from Reservation r where r.id = :id")
     Optional<String> findUserIdById(@Param("id") String id);

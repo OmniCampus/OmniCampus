@@ -8,6 +8,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,7 +25,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+
+import com.jayway.jsonpath.JsonPath;
 
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Role;
@@ -92,6 +103,44 @@ class TicketCloseIT extends AbstractOmniCampusIT {
         close(api.bearer(technician), first, "lights fixed").andExpect(status().isOk());
 
         assertThat(api.bikeState(bike)).isEqualTo("MAINTENANCE");
+    }
+
+    @Test
+    @DisplayName("Closing the same ticket from two requests at once closes it once and refuses the other: 409")
+    void testConcurrentClose() throws Exception {
+        String ticket = assignedTicket(technician);
+        List<String> resolutions = List.of("first fix", "second fix");
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(resolutions.size());
+        try {
+            List<Future<MvcResult>> results = new ArrayList<>();
+            for (String resolution : resolutions) {
+                results.add(pool.submit(() -> {
+                    start.await();
+                    return close(api.bearer(technician), ticket, resolution).andReturn();
+                }));
+            }
+            start.countDown();
+            List<MvcResult> responses = new ArrayList<>();
+            for (Future<MvcResult> result : results) {
+                responses.add(result.get(10, TimeUnit.SECONDS));
+            }
+
+            assertThat(responses).extracting(r -> r.getResponse().getStatus()).containsExactlyInAnyOrder(200, 409);
+            MvcResult conflict = responses.stream()
+                .filter(r -> r.getResponse().getStatus() == 409).findFirst().orElseThrow();
+            assertThat(JsonPath.<String>read(conflict.getResponse().getContentAsString(), "$.detail"))
+                .isEqualTo("ticket is already closed");
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(jdbc.queryForObject("SELECT status FROM maintenance_tickets WHERE id = ?", String.class, ticket))
+            .isEqualTo("CLOSED");
+        assertThat(jdbc.queryForObject("SELECT resolution FROM maintenance_tickets WHERE id = ?", String.class, ticket))
+            .isIn(resolutions);
+        assertThat(api.bikeState(bike)).isEqualTo("AVAILABLE");
+        assertThat(jdbc.queryForObject("SELECT open_tickets FROM bikes WHERE id = ?", Integer.class, bike)).isZero();
     }
 
     @Test

@@ -16,7 +16,8 @@ OmniCampus is a campus e-bike service: an operator runs a fleet of e-bikes for a
 | `mvn test` | Unit tests (`*Test`, Surefire). Seconds, no Docker |
 | `mvn verify` | Plus integration and Cucumber tests (`*IT`, Failsafe). Needs Docker (Testcontainers) |
 | `mvn verify -Dit.test=XxxIT -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false` | One IT class while iterating |
-| `mvn -B verify -Pquality` | What CI runs: all tests plus Checkstyle, SpotBugs and JaCoCo (80 % lines / 70 % branches). **Run it before opening or updating a PR** |
+| `mvn verify -Pe2e` | Only the Playwright journeys and accessibility checks (`e2e` package), which the build leaves out. Build the SPA first. Run it when a PR changes a page of the SPA |
+| `mvn -B verify -Pquality` | What CI runs: unit, integration and Cucumber tests plus Checkstyle, SpotBugs and JaCoCo (80 % lines / 70 % branches). **Run it before opening or updating a PR** |
 | `trivy fs --offline-scan --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --skip-dirs target --skip-dirs simulator/target --skip-dirs frontend/node_modules .` | The CI dependency scan (after a Maven build, so the POMs resolve offline). A finding is fixed by upgrading, never silenced; an accepted risk goes in `.trivyignore` with its reason and needs the reviewer's agreement |
 | `cd frontend && npm ci --ignore-scripts && npm run build` | Type-check and build the SPA |
 

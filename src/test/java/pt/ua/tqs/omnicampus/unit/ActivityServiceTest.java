@@ -27,9 +27,13 @@ import pt.ua.tqs.omnicampus.dto.ActivityResponse;
 import pt.ua.tqs.omnicampus.dto.ReservationResponse;
 import pt.ua.tqs.omnicampus.dto.RideResponse;
 import pt.ua.tqs.omnicampus.payments.api.FineResponse;
+import pt.ua.tqs.omnicampus.payments.api.PaymentResponse;
 import pt.ua.tqs.omnicampus.payments.application.FineService;
+import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
 import pt.ua.tqs.omnicampus.payments.domain.FineType;
+import pt.ua.tqs.omnicampus.payments.domain.PaymentKind;
+import pt.ua.tqs.omnicampus.payments.domain.PaymentStatus;
 import pt.ua.tqs.omnicampus.plans.api.PlanResponse;
 import pt.ua.tqs.omnicampus.plans.api.WaitingRequestResponse;
 import pt.ua.tqs.omnicampus.plans.application.PlanService;
@@ -52,9 +56,10 @@ class ActivityServiceTest {
     private final RideService rides = mock(RideService.class);
     private final PlanService plans = mock(PlanService.class);
     private final FineService fines = mock(FineService.class);
+    private final PaymentAttempts payments = mock(PaymentAttempts.class);
     private final TerminalRepository terminals = mock(TerminalRepository.class);
-    private final ActivityService service = new ActivityService(reservations, rides, plans, fines, terminals,
-        Clock.fixed(NOW, ZoneOffset.UTC));
+    private final ActivityService service = new ActivityService(reservations, rides, plans, fines, payments,
+        terminals, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void setUp() {
@@ -141,12 +146,71 @@ class ActivityServiceTest {
         });
     }
 
+    @ParameterizedTest(name = "{0} of {1} -> {2}: {3}")
+    @DisplayName("A payment or refund says what it was for, and leaves nothing to pay or contest (US-28)")
+    @CsvSource({
+        "CHARGE, plan, PAYMENT, price and deposit of the semester plan",
+        "RENEWAL, plan, PAYMENT, renewal of the semester plan",
+        "REFUND, plan, REFUND, deposit of the semester plan",
+        "CHARGE, fine, PAYMENT, fine: overtime of 10 minutes",
+        "REFUND, fine, REFUND, fine: overtime of 10 minutes"})
+    void testPaymentReason(PaymentKind kind, String of, ActivityResponse.MoneyKind shown, String reason) {
+        boolean plan = "plan".equals(of);
+        when(plans.listOwn(EMAIL)).thenReturn(List.of(semesterPlan()));
+        when(fines.listOwn(EMAIL)).thenReturn(List.of(fine("f-1", null, "0.50")));
+        when(payments.listOwn(EMAIL)).thenReturn(List.of(new PaymentResponse("pay-1", kind, new BigDecimal("0.50"),
+            plan ? null : "f-1", plan ? "p-1" : null, PaymentStatus.DECLINED, NOW)));
+
+        assertThat(service.of(EMAIL).money()).filteredOn(m -> "pay-1".equals(m.id())).singleElement().satisfies(m -> {
+            assertThat(m.kind()).isEqualTo(shown);
+            assertThat(m.reason()).isEqualTo(reason);
+            assertThat(m.amount()).isEqualByComparingTo("0.50");
+            assertThat(m.status()).isEqualTo("DECLINED");
+            assertThat(m.payable()).isFalse();
+            assertThat(m.contestable()).isFalse();
+        });
+    }
+
+    @Test
+    @DisplayName("Fines, payments and refunds are in one list, the latest first")
+    void testMoneyOrder() {
+        when(plans.listOwn(EMAIL)).thenReturn(List.of(semesterPlan()));
+        when(fines.listOwn(EMAIL)).thenReturn(List.of(fine("f-1", null, "0.50")));
+        when(payments.listOwn(EMAIL)).thenReturn(List.of(
+            new PaymentResponse("after", PaymentKind.CHARGE, new BigDecimal("0.50"), "f-1", null,
+                PaymentStatus.AUTHORISED, NOW.minusSeconds(59)),
+            new PaymentResponse("before", PaymentKind.CHARGE, new BigDecimal("110.00"), null, "p-1",
+                PaymentStatus.AUTHORISED, NOW.minusSeconds(61))));
+
+        assertThat(service.of(EMAIL).money()).extracting(ActivityResponse.MoneyMovement::id)
+            .containsExactly("after", "f-1", "before");
+    }
+
+    private static PlanResponse semesterPlan() {
+        return new PlanResponse("p-1", PlanType.SEMESTER, "b-9", "UVS-0009", LocalDate.of(2026, 12, 1),
+            LocalDate.of(2027, 2, 5), new BigDecimal("60.00"), new BigDecimal("50.00"), DepositStatus.HELD,
+            PlanStatus.ACTIVE, false);
+    }
+
+    @Test
+    @DisplayName("An offered waiting request shows its offered bike and deadline")
+    void testOfferedWaitingRequest() {
+        WaitingRequestResponse offered = new WaitingRequestResponse("w-2", PlanType.MONTH, BikeType.E_BIKE,
+            WaitingStatus.OFFERED, NOW, 3, null, "b-9", NOW.plus(Duration.ofHours(48)));
+        when(plans.listOwnRequests(EMAIL)).thenReturn(List.of(offered));
+
+        ActivityResponse activity = service.of(EMAIL);
+
+        assertThat(activity.waitingRequest()).isEqualTo(offered);
+        assertThat(activity.waitingRequest().status()).isEqualTo(WaitingStatus.OFFERED);
+        assertThat(activity.waitingRequest().offeredBikeId()).isEqualTo("b-9");
+        assertThat(activity.waitingRequest().offerExpiresAt()).isEqualTo(NOW.plus(Duration.ofHours(48)));
+    }
+
     @Test
     @DisplayName("The active plan shows its end date, and the waiting request its position")
     void testPlanAndWaitingRequest() {
-        PlanResponse active = new PlanResponse("p-1", PlanType.SEMESTER, "b-9", "UVS-0009", LocalDate.of(2026, 12, 1),
-            LocalDate.of(2027, 2, 5), new BigDecimal("60.00"), new BigDecimal("50.00"), DepositStatus.HELD,
-            PlanStatus.ACTIVE);
+        PlanResponse active = semesterPlan();
         WaitingRequestResponse waiting = new WaitingRequestResponse("w-1", PlanType.MONTH, BikeType.CARGO_BIKE,
             WaitingStatus.WAITING, NOW, 3, 3L, null, null);
         when(plans.listOwn(EMAIL)).thenReturn(List.of(active));

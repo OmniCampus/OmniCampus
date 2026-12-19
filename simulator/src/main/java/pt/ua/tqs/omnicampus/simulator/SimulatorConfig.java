@@ -4,15 +4,17 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
- * Configuration of the simulator container, read from environment variables (all optional):
+ * Configuration of the simulator container, read from environment variables (all optional; a blank one counts as
+ * missing, because Docker Compose sends a key without a value as an empty string):
  *
  * <ul>
  *   <li>{@code MQTT_URL} broker, default {@code tcp://localhost:1883}; {@code MQTT_CLIENT_ID}, default
  *       {@code omnicampus-simulator}; {@code TOPIC_PREFIX}, default {@code fleet}</li>
  *   <li>{@code PUBLISH_PERIOD_MS} how often every bike sends its telemetry, default 5000</li>
- *   <li>{@code TIME_SCALE} simulated seconds per real second, default 1 (60 makes a real minute an hour)</li>
+ *   <li>{@code TIME_SCALE} simulated seconds per real second, default 1, at most 3600 (60 makes a real minute an hour)</li>
  *   <li>{@code FLEET_FILE} a fleet JSON file instead of the bundled one; {@code FLEET_SIZE} number of bikes</li>
  *   <li>{@code DEPARTURES_PER_HOUR}, {@code FAULTS_PER_HOUR} rates per bike; {@code SEED} for a repeatable run</li>
  * </ul>
@@ -20,7 +22,10 @@ import java.util.function.Function;
 public record SimulatorConfig(String mqttUrl, String clientId, String topicPrefix, Duration publishPeriod,
                               double timeScale, FleetConfig fleet, SimulationSettings settings, Long seed) {
 
-    public static SimulatorConfig fromEnvironment(Map<String, String> env) {
+    public static SimulatorConfig fromEnvironment(Map<String, String> environment) {
+        Map<String, String> env = environment.entrySet().stream()
+            .filter(variable -> !variable.getValue().isBlank())
+            .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         FleetConfig fleet = env.containsKey("FLEET_FILE")
             ? FleetConfig.load(Path.of(env.get("FLEET_FILE")))
             : FleetConfig.defaultFleet();

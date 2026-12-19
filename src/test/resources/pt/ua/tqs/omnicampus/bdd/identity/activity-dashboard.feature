@@ -1,9 +1,6 @@
 @SCRUM-68
 Feature: SCRUM-68 My activity dashboard
 
-  # The deposit of a plan, the deadline of an offer and the payments and refunds in the money list are shown once the
-  # stories that create them land: SCRUM-52 (deposit, refunds), SCRUM-56 (offers) and SCRUM-61 (payments).
-
   @SCRUM-904
   Scenario: Ride in progress with the time left before overtime
     Given I have a ride in progress that is due in 25 minutes
@@ -27,6 +24,7 @@ Feature: SCRUM-68 My activity dashboard
     Given I have an active plan
     When I open my dashboard
     Then it shows my plan with its end date
+    And my money shows a "PAYMENT" of 110.00 EUR for "price and deposit of the semester plan" with the status "AUTHORISED"
 
   @SCRUM-907
   Scenario: Waiting-list request

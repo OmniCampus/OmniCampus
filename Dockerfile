@@ -4,6 +4,8 @@
 # 1) Build the React SPA
 # ---------------------------------------------------------------------------
 FROM node:22-alpine AS spa
+ARG STRIPE_PUBLISHABLE_KEY=""
+ENV VITE_STRIPE_PUBLISHABLE_KEY=$STRIPE_PUBLISHABLE_KEY
 WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 # No lifecycle scripts, as in CI: esbuild's binary comes from its optional dependency.
@@ -25,7 +27,9 @@ RUN mvn -B -DskipTests package
 # ---------------------------------------------------------------------------
 # 3) Runtime image
 # ---------------------------------------------------------------------------
-FROM eclipse-temurin:21-jre
+# The Ubuntu 24.04 LTS image, not the moving 21-jre tag, which moved to Ubuntu 26.04 and carries Canonical Pebble
+# with an old Go runtime.
+FROM eclipse-temurin:21-jre-noble
 # Takes the Ubuntu security fixes published after the base image was built, so the image scan (Trivy, QA Manual 3.4)
 # finds no HIGH or CRITICAL with a fix in it.
 RUN apt-get update \

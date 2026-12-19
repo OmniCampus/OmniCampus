@@ -12,9 +12,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import pt.ua.tqs.omnicampus.payments.application.ChargeOutcome;
+import pt.ua.tqs.omnicampus.payments.application.GatewayResult;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentGatewayTimeoutException;
 import pt.ua.tqs.omnicampus.payments.application.PaymentSettings;
+import pt.ua.tqs.omnicampus.payments.application.RegisteredCard;
 import pt.ua.tqs.omnicampus.payments.infrastructure.RetryingPaymentGateway;
 import pt.ua.tqs.omnicampus.payments.infrastructure.SimulatedPaymentGateway;
 
@@ -32,12 +34,23 @@ class RetryingPaymentGatewayTest {
         private int calls;
 
         @Override
-        public ChargeOutcome charge(String cardToken, BigDecimal amount, String idempotencyKey) {
+        public GatewayResult charge(String customerId, String cardToken, BigDecimal amount, String idempotencyKey) {
             calls++;
             RuntimeException failure = failures.poll();
             if (failure != null) {
                 throw failure;
             }
+            pause();
+            return GatewayResult.of(ChargeOutcome.AUTHORISED);
+        }
+
+        @Override
+        public RegisteredCard registerCard(String userId, String customerId, String cardToken) {
+            pause();
+            return super.registerCard(userId, customerId, cardToken);
+        }
+
+        private void pause() {
             if (delayMillis > 0) {
                 try {
                     Thread.sleep(delayMillis);
@@ -45,7 +58,6 @@ class RetryingPaymentGatewayTest {
                     Thread.currentThread().interrupt();
                 }
             }
-            return ChargeOutcome.AUTHORISED;
         }
     }
 
@@ -55,9 +67,9 @@ class RetryingPaymentGatewayTest {
         StubGateway gateway = new StubGateway();
         gateway.failures.add(new PaymentGatewayException("connection reset"));
 
-        ChargeOutcome outcome = new RetryingPaymentGateway(gateway, SETTINGS).charge("tok_visa", AMOUNT, "k-1");
+        GatewayResult outcome = new RetryingPaymentGateway(gateway, SETTINGS).charge(null, "tok_visa", AMOUNT, "k-1");
 
-        assertThat(outcome).isEqualTo(ChargeOutcome.AUTHORISED);
+        assertThat(outcome.outcome()).isEqualTo(ChargeOutcome.AUTHORISED);
         assertThat(gateway.calls).isEqualTo(2);
     }
 
@@ -67,7 +79,7 @@ class RetryingPaymentGatewayTest {
         StubGateway gateway = new StubGateway();
         gateway.failures.add(new PaymentGatewayTimeoutException());
 
-        assertThatThrownBy(() -> new RetryingPaymentGateway(gateway, SETTINGS).charge("tok_visa", AMOUNT, "k-1"))
+        assertThatThrownBy(() -> new RetryingPaymentGateway(gateway, SETTINGS).charge(null, "tok_visa", AMOUNT, "k-1"))
             .isInstanceOf(PaymentGatewayTimeoutException.class);
         assertThat(gateway.calls).isEqualTo(1);
     }
@@ -79,7 +91,7 @@ class RetryingPaymentGatewayTest {
         gateway.failures.add(new PaymentGatewayException("connection reset"));
         gateway.failures.add(new PaymentGatewayException("connection reset"));
 
-        assertThatThrownBy(() -> new RetryingPaymentGateway(gateway, SETTINGS).charge("tok_visa", AMOUNT, "k-1"))
+        assertThatThrownBy(() -> new RetryingPaymentGateway(gateway, SETTINGS).charge(null, "tok_visa", AMOUNT, "k-1"))
             .isInstanceOf(PaymentGatewayException.class);
         assertThat(gateway.calls).isEqualTo(2);
     }
@@ -91,7 +103,18 @@ class RetryingPaymentGatewayTest {
         gateway.delayMillis = 200;
 
         assertThatThrownBy(() -> new RetryingPaymentGateway(gateway, new PaymentSettings(Duration.ofMillis(10), 1))
-            .charge("tok_visa", AMOUNT, "k-1"))
+            .charge(null, "tok_visa", AMOUNT, "k-1"))
+            .isInstanceOf(PaymentGatewayTimeoutException.class);
+    }
+
+    @Test
+    @DisplayName("Registering a card also gets the deadline of the gateway call")
+    void testRegisterDeadline() {
+        StubGateway gateway = new StubGateway();
+        gateway.delayMillis = 200;
+
+        assertThatThrownBy(() -> new RetryingPaymentGateway(gateway, new PaymentSettings(Duration.ofMillis(10), 1))
+            .registerCard("u-1", null, "pm_1"))
             .isInstanceOf(PaymentGatewayTimeoutException.class);
     }
 }

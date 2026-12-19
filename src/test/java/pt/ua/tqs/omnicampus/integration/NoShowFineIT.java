@@ -57,10 +57,13 @@ class NoShowFineIT extends AbstractOmniCampusIT {
     @Autowired
     private MutableClock clock;
 
+    private ApiFixture api;
+
     /** The clock is shared by the test context: start from the real time, whatever another class left. */
     @BeforeEach
     void realClock() {
         clock.reset();
+        api = new ApiFixture(mvc, tokenProvider, jdbc, users);
     }
 
     @AfterEach
@@ -150,6 +153,16 @@ class NoShowFineIT extends AbstractOmniCampusIT {
         jdbc.update("UPDATE fines SET status = 'PAID' WHERE user_id = ?", rider.getId());
     }
 
+    /** The refused request left its no-show and the fine it created committed, visible on the fines list. */
+    private void assertNoShowAndFineKept(AppUser rider, String reservation) throws Exception {
+        assertThat(jdbc.queryForObject("SELECT status FROM reservations WHERE id = ?", String.class, reservation))
+            .isEqualTo("NO_SHOW");
+        String fines = finesOf(rider);
+        assertThat(JsonPath.<List<Object>>read(fines, "$[?(@.type == 'NO_SHOW')]")).hasSize(1);
+        assertThat(JsonPath.<List<String>>read(fines, "$[?(@.type == 'NO_SHOW')].reservationId"))
+            .containsExactly(reservation);
+    }
+
     @Test
     @DisplayName("The third no-show within the window is fined 2.00 EUR (BR-21)")
     void testThirdNoShowIsFined() throws Exception {
@@ -164,6 +177,30 @@ class NoShowFineIT extends AbstractOmniCampusIT {
         assertThat(JsonPath.<String>read(fines, "$[0].status")).isEqualTo("UNPAID");
         assertThat((Double) JsonPath.read(fines, "$[0].amount")).isEqualTo(2.00);
         assertThat(JsonPath.<String>read(fines, "$[0].reservationId")).isEqualTo(thirdReservation);
+    }
+
+    @Test
+    @DisplayName("A ride cannot start on an overdue reservation that becomes a fined no-show, and the no-show is kept (BR-09, BR-23)")
+    void testNoShowFineBlocksRideStart() throws Exception {
+        AppUser rider = user(Role.END_USER);
+        missReservations(rider, 2);
+        String bike = availableBike();
+        Instant start = Instant.now().truncatedTo(ChronoUnit.MINUTES).plus(Duration.ofMinutes(1));
+        String reservation = JsonPath.read(mvc.perform(post("/api/reservations").header("Authorization", bearer(rider))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"bikeId\":\"%s\",\"start\":\"%s\",\"end\":\"%s\"}"
+                    .formatted(bike, start, start.plus(Duration.ofMinutes(30)))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        startedMinutesAgo(reservation, 16);
+
+        mvc.perform(post("/api/rides").header("Authorization", bearer(rider))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"bikeId\":\"%s\"}".formatted(bike)))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("unpaid fines"));
+
+        assertNoShowAndFineKept(rider, reservation);
+        assertThat(jdbc.queryForObject("SELECT state FROM bikes WHERE id = ?", String.class, bike))
+            .isEqualTo("AVAILABLE");
     }
 
     @Test
@@ -190,6 +227,68 @@ class NoShowFineIT extends AbstractOmniCampusIT {
             .andExpect(jsonPath("$.noShowsInWindow").value(1))
             .andExpect(jsonPath("$.warned").value(false));
         assertThat(JsonPath.<List<Object>>read(finesOf(rider), "$")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A third no-show expired while reserving blocks that new reservation with unpaid fines (BR-21, BR-23)")
+    void testLazilyExpiredThirdNoShowBlocksNewReservation() throws Exception {
+        AppUser rider = user(Role.END_USER);
+        missReservations(rider, 2);
+        String third = reservation(rider);
+        startedMinutesAgo(third, 16);
+
+        Instant start = Instant.now().truncatedTo(ChronoUnit.MINUTES).plus(Duration.ofMinutes(2));
+        mvc.perform(post("/api/reservations").header("Authorization", bearer(rider))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"bikeId\":\"%s\",\"start\":\"%s\",\"end\":\"%s\"}"
+                    .formatted(availableBike(), start, start.plus(Duration.ofMinutes(30)))))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("unpaid fines"));
+
+        assertNoShowAndFineKept(rider, third);
+    }
+
+    @Test
+    @DisplayName("A third no-show expired while starting a ride blocks that ride with unpaid fines (BR-21, BR-23)")
+    void testLazilyExpiredThirdNoShowBlocksStartRide() throws Exception {
+        AppUser rider = user(Role.END_USER);
+        missReservations(rider, 2);
+        String third = reservation(rider);
+        startedMinutesAgo(third, 16);
+        String bike = availableBike();
+
+        mvc.perform(post("/api/rides").header("Authorization", bearer(rider))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"bikeId\":\"%s\"}".formatted(bike)))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("unpaid fines"));
+
+        assertNoShowAndFineKept(rider, third);
+        mvc.perform(get("/api/rides").header("Authorization", bearer(rider)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/bikes/" + bike).header("Authorization", operator()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("AVAILABLE"));
+    }
+
+    @Test
+    @DisplayName("A third no-show expired while subscribing is refused with unpaid fines (BR-21, BR-23)")
+    void testLazilyExpiredThirdNoShowBlocksSubscription() throws Exception {
+        AppUser rider = user(Role.END_USER);
+        missReservations(rider, 2);
+        String third = reservation(rider);
+        startedMinutesAgo(third, 16);
+        api.noFreePlanBike("ADAPTED_BIKE");
+
+        api.subscribe(rider, "MONTH", "ADAPTED_BIKE")
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("unpaid fines"));
+
+        assertNoShowAndFineKept(rider, third);
+        mvc.perform(get("/api/waiting-list-requests").header("Authorization", bearer(rider)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test

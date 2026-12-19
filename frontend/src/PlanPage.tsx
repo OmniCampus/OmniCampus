@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api'
 import Layout from './Layout'
+import PaymentCardForm from './PaymentCardForm'
 
 interface Plan {
   id: string
@@ -13,6 +14,7 @@ interface Plan {
   depositAmount: number
   depositStatus: string
   status: string
+  canRenew?: boolean
 }
 
 interface WaitingRequest {
@@ -57,21 +59,6 @@ function planStatus(status: string): string {
   return status.toLowerCase().replace(/_/g, ' ')
 }
 
-/** The plan ends on its endDate, compared on the campus clock (Europe/Lisbon), as the server does. */
-function campusToday(): string {
-  return new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Lisbon' })
-}
-
-/** BR-15: a plan can be renewed in its last days, its last day included. The server's window is the policy's 7. */
-const RENEWAL_WINDOW_DAYS = 7
-
-function inRenewalWindow(endDate: string): boolean {
-  const end = Date.parse(`${endDate}T00:00:00Z`)
-  const today = Date.parse(`${campusToday()}T00:00:00Z`)
-  const daysLeft = Math.round((end - today) / 86_400_000)
-  return daysLeft >= 0 && daysLeft < RENEWAL_WINDOW_DAYS
-}
-
 function when(instant: string): string {
   return new Date(instant).toLocaleString('en-GB', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Lisbon',
@@ -87,6 +74,10 @@ export default function PlanPage() {
   const [error, setError] = useState<string | null>(null)
   const [subscribing, setSubscribing] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
+  const [cardSaved, setCardSaved] = useState<string | null>(null)
+  const [payingPlan, setPayingPlan] = useState<Plan | null>(null)
+  const [offerToAccept, setOfferToAccept] = useState<WaitingRequest | null>(null)
+  const [planToClose, setPlanToClose] = useState<Plan | null>(null)
   const version = useRef(0)
 
   const load = useCallback(async () => {
@@ -114,15 +105,25 @@ export default function PlanPage() {
     void load()
   }, [load])
 
-  async function payPlan(plan: Plan) {
+  async function saveCard(cardToken: string) {
+    await api('/api/me/payment-card', {
+      method: 'PUT',
+      body: JSON.stringify({ cardToken }),
+    })
+    setCardSaved('Payment card saved.')
+  }
+
+  async function payPlanWithCard(plan: Plan, cardToken: string) {
     version.current += 1
     setBusy(`pay-${plan.id}`)
-    setError(null)
     try {
+      await api('/api/me/payment-card', {
+        method: 'PUT',
+        body: JSON.stringify({ cardToken }),
+      })
       const updated = await api<Plan>(`/api/plans/${plan.id}/payment`, { method: 'POST' })
       setPlans((current) => current.map((item) => item.id === plan.id ? updated : item))
-    } catch (e) {
-      setError((e as Error).message)
+      setPayingPlan(null)
     } finally {
       setBusy(null)
     }
@@ -153,7 +154,13 @@ export default function PlanPage() {
       setError((e as Error).message)
     } finally {
       setBusy(null)
+      setPlanToClose(null)
     }
+  }
+
+  function applyAccepted(request: WaitingRequest, plan: Plan) {
+    setWaiting((current) => current.filter((item) => item.id !== request.id))
+    setPlans((current) => [plan, ...current.filter((item) => item.id !== plan.id)])
   }
 
   async function acceptOffer(request: WaitingRequest) {
@@ -162,13 +169,28 @@ export default function PlanPage() {
     setError(null)
     try {
       const plan = await api<Plan>(`/api/offers/${request.id}/accept`, { method: 'POST' })
-      setWaiting((current) => current.filter((item) => item.id !== request.id))
-      setPlans((current) => [plan, ...current.filter((item) => item.id !== plan.id)])
+      applyAccepted(request, plan)
     } catch (e) {
-      setError((e as Error).message)
+      const message = (e as Error).message
+      if (message === 'no payment card registered') {
+        setOfferToAccept(request)
+      } else {
+        setError(message)
+      }
     } finally {
       setBusy(null)
     }
+  }
+
+  async function acceptOfferWithCard(request: WaitingRequest, cardToken: string) {
+    version.current += 1
+    await api('/api/me/payment-card', {
+      method: 'PUT',
+      body: JSON.stringify({ cardToken }),
+    })
+    const plan = await api<Plan>(`/api/offers/${request.id}/accept`, { method: 'POST' })
+    applyAccepted(request, plan)
+    setOfferToAccept(null)
   }
 
   async function declineOffer(request: WaitingRequest) {
@@ -239,29 +261,40 @@ export default function PlanPage() {
       {loading && <p className="status" role="status">Loading your plans…</p>}
 
       <div className="plans-layout">
-        <section className="panel" aria-labelledby="subscribe-heading">
-          <div className="panel-head"><h2 id="subscribe-heading">Subscribe</h2><span>Campus fleet</span></div>
-          <div className="section-body">
-            <form className="form-grid" onSubmit={subscribe}>
-              <div className="field">
-                <label htmlFor="plan-type">Plan</label>
-                <select id="plan-type" value={planType} onChange={(e) => setPlanType(e.target.value)}>
-                  {PLAN_TYPES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                </select>
-              </div>
-              <div className="field">
-                <label htmlFor="bike-type">Bike type</label>
-                <select id="bike-type" value={bikeType} onChange={(e) => setBikeType(e.target.value)}>
-                  {BIKE_TYPES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                </select>
-              </div>
-              <p className="fine">A refundable deposit is held when the plan is paid; what is left of it goes back after the operator inspects the returned bike. An active plan or a waiting-list request is allowed one at a time.</p>
-              <button className="btn btn-primary" type="submit" disabled={subscribing}>
-                {subscribing ? 'Subscribing…' : 'Subscribe'}
-              </button>
-            </form>
-          </div>
-        </section>
+        <div className="stack">
+          <section className="panel" aria-labelledby="subscribe-heading">
+            <div className="panel-head"><h2 id="subscribe-heading">Subscribe</h2><span>Campus fleet</span></div>
+            <div className="section-body">
+              <form className="form-grid" onSubmit={subscribe}>
+                <div className="field">
+                  <label htmlFor="plan-type">Plan</label>
+                  <select id="plan-type" value={planType} onChange={(e) => setPlanType(e.target.value)}>
+                    {PLAN_TYPES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="bike-type">Bike type</label>
+                  <select id="bike-type" value={bikeType} onChange={(e) => setBikeType(e.target.value)}>
+                    {BIKE_TYPES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
+                </div>
+                <p className="fine">A refundable deposit is held when the plan is paid; what is left of it goes back after the operator inspects the returned bike. An active plan or a waiting-list request is allowed one at a time.</p>
+                <button className="btn btn-primary" type="submit" disabled={subscribing}>
+                  {subscribing ? 'Subscribing…' : 'Subscribe'}
+                </button>
+              </form>
+            </div>
+          </section>
+
+          <section className="panel" aria-labelledby="payment-card-heading">
+            <div className="panel-head"><h2 id="payment-card-heading">Payment card</h2><span>Stripe test mode</span></div>
+            <div className="section-body">
+              <p className="fine">Save a card before subscribing to a plan. The card is stored with Stripe, never as a card number in OmniCampus.</p>
+              {cardSaved && <p className="notice" role="status">{cardSaved}</p>}
+              <PaymentCardForm submitLabel="Save card" busyLabel="Saving…" onCard={saveCard} />
+            </div>
+          </section>
+        </div>
 
         <div className="stack">
           <section className="panel" aria-labelledby="plans-heading">
@@ -295,19 +328,19 @@ export default function PlanPage() {
                         <td className="row-actions">
                           {plan.status === 'PENDING_PAYMENT' && (
                             <button className="btn btn-primary" type="button" disabled={busy === `pay-${plan.id}`}
-                              onClick={() => payPlan(plan)}>
+                              onClick={() => setPayingPlan(plan)}>
                               Pay {money(plan.price)} and {money(plan.depositAmount)} deposit
                             </button>
                           )}
-                          {plan.status === 'ACTIVE' && inRenewalWindow(plan.endDate) && (
+                          {plan.status === 'ACTIVE' && plan.canRenew && (
                             <button className="btn btn-ghost" type="button" disabled={busy === `renew-${plan.id}`}
                               onClick={() => renewPlan(plan)}>
                               Renew for another period
                             </button>
                           )}
-                          {plan.status === 'ACTIVE' && plan.endDate < campusToday() && (
-                            <button className="btn btn-ghost" type="button" disabled={busy === `close-${plan.id}`}
-                              onClick={() => closePlan(plan)}>
+                          {plan.status === 'ACTIVE' && (
+                            <button className="btn btn-ghost" type="button"
+                              onClick={() => setPlanToClose(plan)}>
                               Close the plan
                             </button>
                           )}
@@ -373,6 +406,68 @@ export default function PlanPage() {
           </section>
         </div>
       </div>
+
+      {payingPlan && (
+        <div className="modal-backdrop">
+          <section className="panel payment-modal" role="dialog" aria-modal="true" aria-labelledby="pay-plan-heading">
+            <div className="panel-head"><h2 id="pay-plan-heading">Pay for your plan</h2><span>Stripe test mode</span></div>
+            <div className="section-body">
+              <p className="notice">
+                Pay {money(payingPlan.price)} and a {money(payingPlan.depositAmount)} refundable deposit for the
+                {' '}{payingPlan.planType.toLowerCase()} plan on {payingPlan.frameNumber}.
+              </p>
+              <PaymentCardForm
+                submitLabel={`Pay ${money(payingPlan.price)} and ${money(payingPlan.depositAmount)} deposit`}
+                busyLabel="Paying…"
+                onCard={(cardToken) => payPlanWithCard(payingPlan, cardToken)}
+                onCancel={() => setPayingPlan(null)}
+              />
+            </div>
+          </section>
+        </div>
+      )}
+
+      {offerToAccept && (
+        <div className="modal-backdrop">
+          <section className="panel payment-modal" role="dialog" aria-modal="true" aria-labelledby="accept-offer-heading">
+            <div className="panel-head"><h2 id="accept-offer-heading">Payment card needed</h2><span>Stripe test mode</span></div>
+            <div className="section-body">
+              <p className="notice">Save a card with Stripe to accept the offered {offerToAccept.bikeType.toLowerCase()} plan.</p>
+              <PaymentCardForm
+                submitLabel="Save card and accept"
+                busyLabel="Saving…"
+                onCard={(cardToken) => acceptOfferWithCard(offerToAccept, cardToken)}
+                onCancel={() => setOfferToAccept(null)}
+              />
+            </div>
+          </section>
+        </div>
+      )}
+
+      {planToClose && (
+        <div className="modal-backdrop">
+          <section className="panel payment-modal" role="dialog" aria-modal="true" aria-labelledby="close-plan-heading">
+            <div className="panel-head"><h2 id="close-plan-heading">Close this plan?</h2><span>{planToClose.frameNumber}</span></div>
+            <div className="section-body">
+              <p className="notice">
+                Closing the plan ends it now, starts the deposit return and cannot be undone. The plan price is not
+                refunded. The deposit is not returned immediately: the operator inspects the returned bike first, and
+                any damage or late-return fines are taken from the deposit; what is left is returned to you.
+              </p>
+              <div className="actions">
+                <button className="btn btn-primary" type="button" disabled={busy === `close-${planToClose.id}`}
+                  onClick={() => { void closePlan(planToClose) }}>
+                  {busy === `close-${planToClose.id}` ? 'Closing…' : 'Close the plan now'}
+                </button>
+                <button className="btn btn-ghost" type="button" disabled={busy === `close-${planToClose.id}`}
+                  onClick={() => setPlanToClose(null)}>
+                  Keep the plan
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
     </Layout>
   )
 }

@@ -160,7 +160,7 @@ class FindBikeJourneyIT {
         assertThat(page).hasURL(url("/map"));
         // The list repeats the map in text (US-02): the charging bike is not offered, both bikes take a dock.
         assertThat(page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions()
-            .setName(terminalName + " available 1 bikes · 2 free docks"))).isVisible();
+            .setName(terminalName + " available 1 bike · 2 free docks"))).isVisible();
 
         bikesLink().click();
 

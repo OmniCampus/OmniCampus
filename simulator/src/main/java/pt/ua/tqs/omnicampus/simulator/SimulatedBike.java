@@ -3,8 +3,9 @@ package pt.ua.tqs.omnicampus.simulator;
 import java.util.Objects;
 
 /**
- * One bike of the simulated fleet: docked at a terminal (locked, charging) or riding to a destination
- * terminal (unlocked, draining). Positions move in a straight line, which is close enough on a campus.
+ * One bike of the simulated fleet: docked at a terminal (locked, charging), riding to a destination terminal
+ * (unlocked, draining), or stranded without battery on the way (locked, no terminal). Positions move in a straight
+ * line, which is close enough on a campus.
  */
 public final class SimulatedBike {
 
@@ -40,6 +41,11 @@ public final class SimulatedBike {
 
     public boolean isDocked() {
         return terminal != null;
+    }
+
+    /** Whether the battery ran out on the way: the bike stays where it is until it is taken to a dock. */
+    public boolean isStranded() {
+        return !isDocked() && battery <= 0.0;
     }
 
     public boolean isCharging() {
@@ -89,7 +95,7 @@ public final class SimulatedBike {
 
     public TelemetryMessage telemetry(String timestamp) {
         return new TelemetryMessage(id, timestamp, (int) Math.floor(battery), isCharging(), latitude, longitude,
-            isDocked() ? terminal.id() : null, isDocked());
+            isDocked() ? terminal.id() : null, isDocked() || isStranded());
     }
 
     public String id() {

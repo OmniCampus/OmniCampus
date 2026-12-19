@@ -14,10 +14,15 @@ import pt.ua.tqs.omnicampus.plans.domain.RentalPlan;
  */
 public record PlanResponse(String id, PlanType planType, String bikeId, String frameNumber, LocalDate startDate,
                            LocalDate endDate, BigDecimal price, BigDecimal depositAmount, DepositStatus depositStatus,
-                           PlanStatus status) {
+                           PlanStatus status, boolean canRenew) {
+
+    public static PlanResponse of(RentalPlan plan, String frameNumber, boolean canRenew) {
+        return new PlanResponse(plan.getId(), plan.getPlanType(), plan.getBikeId(), frameNumber, plan.getStartDate(),
+            plan.getEndDate(), plan.getPrice(), plan.getDepositAmount(), plan.getDepositStatus(), plan.getStatus(),
+            canRenew);
+    }
 
     public static PlanResponse of(RentalPlan plan, String frameNumber) {
-        return new PlanResponse(plan.getId(), plan.getPlanType(), plan.getBikeId(), frameNumber, plan.getStartDate(),
-            plan.getEndDate(), plan.getPrice(), plan.getDepositAmount(), plan.getDepositStatus(), plan.getStatus());
+        return of(plan, frameNumber, false);
     }
 }
