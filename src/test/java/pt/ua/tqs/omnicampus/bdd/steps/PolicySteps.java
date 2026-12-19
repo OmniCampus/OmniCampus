@@ -21,7 +21,6 @@ import io.cucumber.java.en.When;
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Role;
 import pt.ua.tqs.omnicampus.integration.MutableClock;
-import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 import tools.jackson.databind.JsonNode;
 
@@ -45,7 +44,6 @@ public class PolicySteps {
     private final ApiSession api;
     private final FleetFixture fleet;
     private final MutableClock clock;
-    private final AppUserRepository users;
     private final JwtTokenProvider tokens;
     private final JdbcTemplate jdbc;
 
@@ -57,12 +55,11 @@ public class PolicySteps {
     private String firstReservationId;
     private String activePlanToken;
 
-    public PolicySteps(ApiSession api, FleetFixture fleet, MutableClock clock, AppUserRepository users,
-                       JwtTokenProvider tokens, JdbcTemplate jdbc) {
+    public PolicySteps(ApiSession api, FleetFixture fleet, MutableClock clock, JwtTokenProvider tokens,
+                       JdbcTemplate jdbc) {
         this.api = api;
         this.fleet = fleet;
         this.clock = clock;
-        this.users = users;
         this.tokens = tokens;
         this.jdbc = jdbc;
     }
@@ -72,9 +69,7 @@ public class PolicySteps {
         clock.set(SCENARIO_DATE.atTime(SCENARIO_TIME).atZone(CAMPUS).toInstant());
         jdbc.update("DELETE FROM rule_overrides");
         jdbc.update("DELETE FROM rule_changes");
-        // Registration creates only END_USER, so the client manager is seeded; every assertion goes through the API.
-        manager = users.save(new AppUser(UUID.randomUUID().toString(), "policy." + suffix.toLowerCase() + "@uvs.example",
-            "hash", "Policy Manager " + suffix, Role.CLIENT_MANAGER));
+        manager = fleet.newUser(Role.CLIENT_MANAGER, "Policy Manager " + suffix);
         managerToken = tokens.generateToken(manager.getEmail(), Role.CLIENT_MANAGER);
         api.token(managerToken);
     }
@@ -164,7 +159,7 @@ public class PolicySteps {
     @Given("a user has a SEMESTER plan at the current price")
     public void aUserHasASemesterPlanAtTheCurrentPrice() {
         activePlanToken = fleet.tokenFor(fleet.newEndUser(), Role.END_USER);
-        clearWaitingList();
+        fleet.emptyWaitingList("E_BIKE");
         fleet.freePlanBike("E_BIKE");
         subscribe(activePlanToken);
         assertThat(api.status()).isEqualTo(201);
@@ -184,7 +179,7 @@ public class PolicySteps {
 
     @Then("new plans use the new price and end date")
     public void newPlansUseTheNewPriceAndEndDate() {
-        clearWaitingList();
+        fleet.emptyWaitingList("E_BIKE");
         fleet.freePlanBike("E_BIKE");
         subscribe(fleet.tokenFor(fleet.newEndUser(), Role.END_USER));
         assertThat(api.status()).isEqualTo(201);
@@ -252,12 +247,6 @@ public class PolicySteps {
         api.send("PUT", "/api/me/payment-card", Map.of("cardToken", "tok_visa"));
         assertThat(api.status()).as("card registered").isEqualTo(204);
         api.send("POST", "/api/plans", Map.of("planType", "SEMESTER", "bikeType", "E_BIKE"));
-    }
-
-    /** The database is shared; a request another scenario left waiting would send this newcomer to the list (BR-17). */
-    private void clearWaitingList() {
-        jdbc.update("UPDATE waiting_list_requests SET status = 'EXPIRED', offered_bike_id = NULL, "
-            + "offer_expires_at = NULL WHERE bike_type = 'E_BIKE' AND status IN ('WAITING', 'OFFERED')");
     }
 
     private Instant startOfThePeriod() {

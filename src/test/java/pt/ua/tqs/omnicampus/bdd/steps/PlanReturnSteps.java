@@ -64,7 +64,7 @@ public class PlanReturnSteps {
     public void iHaveAPaidPlanOf(String planType, String type) {
         // The database is shared by the run: nobody else waits for the type and the scenario's bike is the only free
         // one, so it is the one the plan holds.
-        jdbc.update("DELETE FROM waiting_list_requests WHERE bike_type = ? AND status = 'WAITING'", type);
+        fleet.emptyWaitingList(type);
         fleet.noFreePlanBike(type);
         String registered = fleet.freePlanBike(type);
         api.token(fleet.myToken());

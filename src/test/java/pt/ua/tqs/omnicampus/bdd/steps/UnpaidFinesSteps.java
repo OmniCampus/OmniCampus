@@ -97,8 +97,8 @@ public class UnpaidFinesSteps {
     }
 
     /**
-     * A fine of the scenario's user becomes unpaid while they ride, as a contest that reopens a fine will do
-     * (BR-24, SCRUM-63). Written directly until the fine and payment endpoints of SCRUM-61 and SCRUM-63 exist.
+     * A fine of the scenario's user becomes unpaid while they ride, as when the client manager rejects its contest
+     * (BR-24). Written directly: no endpoint creates a fine.
      */
     @Given("one of my fines becomes unpaid")
     public void oneOfMyFinesBecomesUnpaid() {
@@ -122,12 +122,17 @@ public class UnpaidFinesSteps {
         assertThat(api.json().valueStream().map(fine -> fine.get("status").asString())).containsExactly("UNPAID");
     }
 
-    /** Paying a fine is SCRUM-61; until it lands, the row is marked paid directly. */
+    /** Each fine is paid with a registered card, as the dashboard does (SCRUM-61). */
     @Given("all my fines are paid")
     public void allMyFinesArePaid() {
-        jdbc.update("UPDATE fines SET status = 'PAID' WHERE user_id = (SELECT id FROM app_users WHERE email = ?)",
-            fleet.me());
         api.token(fleet.myToken());
+        api.send("PUT", "/api/me/payment-card", Map.of("cardToken", "tok_visa"));
+        assertThat(api.status()).as("card registered").isEqualTo(204);
+        api.send("GET", "/api/fines", null);
+        for (JsonNode fine : api.json()) {
+            api.send("POST", "/api/fines/" + fine.get("id").asString() + "/payment", null);
+            assertThat(api.status()).as("fine paid").isEqualTo(200);
+        }
         api.send("GET", "/api/fines", null);
         assertThat(api.json().valueStream().map(fine -> fine.get("status").asString())).containsExactly("PAID");
     }

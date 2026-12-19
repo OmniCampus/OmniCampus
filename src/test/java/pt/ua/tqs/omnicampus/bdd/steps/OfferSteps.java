@@ -8,8 +8,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.jdbc.core.JdbcTemplate;
-
 import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
@@ -35,32 +33,31 @@ public class OfferSteps {
     private final ApiSession api;
     private final FleetFixture fleet;
     private final MutableClock clock;
-    private final JdbcTemplate jdbc;
     private final PlanRules rules;
 
-    private final List<String> emails = new ArrayList<>();
+    /** The tokens of everyone who asked for a plan in the scenario, in order. */
+    private final List<String> applicants = new ArrayList<>();
     private String myToken;
     private String nextToken;
     private String bike;
     private String offerId;
 
-    public OfferSteps(ApiSession api, FleetFixture fleet, MutableClock clock, JdbcTemplate jdbc, PlanRules rules) {
+    public OfferSteps(ApiSession api, FleetFixture fleet, MutableClock clock, PlanRules rules) {
         this.api = api;
         this.fleet = fleet;
         this.clock = clock;
-        this.jdbc = jdbc;
         this.rules = rules;
     }
 
     @After("@SCRUM-56 or @SCRUM-86")
     public void leaveNoOpenRequest() {
-        endOpenRequests();
+        applicants.forEach(this::leaveTheList);
         clock.reset();
     }
 
     @Given("I am first in the waiting list")
     public void iAmFirstInTheWaitingList() {
-        endOpenRequests();
+        fleet.emptyWaitingList(TYPE);
         fleet.noFreePlanBike(TYPE);
         myToken = applicant(OTHER_STUDENT);
         askForPlan(myToken);
@@ -159,9 +156,7 @@ public class OfferSteps {
 
     @When("I leave the waiting list")
     public void iLeaveTheWaitingList() {
-        String requestId = myRequest(myToken).get("id").asString();
-        api.send("POST", "/api/waiting-list-requests/" + requestId + "/withdraw", null);
-        assertThat(api.status()).as("left the list").isEqualTo(204);
+        withdraw(myRequest(myToken));
     }
 
     @Then("the applicant behind me is in position {int}")
@@ -173,27 +168,30 @@ public class OfferSteps {
 
     // ---- helpers
 
-    /**
-     * Nothing open in the list of the type, before and after a scenario: the database is shared by the whole run, so
-     * requests and offers of other scenarios would be offered the bikes freed here (QA Manual 5.3). Their bikes go out
-     * of service, so a bike offered by an old offer never answers for this scenario's.
-     */
-    private void endOpenRequests() {
-        jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE id IN (SELECT offered_bike_id"
-            + " FROM waiting_list_requests WHERE bike_type = ? AND status = 'OFFERED')", TYPE);
-        jdbc.update("UPDATE waiting_list_requests SET status = 'EXPIRED', offered_bike_id = NULL,"
-            + " offer_expires_at = NULL WHERE bike_type = ? AND status IN ('WAITING', 'OFFERED')", TYPE);
+    /** An applicant still waiting, or with an open offer, leaves the list as anyone does (SCRUM-86). */
+    private void leaveTheList(String token) {
+        JsonNode request = myRequest(token);
+        if (List.of("WAITING", "OFFERED").contains(request.get("status").asString())) {
+            withdraw(request);
+        }
+    }
+
+    /** Withdraws a request with the token of the applicant who has just read it. */
+    private void withdraw(JsonNode request) {
+        api.send("POST", "/api/waiting-list-requests/" + request.get("id").asString() + "/withdraw", null);
+        assertThat(api.status()).as("left the list").isEqualTo(204);
     }
 
     /** Registers an end user of the group through the API; returns their token. */
     private String applicant(String group) {
-        String email = "offer." + fleet.suffix().toLowerCase() + "." + emails.size() + "@uvs.example";
-        emails.add(email);
+        String email = "offer." + fleet.suffix().toLowerCase() + "." + applicants.size() + "@uvs.example";
         api.token(null);
         api.send("POST", "/api/auth/register",
             Map.of("email", email, "password", PASSWORD, "fullName", "Applicant", "group", group));
         assertThat(api.status()).as("applicant registered").isEqualTo(201);
-        return api.json().get("token").asString();
+        String token = api.json().get("token").asString();
+        applicants.add(token);
+        return token;
     }
 
     private void askForPlan(String token) {

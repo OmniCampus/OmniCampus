@@ -17,8 +17,7 @@ import pt.ua.tqs.omnicampus.domain.Role;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Steps of SCRUM-69. The admin is seeded with the user repository, as registration only creates end users; the
- * account they manage registers, logs in and is managed through the REST API.
+ * Steps of SCRUM-69: an admin finds an account and changes its role and status, all through the REST API.
  */
 public class AccountSteps {
 

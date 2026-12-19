@@ -1,0 +1,206 @@
+pr,source,category,finding,decision,evidence
+6,table,tests,Fixed Cucumber email was deleted and recreated per scenario,accepted,`d64ac74` gives each scenario a unique account
+6,table,structure and standards,`AuthService` threw `ResponseStatusException`,accepted,domain exception mapped once in `ApiExceptionHandler`
+6,table,tests,Playwright journey silently skipped when SPA missing,accepted,now fails with a clear build message
+6,table,scope and spec,`RegisterRequest` email trimming was registration scope,accepted,removed; `AuthService.register` already trims
+6,table,scope and spec,"Login hardening (dummy hash, `exp` check) is beyond the story",rejected,"deliberate BR-02 security hardening, generic response preserved"
+6,table,process and docs,Diff far exceeds the ~400-line guide,rejected,story cannot be split further without reworking the sprint
+7,table,structure and standards,`ReservationController` held the ownership rule and repository lookup,accepted,"moved to `AppUser` + `ReservationService`, unit-tested"
+7,table,tests,`smoke.feature`/`SmokeSteps` deleted while QA Manual cites them,accepted,restored with the new `OPERATOR` role name
+7,table,structure and standards,`getAuthoritiesFromToken` was only used by tests,accepted,deleted; tests now use `authenticate`
+7,table,structure and standards,Hand-built 401/403 bodies in `SecurityConfig`,rejected,filters bypass `@RestControllerAdvice`; QA Manual 3.1 requires Problem Details
+7,table,tests,Role-login scenario only works with repository-seeded users,rejected,admin role assignment is US-29 (I5); out of scope for I2
+7,table,process and docs,Diff far exceeds the ~400-line guide,rejected,the story covers five roles and a migration
+8,table,structure and standards,`staff` flag computed in the controller,accepted,moved into `TerminalService` with unit tests
+8,table,structure and standards,Service threw `ResponseStatusException`,accepted,domain exceptions mapped in `ApiExceptionHandler`
+8,table,tests,Anonymous 401 tested only for GET,accepted,POST and PATCH covered too
+8,table,scope and spec,"Hiding inactive terminals, admin registration, name-race handling, coordinate bounds beyond the story",rejected,BR-27/BR-02 enforcement and validation; removing them would regress the product
+8,table,process and docs,Diff far exceeds the ~400-line guide,rejected,"story includes persistence, validation, RBAC and BDD coverage"
+29,table,tests,"`MapPage.tsx` had no test, 30 s AC was a tautology",accepted,Vitest + Testing Library with fake timers; CI now runs `npm run test`
+29,table,tests,New contract field had no integration test,accepted,`AvailabilityIT`
+29,table,correctness,`availability` depended on `?type=`,accepted,derived from the total of all types
+29,table,scope and spec,Empty and full did not stand out,accepted,state-dependent radius plus a permanent text label
+29,table,correctness,`/map` linked only for `END_USER`,accepted,linked for every role
+29,table,tests,"""Engineering"" was both full and empty",accepted,docked an available bike on a 1-dock terminal
+29,table,tests,`marker()` created terminals as a side effect,accepted,"read helper, no `computeIfAbsent`"
+29,table,tests,"Fixture knowledge (`""Library""`) inside a step",accepted,expected counts tracked by the Given steps
+29,table,structure and standards,Duplicated deactivation PATCH,accepted,one helper in `FleetFixture`
+29,table,scope and spec,k6 SLO2 missing,deferred,SCRUM-25
+29,table,scope and spec,Battery per bike on the map,deferred,SCRUM-43
+29,table,scope and spec,BR-04 group bike-type allowance,deferred,BR-33 / SCRUM-84
+29,table,scope and spec,`allowedCapacity` / Dock model missing,deferred,"no story yet, pre-existing"
+30,table,correctness,BR-16 misread: staff with verified distance got tier 2,accepted,"tier 2 is a *student* living > 3 km; unit test, IT and Gherkin corrected"
+30,table,correctness,A decided claim could be re-decided,accepted,"409 ""claim already decided"", and a lost `@Version` race gets the same answer"
+30,table,correctness,A rejected criterion could never be declared again,accepted,"declared again in a new row, keeping the rejection on record"
+30,table,correctness,Client manager could not tell whose claim they were reviewing,accepted,claimant name and email on the review queue only
+30,table,process and docs,`AuthService` justified self-declared group on a false premise,accepted,honest comment plus a `shortcut:` note
+30,table,correctness,Duplicate detection string-matched the PostgreSQL message,accepted,"one pre-check, the constraint violation maps to the same 409"
+30,table,structure and standards,Unused `AppUser.setUserGroup`,accepted,deleted
+30,table,structure and standards,Duplicated `logIn`/`logInAs`; misnamed claims test,accepted,"merged helpers, renamed to what it asserts"
+30,table,tests,BDD steps write to the database,accepted,"kept, documented in QA Manual 5.3 and AGENTS.md"
+30,table,tests,"Missing Cucumber scenarios (claimant, no reason, student distance)",accepted,added
+30,table,security,ADMIN can read priority claims,accepted,"BR-03 is binding: a `CLIENT_MANAGER`-only matcher before `/api/client/**`, and the admin test now expects 403"
+30,table,structure and standards,`MyProfileResponse` flattens the tier to `int`,rejected,that is what a DTO is for; the wire format stays a number
+30,table,structure and standards,"Tier table is literals, not configuration",deferred,the `policy` module is BR-33 / SCRUM-84
+30,table,structure and standards,`verifiedAt` vs `decidedAt` naming,rejected,"the same column holds a rejection, `decidedAt` is accurate"
+30,table,scope and spec,A reason should be required on acceptance too,rejected,rejection only
+30,table,scope and spec,"`/api/me` lacks the ""activity"" from the API table",deferred,SCRUM-68
+57,table,security,Another technician's ticket returns 409; must be 403,accepted,"Another user's data is 403; new `TicketAccessDeniedException` → 403, IT and BDD updated"
+57,table,correctness,`Bike.ticketClosed()` throws `IllegalStateException` → 500,accepted,"Now `BusinessRuleViolationException`, rendered as Problem Details"
+57,table,tests,"""AVAILABLE if no other open ticket"" not exercised through the API",accepted,New Cucumber scenario with a second open ticket on the same bike; fails if the bike is set AVAILABLE unconditionally
+57,table,correctness,No tie-breaker for equal deadlines,accepted,"`ORDER BY deadline, id`, with `TicketAssignIT.testEqualDeadlines`"
+57,table,scope and spec,`Bike.ticketClosed()` returns the bike to service whatever put it in MAINTENANCE,accepted,BR-31 is unconditional; recorded in the Javadoc (decision 2)
+57,table,security,`SecurityConfig` excludes ADMIN from closing while `/api/tickets/**` admits ADMIN,accepted,BR-31 narrows the area; ADMIN gets 403 (decision 1)
+59,table,scope and spec,"""Lists every payment, fine and refund"" — only fines",accepted,"Fines are implemented. Payments and refunds are blocked on **SCRUM-61**: this branch has no payments table or entities, so none are invented. `MoneyKind` already carries `PAYMENT` and `REFUND` and the page renders them, so only the producer is missing."
+59,table,scope and spec,The plan shows no deposit (BR-14),accepted,"The plan response now carries the refundable deposit, from the configurable rule `app.plans.deposit` (default 50.00 EUR)."
+59,table,scope and spec,The waiting request shows no offer deadline,accepted,"The request carries `offerDeadline` and the page shows it. It stays empty because offers are **SCRUM-56** and `WaitingStatus` has only `WAITING`; the rule (BR-18, 48 h) has no offer to hang on yet."
+59,table,correctness,The active reservation passes `minutesLeft = null`,accepted,"The reservation now has the same countdown, from its end."
+59,table,scope and spec,No dashboard route or component; `HomePage.tsx` is the placeholder,accepted,`ActivityPage.tsx` at `/activity`; the end user's home redirects there.
+59,table,correctness,"An overdue ride reports `minutesLeft = 0`, like a ride due now",accepted,"The countdown is negative once overdue; the tests cover 0, -1 and -61 s."
+59,table,structure and standards,The countdown rule lives in the DTO,accepted,"It moved to `ActivityService.minutesLeft`, in the application layer."
+59,table,security,`reservations.listFor(userId)` skips the module's BR-02 gate,accepted,"The dashboard now calls `ReservationService.list(email, null)`."
+59,table,scope and spec,`pastRides` and `money` are unbounded lists (productSPECS 5 wants paginated collections),rejected,"This endpoint is one dashboard document, not a collection resource, and the criterion asks for every movement. Pagination belongs to a dedicated list endpoint when the history grows."
+59,table,process and docs,`/api/me/activity` is published under `PRIORITY_CLAIMS`,accepted,Its own `ActivityController` with the `Activity dashboard` tag; `OpenApiDocsIT` now asserts it.
+59,table,tests,"The ""own data"" scenario covers rides and fines only",accepted,The scenario and `ActivityIT` now also place another user's plan and reservation and assert they never show.
+60,table,correctness,"""Charged only once"" relies on the simulator's `HashMap` and a key counted at call time",accepted,"The attempt (with its key) is stored before the call; `V16` makes `idempotency_key` unique; an open attempt is reconciled with `status(key)`, never charged again"
+60,table,correctness,Charging bound to the `RideEnded` AFTER_COMMIT listener; a crash leaves the fine uncharged,accepted,"`FineService` publishes `FineCreated` for every fine it creates; `PaymentService` charges it after commit, and `PaymentSweeper` charges fines that were never sent"
+60,table,correctness,`NO_ANSWER` rows written and never read back,accepted,An open attempt is reconciled through the new `PaymentGateway.status(idempotencyKey)`
+60,table,correctness,Gateway call inside the transaction holding `PESSIMISTIC_WRITE`,accepted,"`PaymentAttempts` opens and settles an attempt in its own short `REQUIRES_NEW` transaction; the call runs between them, outside any transaction"
+60,table,correctness,Only a timeout is caught; other failures discard payment records,accepted,`PaymentGatewayException` is recorded as `FAILED` (the record is kept) and answered with a 503 Problem Detail
+60,table,structure and standards,`ResponseStatusException` in the payments module,accepted,"`PaymentGatewayUnavailableException`, rendered by `ApiExceptionHandler`"
+60,table,scope and spec,`PUT /api/me/payment-card` not in productSPECS section 5,accepted,"The story needs a card registered with the gateway for AC 1; the resource is under `/api/me`, now named in the spec table. The `tok_` format is no longer part of the contract: only the characters of a gateway token are required"
+60,table,structure and standards,`chargesWith` is a test hook in production code,accepted,"Removed; the tests wrap the port with `RecordingPaymentGateway` (`src/test`), which records what the platform asked the gateway"
+60,table,scope and spec,AC 2 asks for a pay action in the dashboard,deferred,"There is no SPA dashboard in `main`: SCRUM-68 adds `GET /api/me/activity` on its own branch and no page consumes it yet. This story provides what the dashboard needs — `GET /api/fines` lists the UNPAID fine, `POST /api/fines/{id}/payment` is the pay action — and the Cucumber scenario exercises both. The button itself belongs to the SPA dashboard story"
+60,table,process and docs,A payment endpoint is tagged `FINES`,accepted,"`PaymentController` is tagged `PAYMENTS`, described in `OpenApiConfig`; `FineController` keeps only the list"
+94,table,correctness,"Three scenarios named ""User with unpaid fines"" (`SCRUM-148`, `SCRUM-167`, `SCRUM-168`) collided on import; `SCRUM-148` was overwritten and linked to `SCRUM-45`, `46`, `54` with label `SCRUM-167`",accepted,"Rename `start-ride.feature` (`@SCRUM-168`) and `waiting-list.feature` (`@SCRUM-167`) to match their Jira summaries, re-run `xray-features`, and clean up `SCRUM-148` links and label in Jira"
+94,table,process and docs,"`PM5` row in `docs/QAManual.md` is out of date (still says 74 Tests, `SCRUM-91`, missing `SCRUM-954`)",accepted,Update `PM5` after PR #94 merges and `main` CI imports into Test Plan `SCRUM-903`
+94,table,process and docs,Branch and commit do not carry a `SCRUM-<key>` prefix,rejected,No open Jira task is closed by this PR; putting an open task key in the branch name would auto-transition it to Done via GitHub for Jira (matches PRs #90 and #91)
+94,table,process and docs,"Empty AI review findings table and stale ""draft PR"" wording",accepted,Updated directly in the PR description without pushing new commits
+109,table,process and docs,"Branch name, PR title, and commits lack a Jira key",rejected,"Intentional `chore-` housekeeping branch: putting an open Jira key in the branch name causes GitHub for Jira to auto-transition that item to `Done` on merge (same precedent as `#90`, `#91`, `#94`, `#95`)."
+109,table,process and docs,"Unrelated branches (`SCRUM-63`, `SCRUM-20`) merged into feature branch",rejected,Those branches were merged locally before `#100` and `#108` landed on `main` and `origin/main` was merged afterward; the diff against `main` contains only the 3 expected files (+11 / -1).
+109,table,process and docs,"PR body missing template sections (`AI review findings`, `Tools used`, unchecked CI box)",accepted,"Updated PR description to include all template sections, check CI green, and record review decisions (no new commits needed)."
+109,table,scope and spec,Minor scope creep: `docs/deployment.md` follow-up from `#108` bundled into tagging PR,rejected,Explicitly noted in PR body; splitting a 2-line doc tweak into another PR right before the checkpoint adds unnecessary churn.
+109,table,process and docs,"`docs/deployment.md` says ""first deployment failed"", while `scripts/deploy.sh:89` also hits that branch when redeploying the same tag (`""$previous"" = ""$IMAGE_TAG""`)",rejected,Non-blocking precision note; troubleshooting guidance and `docker compose` command are still accurate as written.
+10,"declared, no table",correctness,Migration drops bike_count without moving its data,accepted,"author reply, 5c60f69"
+10,"declared, no table",correctness,Frame number length checked before trimming and upper-casing,accepted,"author reply, a63729d"
+10,"declared, no table",correctness,Bikes in every state use up terminal capacity,rejected,"author reply: intended by BR-05 and BR-27, documented in 7489def"
+10,"declared, no table",structure and standards,ResponseStatusException instead of the domain exception,accepted,"author reply, 5c60f69"
+10,"declared, no table",tests,Shared step only checks for a 409 with any detail,accepted,"author reply, e5068a0"
+11,"declared, no table",correctness,Availability search loads every docked bike as an entity,accepted,"author reply, 1a31eba"
+11,"declared, no table",correctness,Deactivated terminals show up in the availability search,accepted,"author reply, 9362057"
+11,"declared, no table",tests,Test docks a bike that is in use,accepted,"author reply, bafa49a"
+12,"declared, no table",correctness,A fleet file with missing fields loads with zeros,no decision recorded,no reply; simulator/src/main has not changed since the commit under review (5f7a1ef)
+12,"declared, no table",correctness,"With more bikes than docks, the extra bikes ride forever",no decision recorded,no reply; simulator/src/main has not changed since the commit under review (5f7a1ef)
+12,"declared, no table",correctness,A QoS 1 publish can block the simulator thread forever,no decision recorded,no reply; simulator/src/main has not changed since the commit under review (5f7a1ef)
+12,"declared, no table",correctness,Fault events are lost while the client reconnects,no decision recorded,no reply; simulator/src/main has not changed since the commit under review (5f7a1ef)
+12,"declared, no table",correctness,No upper bound on TIME_SCALE,no decision recorded,no reply; simulator/src/main has not changed since the commit under review (5f7a1ef)
+12,"declared, no table",correctness,A period under 1 ms becomes 0,no decision recorded,no reply; simulator/src/main has not changed since the commit under review (5f7a1ef)
+12,"declared, no table",correctness,An overflow bike can choose the terminal it starts at,no decision recorded,no reply; simulator/src/main has not changed since the commit under review (5f7a1ef)
+12,"declared, no table",correctness,A variable that is set but empty counts as set,no decision recorded,no reply; simulator/src/main has not changed since the commit under review (5f7a1ef)
+12,"declared, no table",security,The broker without authentication is published on every interface,no decision recorded,no reply in the pull request
+12,"declared, no table",tests,The Own container scenario is tagged @manual and skipped,no decision recorded,still @manual on main
+12,"declared, no table",process and docs,The simulator is outside the SonarCloud gate,no decision recorded,"no reply; its own quality profile runs in CI, SonarCloud still covers the root project only"
+12,"declared, no table",correctness,The not-charging condition of BR-10 is almost never produced,no decision recorded,no reply; simulator/src/main has not changed since the commit under review (5f7a1ef)
+12,"declared, no table",correctness,A faulty dock reports charging=true,no decision recorded,no reply; simulator/src/main has not changed since the commit under review (5f7a1ef)
+12,"declared, no table",process and docs,simulator/README.md describes seed data that did not exist yet,no decision recorded,no reply in the pull request
+13,"declared, no table",process and docs,The branch contains another Jira item (OpenSpec set-up),no decision recorded,"not checked: closed pull request, its content was merged through another branch"
+13,"declared, no table",process and docs,Title and description do not follow the template,no decision recorded,"not checked: closed pull request, its content was merged through another branch"
+13,"declared, no table",correctness,Case mismatch between payload and topic id is counted INVALID,no decision recorded,"not checked: closed pull request, its content was merged through another branch"
+13,"declared, no table",correctness,A repeated identical reading is counted OUT_OF_ORDER,no decision recorded,"not checked: closed pull request, its content was merged through another branch"
+13,"declared, no table",correctness,Telemetry counters are lost on restart,no decision recorded,"not checked: closed pull request, its content was merged through another branch"
+13,"declared, no table",scope and spec,BR-04 battery threshold is not enforced,no decision recorded,"not checked: closed pull request, its content was merged through another branch"
+14,"declared, no table",process and docs,"The pull request targets another branch, not main",no decision recorded,"not checked: closed pull request, its content was merged through another branch"
+14,"declared, no table",process and docs,Title and description do not follow the template,no decision recorded,"not checked: closed pull request, its content was merged through another branch"
+14,"declared, no table",structure and standards,Business rule in the controller,no decision recorded,"not checked: closed pull request, its content was merged through another branch"
+14,"declared, no table",scope and spec,BR-23 (unpaid fines) is not implemented,no decision recorded,"not checked: closed pull request, its content was merged through another branch"
+14,"declared, no table",scope and spec,BR-04 is partial: battery not checked,no decision recorded,"not checked: closed pull request, its content was merged through another branch"
+14,"declared, no table",scope and spec,BR-07 is partial: rides not checked,no decision recorded,"not checked: closed pull request, its content was merged through another branch"
+14,"declared, no table",correctness,A start up to 59 seconds in the past is accepted,no decision recorded,"not checked: closed pull request, its content was merged through another branch"
+54,"declared, no table",correctness,"Cancel, expiry and ride start write the status without a common lock",accepted,a54afe7 (user lock)
+54,"declared, no table",correctness,One failing reservation stops the no-show job,accepted,a54afe7
+54,"declared, no table",correctness,"A lock conflict is reported as ""no longer active""",accepted,a54afe7 (CHANGED_MEANWHILE)
+54,"declared, no table",security,"An admin gets 403 when cancelling, against the ADMIN exception",no decision recorded,the test still expects 403 on main
+54,"declared, no table",tests,Step polls with Thread.sleep,accepted,e22c09e
+54,"declared, no table",tests,Scheduled jobs run in every Spring test,accepted,a54afe7 (app.scheduling.enabled)
+54,"declared, no table",scope and spec,The no-show fine (BR-21) is not delivered,no decision recorded,delivered later by SCRUM-59 (#67)
+54,"declared, no table",scope and spec,Second expiry path inside reserve and confirmedOf,no decision recorded,still on main
+54,"declared, no table",process and docs,888 changed lines,no decision recorded,"not changed, no reason recorded"
+55,"declared, no table",tests,No scenario for a ride started from a reservation,accepted,"author reply, 082d3ed"
+55,"declared, no table",process and docs,No Xray Test keys per scenario,deferred,author reply; keys added in #94
+55,"declared, no table",tests,Instant.now() instead of the injected clock,accepted,"author reply, 7d7276a"
+55,"declared, no table",tests,Fine assertion duplicated,accepted,"author reply, 7d7276a"
+55,"declared, no table",tests,Seventh copy of the clock reset,accepted,"author reply, 7d7276a"
+55,"declared, no table",tests,Step branches on a zero amount,accepted,"author reply, 082d3ed and 7d7276a"
+56,"declared, no table",correctness,NaN coordinates are accepted,accepted,"f2dbc2b, 526f705"
+56,"declared, no table",correctness,A deactivated terminal is accepted as the start,accepted,"f2dbc2b, 526f705"
+56,"declared, no table",scope and spec,type without need does not filter,accepted,"f2dbc2b, 526f705"
+56,"declared, no table",structure and standards,Loose request parameters without Bean Validation,accepted,526f705
+56,"declared, no table",structure and standards,Ranking rule duplicated,accepted,526f705
+56,"declared, no table",structure and standards,Coordinate bounds duplicated,accepted,526f705
+56,"declared, no table",tests,The clock is not reset after the scenario,accepted,f2dbc2b
+56,"declared, no table",scope and spec,Suggestions at a full terminal use another rule,accepted,526f705
+56,"declared, no table",process and docs,505 changed lines,no decision recorded,"not changed, no reason recorded"
+56,"declared, no table",structure and standards,Spring HTTP types inside the domain rule,accepted,re-review of 2026-12-09: closed
+56,"declared, no table",process and docs,No Xray Test keys per scenario,deferred,keys added in #94
+56,"declared, no table",tests,Scenario copied from SCRUM-47,accepted,re-review of 2026-12-09: closed
+56,"declared, no table",tests,Fixtures and constant duplicated in the tests,accepted,re-review of 2026-12-09: closed
+56,"declared, no table",scope and spec,The nearest search is not reachable in the web UI,accepted,re-review of 2026-12-09: closed
+56,"declared, no table",process and docs,Endpoint missing from the Product Specification,accepted,re-review of 2026-12-09: closed
+56,"declared, no table",scope and spec,The list is unbounded,accepted,re-review of 2026-12-09: closed
+56,"declared, no table",correctness,An inactive start answers 409,accepted,re-review of 2026-12-09: closed
+56,"declared, no table",correctness,Misleading 400 message,accepted,re-review of 2026-12-09: closed
+56,"declared, no table",scope and spec,The chosen start is listed at 0 m,no decision recorded,re-review of 2026-12-09: still open
+56,"declared, no table",scope and spec,type with need=DOCK is refused,no decision recorded,re-review of 2026-12-09: still open
+58,"declared, no table",correctness,"""Charging"" shows the battery threshold, not the charging state",accepted,dba3c38 (BikeOffer)
+58,"declared, no table",scope and spec,Only some of the docked bikes are listed,accepted,dba3c38
+58,"declared, no table",scope and spec,Details not reachable without the map,accepted,dba3c38 (/terminals/:id)
+58,"declared, no table",tests,No Cucumber scenario for the map path,rejected,comment in the feature file: covered by the frontend test
+58,"declared, no table",scope and spec,Opening the details does not move the focus,accepted,dba3c38
+58,"declared, no table",tests,Free docks tested at one value only,accepted,5b70508
+58,"declared, no table",structure and standards,Two stacked Javadoc blocks,accepted,dba3c38
+58,"declared, no table",structure and standards,Three response fields for one question,accepted,dba3c38
+58,"declared, no table",process and docs,Branch behind main,accepted,b31642f
+59,"declared, second round not in the table",structure and standards,Response fields that are never filled,accepted,re-review of 2026-12-09: closed
+59,"declared, second round not in the table",correctness,The countdown is frozen,accepted,re-review of 2026-12-09: closed
+59,"declared, second round not in the table",correctness,An expired reservation is shown as an overdue ride,accepted,re-review of 2026-12-09: closed
+59,"declared, second round not in the table",tests,A test does not check what its name says,accepted,re-review of 2026-12-09: closed
+59,"declared, second round not in the table",structure and standards,Duplicated helpers,accepted,re-review of 2026-12-09: closed
+59,"declared, second round not in the table",scope and spec,Payments and offer deadline are missing,deferred,re-review: deferred to #66 and #65
+60,"declared, second round not in the table",security,A card number without separators is accepted as a token,accepted,re-review of 2026-12-09: closed
+60,"declared, second round not in the table",correctness,A fine whose charge failed is never retried,accepted,re-review of 2026-12-09: closed
+60,"declared, second round not in the table",tests,Nothing proves that paying unblocks the user,accepted,re-review of 2026-12-09: closed
+60,"declared, second round not in the table",structure and standards,Idempotency key and sweep interval defined in several places,accepted,re-review of 2026-12-09: closed
+60,"declared, second round not in the table",correctness,Duplicate detection of the simulated gateway is in memory,no decision recorded,re-review of 2026-12-09: still open
+60,"declared, second round not in the table",scope and spec,Refunds are missing,deferred,delivered with plan payments (#66)
+60,"declared, second round not in the table",scope and spec,No pay action in the web UI,deferred,delivered in #74
+60,"declared, second round not in the table",correctness,"The retry deadline abandons the wait, not the call",no decision recorded,re-review of 2026-12-09: still open
+60,"declared, second round not in the table",process and docs,About 1900 changed lines,no decision recorded,re-review of 2026-12-09: still open
+74,"AI-drafted, not declared",correctness,A paid fine can be reported as not paid,accepted,"cc3354f, 52dbc1c"
+74,"AI-drafted, not declared",correctness,The note on a late return can be untrue,accepted,"cc3354f, 52dbc1c"
+74,"AI-drafted, not declared",structure and standards,The payable rule exists twice,accepted,"cc3354f, 52dbc1c"
+74,"AI-drafted, not declared",tests,The step depends on the order of the list,accepted,"cc3354f, 52dbc1c"
+96,"AI-drafted, not declared",correctness,Bike ids instead of frame numbers,accepted,985ca9d
+97,"AI-drafted, not declared",correctness,The author of a change is shown as an id,accepted,8c82284
+97,"AI-drafted, not declared",structure and standards,Change type guessed from the old value,accepted,8c82284
+97,"AI-drafted, not declared",correctness,An admin can change their own role,no decision recorded,marked optional in the review
+98,"AI-drafted, not declared",tests,A step also checks another applicant,accepted,c837ace
+98,"AI-drafted, not declared",process and docs,The page uses Decline for an open offer: say so,no decision recorded,marked small in the review
+99,"AI-drafted, not declared",correctness,Inspect is offered on plan bikes that were not returned,accepted,e9e6dac
+99,"AI-drafted, not declared",correctness,The notice stays when the terminal changes,accepted,e9e6dac
+100,"AI-drafted, not declared",scope and spec,The contest window is not configurable by the client,accepted,83e9eb4
+100,"AI-drafted, not declared",process and docs,New scenarios without Xray keys,rejected,withdrawn in the approval: the keys come after the import
+100,"AI-drafted, not declared",scope and spec,Controls without the name of the fine (accessibility),accepted,approval of #100
+100,"AI-drafted, not declared",process and docs,A refund needs a card: say so in the description,no decision recorded,marked small in the review
+101,"AI-drafted, not declared",correctness,The list offers bikes that cannot be moved,accepted,97bf529
+102,"AI-drafted, not declared",correctness,Bike ids instead of frame numbers,accepted,bc9b94b
+102,"AI-drafted, not declared",correctness,One failing endpoint blanks the page,accepted,bc9b94b
+103,"AI-drafted, not declared",structure and standards,A type shadows the global Window,accepted,11ad960
+103,"AI-drafted, not declared",scope and spec,Two figures in one cell (accessibility),accepted,11ad960
+106,"AI-drafted, not declared",correctness,Bike ids instead of frame numbers,accepted,9a86f9f
+106,"AI-drafted, not declared",process and docs,The specification says operator only,accepted,9a86f9f
+107,"AI-drafted, not declared",tests,max_connections raised instead of bounding the pool,accepted,4c19606
+107,"AI-drafted, not declared",tests,fsync=off not explained,accepted,4c19606 (removed)
+107,"AI-drafted, not declared",process and docs,T8 row not updated,accepted,approval of #107
+107,"AI-drafted, not declared",tests,The message of BR-23 is checked loosely,accepted,approval of #107
+108,"AI-drafted, not declared",process and docs,No advice for a first deployment that fails,accepted,0f8de73 (#109)
+108,"AI-drafted, not declared",process and docs,The guide contradicts itself about open ports,accepted,0f8de73 (#109)
