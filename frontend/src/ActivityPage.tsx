@@ -69,7 +69,7 @@ interface NearbyDock {
 }
 
 interface MoneyMovement {
-  kind: 'FINE'
+  kind: 'FINE' | 'PAYMENT' | 'REFUND'
   id: string
   amount: number
   reason: string
@@ -96,7 +96,9 @@ interface PaidFine {
   payable: boolean
 }
 
-const KIND: Record<MoneyMovement['kind'], string> = { FINE: 'Fine' }
+const KIND: Record<MoneyMovement['kind'], string> = { FINE: 'Fine', PAYMENT: 'Payment', REFUND: 'Refund' }
+/** Only a fine can be paid or contested from the list. */
+const NOT_A_FINE = 'not a fine'
 /** Times are shown on the campus clock, whatever the browser's zone (display only: the server sends instants). */
 const CAMPUS = 'Europe/Lisbon'
 /** The server counts the minutes left (BR-19); reading it again this often keeps the countdown within a minute. */
@@ -532,7 +534,7 @@ export default function ActivityPage() {
           </section>
 
           <section className="panel" aria-labelledby="money-heading">
-            <div className="panel-head"><h2 id="money-heading">Fines</h2><span>{activity.money.length}</span></div>
+            <div className="panel-head"><h2 id="money-heading">Payments, fines and refunds</h2><span>{activity.money.length}</span></div>
             {noShows?.warned && (
               <p className="notice" role="status">
                 {noShows.noShowsInWindow} no-shows in the fine window — you have been warned.
@@ -541,7 +543,7 @@ export default function ActivityPage() {
             {paid && <p className="notice" role="status">{paid}</p>}
             {payError && <p className="alert" role="alert">The fine was not paid: {payError}</p>}
             {activity.money.length === 0 ? (
-              <p className="empty">You have no fines.</p>
+              <p className="empty">You have no payments, fines or refunds.</p>
             ) : (
               <div className="table-wrap">
                 <table aria-labelledby="money-heading">
@@ -563,7 +565,7 @@ export default function ActivityPage() {
                         <td>{KIND[movement.kind]}</td>
                         <td>{money(movement.amount)}</td>
                         <td>{movement.reason}</td>
-                        <td><span className={movement.status === 'UNPAID' ? 'state state-danger' : 'state'}>{movement.status}</span></td>
+                        <td><span className={movement.status === 'UNPAID' ? 'state state-danger' : 'state'}>{movement.status.replace('_', ' ')}</span></td>
                         <td>
                           {movement.payable ? (
                             <button className="btn btn-ghost" type="button"
@@ -573,7 +575,7 @@ export default function ActivityPage() {
                               Pay fine
                             </button>
                           ) : (
-                            payNote(movement)
+                            movement.kind === 'FINE' ? payNote(movement) : NOT_A_FINE
                           )}
                         </td>
                         <td>
@@ -589,7 +591,8 @@ export default function ActivityPage() {
                               Contest
                             </button>
                           )}
-                          {!movement.contest && !movement.contestable && 'no longer possible'}
+                          {!movement.contest && !movement.contestable
+                            && (movement.kind === 'FINE' ? 'no longer possible' : NOT_A_FINE)}
                         </td>
                       </tr>
                     ))}
