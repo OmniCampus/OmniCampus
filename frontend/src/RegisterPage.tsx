@@ -34,8 +34,7 @@ export default function RegisterPage() {
       <section className="auth-card" aria-labelledby="register-heading">
         <div className="auth-top">
           <Link className="brand" to="/login">
-            <span className="brand-mark" aria-hidden="true"><i /><i /><i /><i /></span>
-            <span className="brand-name">OmniCampus<span>Universidade de Aveiro</span></span>
+            <span className="brand-logo" role="img" aria-label="OmniCampus" />
           </Link>
           <ThemeToggle />
         </div>

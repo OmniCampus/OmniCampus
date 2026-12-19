@@ -24,9 +24,9 @@ import pt.ua.tqs.omnicampus.service.TelemetryPort;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The fleet of one scenario, shared by the step classes from SCRUM-50 on: terminals and bikes registered through the
- * API, users, and telemetry sent through the telemetry port, as the in-memory adapter of SCRUM-81 does. Names, frame
- * numbers and emails get a per-scenario suffix, because the database is shared by the whole run.
+ * The fleet of one scenario, shared by the step classes from SCRUM-50 on: terminals, bikes and accounts registered
+ * through the API, and telemetry sent through the telemetry port, as the in-memory adapter of SCRUM-81 does. Names,
+ * frame numbers and emails get a per-scenario suffix, because the database is shared by the whole run.
  */
 @Component
 @ScenarioScope
@@ -34,6 +34,11 @@ public class FleetFixture {
 
     /** A bike that reports this battery is comfortably above the reservation threshold (BR-04). */
     public static final int CHARGED = 80;
+
+    /** The password of every account registered here. */
+    public static final String PASSWORD = "securepassword123";
+
+    private static final String FIRST_ADMIN = "first.admin@uvs.example";
 
     private final ApiSession api;
     private final JwtTokenProvider tokens;
@@ -128,10 +133,7 @@ public class FleetFixture {
         return bikeId;
     }
 
-    /**
-     * A short-use e-bike docked at the terminal, AVAILABLE and reporting a charged battery now. The state is set
-     * directly until the lifecycle commands of SCRUM-72 exist.
-     */
+    /** A short-use e-bike docked at the terminal, AVAILABLE and reporting a charged battery now. */
     public String availableBike(String terminal) {
         return availableBike(terminal, "E_BIKE");
     }
@@ -195,14 +197,29 @@ public class FleetFixture {
      * Makes every free plan bike of the type busy, as a scenario about a scarce type needs (SCRUM-51, SCRUM-54). The
      * database is shared by the whole run, so other scenarios and tests may have left free plan bikes behind; an offer
      * left for one of them would end at its deadline and release it (SCRUM-56), so those go out of service as well.
+     * Written directly: no endpoint lists the plan bikes or the offers of everyone.
      */
     public void noFreePlanBike(String type) {
-        jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE id IN (SELECT offered_bike_id"
-            + " FROM waiting_list_requests WHERE bike_type = ? AND status = 'OFFERED')", type);
-        jdbc.update("UPDATE waiting_list_requests SET status = 'EXPIRED', offered_bike_id = NULL,"
-            + " offer_expires_at = NULL WHERE bike_type = ? AND status = 'OFFERED'", type);
+        endRequests(type, "OFFERED");
         jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE bike_usage = 'PLAN' AND type = ? AND state = 'AVAILABLE'",
             type);
+    }
+
+    /**
+     * Nobody waiting for the type and no offer open. Other tests leave requests in the shared database, and a bike
+     * freed by the scenario would be offered to them. Written directly: only the applicant can leave the list
+     * (SCRUM-86), and no endpoint says who the applicants of the other tests are.
+     */
+    public void emptyWaitingList(String type) {
+        endRequests(type, "WAITING");
+        endRequests(type, "OFFERED");
+    }
+
+    private void endRequests(String type, String status) {
+        jdbc.update("UPDATE bikes SET state = 'MAINTENANCE' WHERE id IN (SELECT offered_bike_id"
+            + " FROM waiting_list_requests WHERE bike_type = ? AND status = ?)", type, status);
+        jdbc.update("UPDATE waiting_list_requests SET status = 'EXPIRED', offered_bike_id = NULL,"
+            + " offer_expires_at = NULL WHERE bike_type = ? AND status = ?", type, status);
     }
 
     // ---- rides
@@ -268,10 +285,43 @@ public class FleetFixture {
         return newUser(Role.END_USER, "Rider " + suffix).getEmail();
     }
 
+    /** Registers an account as anyone does; an admin then gives it its role, if it is not an end user (SCRUM-69). */
     public AppUser newUser(Role role, String fullName) {
         String email = role.name().toLowerCase().replace('_', '.') + "." + suffix.toLowerCase() + "." + created++
             + "@uvs.example";
-        return users.save(new AppUser(UUID.randomUUID().toString(), email, "hash", fullName, role));
+        return api.aside(() -> {
+            api.token(null);
+            api.send("POST", "/api/auth/register", Map.of("email", email, "password", PASSWORD, "fullName", fullName));
+            assertThat(api.status()).as("account registered").isEqualTo(201);
+            String id = api.json().get("id").asString();
+            if (role != Role.END_USER) {
+                asFirstAdmin("/api/users/" + id + "/role", Map.of("role", role.name()));
+            }
+            return new AppUser(id, email, "", fullName, role);
+        });
+    }
+
+    /** An admin disables the account (SCRUM-69). */
+    public void disableAccount(String id) {
+        api.aside(() -> {
+            asFirstAdmin("/api/users/" + id + "/status", Map.of("enabled", false));
+            return null;
+        });
+    }
+
+    private void asFirstAdmin(String path, Map<String, Object> change) {
+        api.token(tokenFor(firstAdmin(), Role.ADMIN));
+        api.send("PATCH", path, change);
+        assertThat(api.status()).as("account changed by an admin").isEqualTo(200);
+    }
+
+    /**
+     * The admin who gives the others their roles. The only account written directly: registration creates end users and
+     * only an admin changes a role, so the first one cannot come from the API.
+     */
+    private String firstAdmin() {
+        return users.findByEmail(FIRST_ADMIN).orElseGet(() -> users.save(new AppUser(UUID.randomUUID().toString(),
+            FIRST_ADMIN, "hash", "First Admin", Role.ADMIN))).getEmail();
     }
 
     public String tokenFor(String email, Role role) {

@@ -82,40 +82,42 @@ export default function NearestSearch({ terminals }: Props) {
   }
 
   return (
-    <section aria-labelledby="nearest-title">
+    <section className="nearest" aria-labelledby="nearest-title">
       <h2 id="nearest-title">Nearest terminal</h2>
       <form onSubmit={search}>
-        <label>
-          Looking for{' '}
-          <select value={need} onChange={(e) => setNeed(e.target.value)}>
+        <div className="field">
+          <label htmlFor="nearest-need">Looking for</label>
+          <select id="nearest-need" value={need} onChange={(e) => setNeed(e.target.value)}>
             {NEEDS.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
           </select>
-        </label>{' '}
-        <label>
-          Starting from{' '}
-          <select value={from} onChange={(e) => setFrom(e.target.value)}>
+        </div>
+        <div className="field">
+          <label htmlFor="nearest-from">Starting from</label>
+          <select id="nearest-from" value={from} onChange={(e) => setFrom(e.target.value)}>
             <option value="">my location</option>
             {terminals.map((terminal) => (
               <option key={terminal.id} value={terminal.id}>{terminal.name}</option>
             ))}
           </select>
-        </label>{' '}
-        <button type="submit">Find the nearest</button>
+        </div>
+        <button className="btn btn-primary" type="submit">Find the nearest</button>
       </form>
-      {error && <p role="alert">{error}</p>}
-      {found && found.length === 0 && <p>No terminal has what you are looking for.</p>}
+      {error && <p className="alert" role="alert">{error}</p>}
+      {found && found.length === 0 && <p className="result">No terminal has what you are looking for.</p>}
       {found && found.length > 0 && (
-        <ol aria-label="Nearest terminals">
-          {found.map((terminal) => (
-            <li key={terminal.id}>
-              <Link to={`/terminals/${terminal.id}`}>{terminal.name}</Link>
-              {` — ${terminal.distanceMeters} m — ${counted(terminal.availableBikes, 'bike')}, `
-                + counted(terminal.freeDocks, 'free dock')}
-            </li>
-          ))}
-        </ol>
+        <div className="result">
+          <ol aria-label="Nearest terminals">
+            {found.map((terminal) => (
+              <li key={terminal.id}>
+                <Link to={`/terminals/${terminal.id}`}>{terminal.name}</Link>
+                {` — ${terminal.distanceMeters} m — ${counted(terminal.availableBikes, 'bike')}, `
+                  + counted(terminal.freeDocks, 'free dock')}
+              </li>
+            ))}
+          </ol>
+        </div>
       )}
     </section>
   )

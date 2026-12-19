@@ -7,6 +7,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.stereotype.Component;
@@ -57,6 +58,18 @@ public class ApiSession {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(e);
+        }
+    }
+
+    /** Runs set-up calls without a trace: the scenario keeps its token and the response it is about to check. */
+    public <T> T aside(Supplier<T> calls) {
+        HttpResponse<String> response = lastResponse;
+        String previousToken = token;
+        try {
+            return calls.get();
+        } finally {
+            lastResponse = response;
+            token = previousToken;
         }
     }
 

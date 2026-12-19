@@ -99,7 +99,10 @@ public class AvailabilitySteps {
         terminalIds.put(name, api.json().get("id").asString());
     }
 
-    /** Registers bikes through the API, then sets the state directly: the lifecycle commands are SCRUM-72. */
+    /**
+     * Registers bikes through the API, then sets the state directly: one step needs every state at once, and the API
+     * only reaches RESERVED and IN_USE through the reservation and the ride of another user for each bike.
+     */
     private void dock(String terminal, int count, String type, String state, String usage) {
         api.token(fleet.operatorToken());
         for (int i = 0; i < count; i++) {
