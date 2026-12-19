@@ -55,7 +55,7 @@ export default function LoginPage() {
       <section className="auth-card" aria-labelledby="login-heading">
         <div className="auth-top">
           <Link className="brand" to="/login">
-            <img className="brand-logo" src="/logo.png" alt="OmniCampus" />
+            <span className="brand-logo" role="img" aria-label="OmniCampus" />
           </Link>
           <ThemeToggle />
         </div>

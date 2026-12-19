@@ -48,7 +48,7 @@ describe('Layout', () => {
     renderLayout('END_USER', 'rider@uvs.example')
 
     const logo = screen.getByRole('img', { name: 'OmniCampus' })
-    expect(logo).toHaveAttribute('src', '/logo.png')
+    expect(logo).toHaveClass('brand-logo')
     expect(logo.closest('a')).toHaveAttribute('href', '/activity')
   })
 

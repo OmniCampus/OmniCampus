@@ -163,8 +163,12 @@ button {
 .brand-logo {
   display: block;
   height: 48px;
-  width: auto;
-  border-radius: 2px;
+  aspect-ratio: 249 / 144;
+  background: url("/logo.png") center / contain no-repeat;
+}
+
+[data-theme="dark"] .brand-logo {
+  background-image: url("/logo-dark.png");
 }
 
 .auth-top .brand-logo {
