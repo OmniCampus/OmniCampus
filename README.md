@@ -1,6 +1,7 @@
 # OmniCampus
 
 [![CI](https://github.com/OmniCampus/OmniCampus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/OmniCampus/OmniCampus/actions/workflows/ci.yml)
+[![End-to-end tests](https://github.com/OmniCampus/OmniCampus/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/OmniCampus/OmniCampus/actions/workflows/e2e.yml)
 [![Load tests](https://github.com/OmniCampus/OmniCampus/actions/workflows/load.yml/badge.svg?branch=main)](https://github.com/OmniCampus/OmniCampus/actions/workflows/load.yml)
 [![Latest iteration](https://img.shields.io/github/v/tag/OmniCampus/OmniCampus?label=iteration)](https://github.com/OmniCampus/OmniCampus/tags)
 
