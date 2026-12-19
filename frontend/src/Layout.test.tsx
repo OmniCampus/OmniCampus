@@ -44,6 +44,14 @@ describe('Layout', () => {
     expect(mocks.logout).toHaveBeenCalled()
   })
 
+  it('shows the OmniCampus logo on the brand link', () => {
+    renderLayout('END_USER', 'rider@uvs.example')
+
+    const logo = screen.getByRole('img', { name: 'OmniCampus' })
+    expect(logo).toHaveClass('brand-logo')
+    expect(logo.closest('a')).toHaveAttribute('href', '/activity')
+  })
+
   it('shows the end user the areas that exist today', () => {
     renderLayout('END_USER', 'rider@uvs.example')
 

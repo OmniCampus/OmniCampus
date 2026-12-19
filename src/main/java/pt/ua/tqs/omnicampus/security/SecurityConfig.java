@@ -66,9 +66,9 @@ public class SecurityConfig {
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
                 // The pages of the SPA (SpaController): a link or a reload carries no token, so the page decides; the
                 // data stays behind the rules of /api
-                .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/robots.txt", "/fonts/**",
-                    "/login", "/register", "/map", "/activity", "/plans", "/problems", "/profile", "/terminals/*", "/home/*",
-                    "/operator/*", "/technician/*", "/client/*").permitAll()
+                .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/robots.txt", "/logo.png",
+                    "/logo-dark.png", "/fonts/**", "/login", "/register", "/map", "/activity", "/plans", "/problems",
+                    "/profile", "/terminals/*", "/home/*", "/operator/*", "/technician/*", "/client/*").permitAll()
                 // Role-based access control per area
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 // Account management (SCRUM-69): admins only

@@ -165,6 +165,15 @@ class LoginIT extends AbstractOmniCampusIT {
             .andExpect(status().isOk());
     }
 
+    @Test
+    @DisplayName("The brand logo images are served without authentication")
+    void testLogoIsPublic() throws Exception {
+        mvc.perform(get("/logo.png"))
+            .andExpect(status().isOk());
+        mvc.perform(get("/logo-dark.png"))
+            .andExpect(status().isOk());
+    }
+
     private String registerUser(String prefix, boolean enabled) {
         String email = prefix + "." + UUID.randomUUID() + "@uvs.example";
         AppUser user = new AppUser(
