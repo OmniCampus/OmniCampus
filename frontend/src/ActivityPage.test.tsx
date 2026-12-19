@@ -202,6 +202,27 @@ describe('ActivityPage', () => {
     expect(money).toHaveTextContent('UNPAID')
   })
 
+  it('lists payments and refunds beside the fines, with nothing to pay or contest (US-28)', async () => {
+    mocks.api.mockResolvedValue(activity({
+      money: [
+        { ...PAID, kind: 'REFUND', id: 'pay-2', amount: 50, reason: 'deposit of the month plan', status: 'AUTHORISED' },
+        { ...PAID, kind: 'PAYMENT', id: 'pay-1', amount: 65, reason: 'price and deposit of the month plan',
+          status: 'NO_ANSWER' },
+        MONEY[0],
+      ],
+    }))
+
+    renderPage()
+
+    const table = await screen.findByRole('table', { name: 'Payments, fines and refunds' })
+    const [, refund, payment, fine] = within(table).getAllByRole('row')
+    expect(refund).toHaveTextContent(/Refund50\.00 EURdeposit of the month planAUTHORISED/)
+    expect(payment).toHaveTextContent(/Payment65\.00 EURprice and deposit of the month planNO ANSWER/)
+    expect(payment).not.toHaveTextContent(/nothing to pay|no longer possible/)
+    expect(within(payment).queryByRole('button')).not.toBeInTheDocument()
+    expect(fine).toHaveTextContent(/Fine0\.50 EUR/)
+  })
+
   it('offers to pay only the fines the card can pay, by name', async () => {
     mocks.api.mockResolvedValue(activity({ money: [MONEY[0], PAID, LATE_RETURN] }))
 

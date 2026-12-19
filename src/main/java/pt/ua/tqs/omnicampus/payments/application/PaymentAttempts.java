@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
+import pt.ua.tqs.omnicampus.payments.api.PaymentResponse;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.FineAccessDeniedException;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
@@ -226,6 +227,12 @@ public class PaymentAttempts {
             .orElseThrow(() -> new ResourceNotFoundException("payment not found"));
         payment.settle(statusOf(outcome));
         return payments.save(payment);
+    }
+
+    /** The caller's charges and refunds, the latest first (SCRUM-68, BR-02). */
+    @Transactional(readOnly = true)
+    public List<PaymentResponse> listOwn(String email) {
+        return payments.findByUserIdOrderByCreatedAtDesc(users.idOf(email)).stream().map(PaymentResponse::of).toList();
     }
 
     /** Whether the user registered a card, without which a plan cannot be charged (BR-14). */

@@ -1,10 +1,12 @@
 package pt.ua.tqs.omnicampus.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,5 +30,14 @@ class SpaRoutesIT extends AbstractOmniCampusIT {
         mvc.perform(get(path))
             .andExpect(status().isOk())
             .andExpect(forwardedUrl("/index.html"));
+    }
+
+    @Test
+    @DisplayName("robots.txt is public: a crawler is not asked to log in")
+    void testRobotsIsPublic() throws Exception {
+        // The file comes with the build of the SPA, so without one the answer is 404, never 401.
+        int status = mvc.perform(get("/robots.txt")).andReturn().getResponse().getStatus();
+
+        assertThat(status).isIn(200, 404);
     }
 }

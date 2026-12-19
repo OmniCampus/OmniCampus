@@ -125,6 +125,45 @@ class ActivityIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("The payment of a plan and the refund of its deposit are listed, the latest first (US-28)")
+    void testPlanPaymentAndRefund() throws Exception {
+        AppUser rider = api.endUser();
+        api.freePlanBike("E_BIKE");
+        activePlan(rider);
+        String plans = mvc.perform(get("/api/plans").header("Authorization", api.bearer(rider)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        mvc.perform(post("/api/plans/" + JsonPath.read(plans, "$[0].id") + "/close")
+            .header("Authorization", api.bearer(rider))).andExpect(status().isOk());
+        // The deposit goes back once the operator inspected the returned bike (SCRUM-60).
+        mvc.perform(post("/api/bikes/" + JsonPath.read(plans, "$[0].bikeId") + "/inspection")
+                .header("Authorization", api.operator()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"damage\":[]}"))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(rider)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.money.length()").value(2))
+            .andExpect(jsonPath("$.money[0].kind").value("REFUND"))
+            .andExpect(jsonPath("$.money[0].amount").value(50.00))
+            .andExpect(jsonPath("$.money[0].reason").value("deposit of the month plan"))
+            .andExpect(jsonPath("$.money[0].status").value("AUTHORISED"))
+            .andExpect(jsonPath("$.money[1].kind").value("PAYMENT"))
+            .andExpect(jsonPath("$.money[1].amount").value(65.00))
+            .andExpect(jsonPath("$.money[1].payable").value(false));
+    }
+
+    @Test
+    @DisplayName("Another user's payments never show on my dashboard (BR-02)")
+    void testOtherUsersPaymentsExcluded() throws Exception {
+        api.freePlanBike("E_BIKE");
+        activePlan(api.endUser());
+
+        mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(api.endUser())))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.money.length()").value(0));
+    }
+
+    @Test
     @DisplayName("A waiting request shows its position in the list")
     void testWaitingRequestWithoutOffer() throws Exception {
         AppUser rider = api.endUser();

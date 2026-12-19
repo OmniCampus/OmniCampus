@@ -1,5 +1,6 @@
 package pt.ua.tqs.omnicampus.payments.infrastructure;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -11,6 +12,9 @@ import pt.ua.tqs.omnicampus.payments.domain.PaymentStatus;
 
 @Repository
 public interface PaymentRepository extends JpaRepository<Payment, String> {
+
+    /** Every charge and refund of a user, whatever its result, for their dashboard (SCRUM-68, BR-02). */
+    List<Payment> findByUserIdOrderByCreatedAtDesc(String userId);
 
     /** The latest attempt to charge a fine, whose key decides the next step (SCRUM-61, BR-25). */
     Optional<Payment> findFirstByFineIdOrderByCreatedAtDesc(String fineId);
