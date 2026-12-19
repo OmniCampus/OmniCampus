@@ -15,7 +15,7 @@
 
 OmniCampus is a light-mobility fleet offered as a service to a university. An operator runs a fleet of e-bikes for the (fictional) University of Vale Sereno. Students and staff find bikes on a map of charging terminals and use them in two ways: **short reservations** between terminals, and **rental plans** that keep a bike reserved for one month, a semester or a year. Plan bikes are allocated through a **waiting list with priority rules** set by the university, and **fines** for overtime, late return, repeated no-shows and damage keep the service fair. The operator maintains the fleet within an SLA, helped by telemetry from a fleet simulator, and the university's Mobility Office sets the rules of use and follows the service through KPIs.
 
-Built with Spring Boot (Java 21), PostgreSQL, a React web UI, an MQTT fleet simulator and a simulated payment gateway.
+Built with Spring Boot (Java 21), PostgreSQL, a React web UI, an MQTT fleet simulator and Stripe in test mode for the payments.
 
 Payments in the deployed app run through **Stripe test mode** using Stripe Elements: save a card tokenised by Stripe (test card `4242 4242 4242 4242`, any future expiry, any CVC) on the Plans page, then pay a plan or fine. No real money moves.
 

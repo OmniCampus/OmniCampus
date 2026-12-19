@@ -30,15 +30,15 @@ Out of scope by decision, as set by the assignment guidelines:
 - native mobile apps: the web UI is responsive;
 - real payments: no money moves.
 
-Limitations of the current version (tag `iter4`):
+Limitations of the current version:
 
-- **The payment gateway is simulated.** It runs inside the platform, behind the payment port, and the card token decides the answer (authorised, declined, no answer or unavailable). It keeps its answers in memory, so after a restart it no longer knows the charges it answered before. A real gateway needs a new adapter, not changes to the business rules;
+- **Payments run in a sandbox.** The deployed application uses Stripe in test mode, so only test cards work and no money moves. Local runs and most tests use a gateway simulated inside the platform, where the card token decides the answer (authorised, declined, no answer or unavailable); it keeps its answers in memory, so after a restart it no longer knows the charges it answered before;
 - **SLO5 has no load run yet.** The telemetry lag is measured by the platform, but not with 100 bikes sending a reading every 5 seconds;
 - **The deployed application answers over HTTP only,** on port 80 through the nginx reverse proxy, with demo data and one instance.
 
 Limitations of the current deployment (D6):
 
-- **Availability is measured from the first deployment of the observability stack.** Prometheus and the blackbox exporter probe `/actuator/health` every 30 s from that deployment onwards (add the date once it is deployed), so the part of SLO7's evaluation period from 1 December to that date has no samples;
+- **Availability is measured from the first deployment of the observability stack.** Prometheus and the blackbox exporter probe `/actuator/health` every 30 s from that deployment onwards (2026-12-18), so the part of SLO7's evaluation period from 1 December to that date has no samples;
 - **The alert rules have no external notification channel.** Grafana evaluates and displays them and the team follows them in Grafana;
 - **The deployed application answers over HTTP only**, on port 80 through the nginx reverse proxy, with Grafana at `/grafana/`.
 
@@ -49,6 +49,7 @@ Limitations of the current deployment (D6):
 | Spring Boot 4, Spring Security, Spring Data JPA, Flyway | Backend, security, persistence, schema migrations |
 | PostgreSQL 16 | Database |
 | Eclipse Mosquitto (MQTT) and Eclipse Paho client | Telemetry between the fleet simulator and the platform |
+| Stripe (test mode), Stripe Java SDK and Stripe Elements | Payment sandbox of the deployed application and its card form |
 | React, Vite, Leaflet with OpenStreetMap tiles | Web UI and the terminal map |
 | springdoc-openapi | API documentation (Swagger UI) |
 | Testcontainers, Cucumber, Playwright, axe-core, k6 | Integration, BDD, end-to-end, accessibility and load tests |
@@ -92,7 +93,7 @@ The full personas and scenarios are in [requirements/personas-and-scenarios.md](
 
 ### 2.3 Project roadmap and priorities
 
-The product backlog has 8 epics and 46 user stories, estimated at 164 story points. All are in Jira, each assigned to the business rules it implements (section 2.4), with the acceptance criteria of the core stories written as Gherkin scenarios. The full backlog is in [requirements/epics-and-user-stories.md](requirements/epics-and-user-stories.md).
+The product backlog has 9 epics and 50 user stories, estimated at 198 story points: the 46 stories (164 points) planned at the start, each assigned to the business rules it implements (section 2.4), and 4 stories (34 points) for the web UI and its design system, added in December. All are in Jira, with the acceptance criteria of the core stories written as Gherkin scenarios. The backlog is in [requirements/epics-and-user-stories.md](requirements/epics-and-user-stories.md).
 
 | Epic | Jira | Stories | Points |
 |---|---|---|---|
@@ -104,6 +105,7 @@ The product backlog has 8 epics and 46 user stories, estimated at 164 story poin
 | Maintenance and SLA | SCRUM-38 | 5 | 14 |
 | Fleet telemetry integration | SCRUM-39 | 3 | 13 |
 | Client backoffice: rules and KPIs | SCRUM-40 | 3 | 13 |
+| Web UI and design system (Salt Line) | SCRUM-686 | 4 | 34 |
 
 Indicative plan per iteration. Priorities follow business value: stories marked *Must* are built first, and *Should* and *Could* stories move to a later iteration if the velocity is lower than planned.
 
@@ -338,7 +340,7 @@ Three other lifecycles carry business rules and are tested in the same way:
 | # | Driver | Consequence for the architecture |
 |---|---|---|
 | D1 | The platform reads the fleet simulator through one integration interface, and a simulator provided by the teaching team must be able to replace the team's own | Telemetry enters through a port; one adapter knows the broker and the message format |
-| D2 | Payments go to a payment sandbox | Payments leave through a port; one adapter knows the gateway, which is simulated, and the tests choose its answers |
+| D2 | Payments go to a payment sandbox | Payments leave through a port; one adapter per gateway: Stripe in test mode for the deployed application, and a simulated one whose answers the tests choose |
 | D3 | Telemetry keeps arriving while users reserve bikes | Ingestion is asynchronous and off the request path; it only updates the last known state of a bike and raises domain events |
 | D4 | Two users may try to reserve the same bike at the same moment | Consistency is enforced by the database (optimistic locking and a uniqueness constraint), not in memory |
 | D5 | Many rules depend on time: no-shows, offer expiry, plan end dates, late-return fines, SLA deadlines | One injectable clock, and scheduled jobs that call ordinary services, so the rules can be tested without waiting |
@@ -364,7 +366,7 @@ The team commits to the following Service Level Objectives. They cover the flows
 | SLO6 | Fines are computed on time | Fines from rides and plans that ended are created within 1 minute | Integration test with a controlled clock |
 | SLO7 | The service is up during the evaluation period | ≥ 99 % of health checks succeed, measured every 30 s from 1 December to the presentation | Prometheus probe of `/actuator/health`, with an alert in Grafana |
 
-*SLO7 measurement note:* the probe is measured from the first deployment of the observability stack (add the date once it is deployed), so the figures cover from that date to the presentation (1.2).
+*SLO7 measurement note:* the probe is measured from the first deployment of the observability stack (2026-12-18), so the figures cover from that date to the presentation (1.2).
 
 **Load model.** The targets are sized for the campus: 5 terminals, 120 bikes and about 3,000 registered users, of whom at most a few hundred are active in the morning peak. 50 users reserving at the same moment, and 100 users loading the map, are therefore well above the expected peak. The telemetry rate assumes 100 bikes sending one reading every 5 seconds.
 
@@ -423,7 +425,7 @@ flowchart TB
     MQ{{"Message broker"}}
     PSB["Payment sandbox"]
 
-    UI -->|"HTTPS, JSON"| API
+    UI -->|"HTTP, JSON"| API
     OD -.-> API
     API --> MODULES
     MODULES --> DB
@@ -470,7 +472,7 @@ flowchart TB
             REPO["Repositories<br/>Spring Data JPA, Hibernate"]
             FLY["Flyway<br/>schema migrations"]
             MQA["Telemetry adapter<br/>Spring Integration MQTT, Eclipse Paho"]
-            PAYA["Payment adapter<br/>timeout, retry, simulated gateway"]
+            PAYA["Payment adapter<br/>timeout, retry, Stripe or simulated"]
             ACT["Actuator and Micrometer<br/>health, Prometheus metrics"]
         end
         DB[("db container<br/>PostgreSQL 16")]
@@ -478,8 +480,9 @@ flowchart TB
         SIM["simulator container<br/>fleet simulator, Java"]
         OBS["nginx proxy, prometheus,<br/>blackbox exporter, grafana"]
     end
+    STRIPE["Stripe<br/>test mode"]
 
-    U -->|HTTPS| SPA
+    U -->|HTTP| SPA
     SPA -->|"REST, JSON, Bearer JWT"| SEC
     OD -->|"public read endpoints"| SEC
     SEC --> CTRL
@@ -494,6 +497,8 @@ flowchart TB
     MQ -->|"subscribe fleet/#"| MQA
     MQA -->|TelemetryPort| SVC
     SVC -->|PaymentPort| PAYA
+    PAYA -->|"HTTPS, idempotency keys"| STRIPE
+    SPA -->|"card form, Stripe Elements"| STRIPE
     OBS -->|"scrape /actuator/prometheus, probe /actuator/health"| ACT
 ```
 
@@ -513,7 +518,7 @@ flowchart TB
 | Repositories | Spring Data JPA, Hibernate | Persistence per module; optimistic locking (`@Version`) on bikes for concurrent reservations |
 | Schema migrations | Flyway | Versioned SQL migrations applied at start-up; seed data only in a separate profile |
 | Telemetry adapter | Spring Integration MQTT (Eclipse Paho client) | Subscribes to `fleet/#`, validates and converts messages, and calls the telemetry port; the only code that knows MQTT |
-| Payment adapter | Plain Java (`RetryingPaymentGateway`, `SimulatedPaymentGateway`) | Implements the payment port: charge, refund and status, each with an idempotency key. It puts a deadline on every call and retries only a failure that did not take the charge; the only code that knows the gateway |
+| Payment adapter | Stripe Java SDK (`StripePaymentGateway`) and plain Java (`RetryingPaymentGateway`, `SimulatedPaymentGateway`) | Implements the payment port: card registration, charge, refund and status, with idempotency keys. `PAYMENTS_PROVIDER` chooses Stripe or the simulated gateway. It puts a deadline on every call and retries only a failure that did not take the charge; the only code that knows the gateway |
 | Monitoring endpoints | Spring Boot Actuator, Micrometer Prometheus registry | `/actuator/health` for probes and deployment checks; `/actuator/prometheus` with request latency, error rate and the telemetry lag timer (SLOs) |
 
 #### Modules interaction
@@ -556,13 +561,13 @@ sequenceDiagram
 | Integration | Interface and protocol | Adapter | How it is tested |
 |---|---|---|---|
 | Fleet simulator | MQTT. Topic `fleet/{bikeId}/telemetry` carries bike id, timestamp, battery, charging flag, position or terminal, and lock state. Topic `fleet/{bikeId}/events` carries fault events with a code | MQTT adapter behind the telemetry port. It validates and converts messages, and drops unknown bikes, malformed payloads and out-of-order readings | Unit tests of the conversion; an integration test with a broker in Testcontainers; business scenarios run with an in-memory adapter to prove the port can be replaced |
-| Payment sandbox | A gateway simulated inside the platform, called through the payment port (charge, refund, status) with idempotency keys. The card token decides the answer: `tok_declined`, `tok_timeout_once`, `tok_unavailable`, and any other token is authorised | Payment adapter behind the payment port | Unit tests of the timeout, the retry and the simulated answers; integration tests of authorised, declined, unanswered and failed charges, the reconciliation sweep, and one charge per idempotency key (BR-25) |
+| Payment sandbox | Stripe in test mode, over HTTPS: Customers, PaymentMethods, PaymentIntents and Refunds, with idempotency keys. The card is typed in Stripe Elements, so the platform only receives a payment method id. Local runs and most tests use a simulated gateway instead, where the card token decides the answer: `tok_invalid` is refused, `tok_declined`, `tok_timeout_once` and `tok_unavailable` fail as their names say, and any other token is authorised | Two adapters behind the payment port, chosen by configuration | Stripe adapter against a WireMock stub of its endpoints; unit tests of the timeout, the retry and the simulated answers; integration tests of authorised, declined, unanswered and failed charges, the reconciliation sweep, and one charge per idempotency key (BR-25) |
 | Identity provider | Not used. Accounts are local, limited to the university's email domain | — | — |
 | GBFS feed | Not planned for the MVP. It may be added as an extension | — | — |
 
 ### 4.4 Deployment view
 
-The application runs on a virtual machine provided by the teaching staff at <http://deti-tqs-07.ua.pt/>. The platform has been deployed by the pipeline since 2026-12-14; the observability stack is measured from its first deployment (add the date once it is deployed). Deployments are made by a GitHub Actions **self-hosted runner** installed on the VM, which pulls work from GitHub, so GitHub never has to connect to the VM. An nginx reverse proxy publishes port 80 and serves the platform and Swagger UI at `/` and Grafana at `/grafana/`; Prometheus and the blackbox exporter have no published ports, but their aggregate metrics are queryable through Grafana. The setup is in [deployment.md](deployment.md).
+The application runs on a virtual machine provided by the teaching staff at <http://deti-tqs-07.ua.pt/>. The platform has been deployed by the pipeline since 2026-12-14; the observability stack is measured from its first deployment, on 2026-12-18. Deployments are made by a GitHub Actions **self-hosted runner** installed on the VM, which pulls work from GitHub, so GitHub never has to connect to the VM. An nginx reverse proxy publishes port 80 and serves the platform and Swagger UI at `/` and Grafana at `/grafana/`; Prometheus and the blackbox exporter have no published ports, but their aggregate metrics are queryable through Grafana. The setup is in [deployment.md](deployment.md).
 
 ```mermaid
 flowchart TB
@@ -607,27 +612,28 @@ flowchart TB
 
 ## 5 API for developers
 
-The REST API is organised around the resources of the domain, under `/api`. All requests and responses are JSON. Except for registration, login and the public availability endpoints, every request carries a bearer token. Errors use the Problem Details format (RFC 9457), and collections are paginated.
+The REST API is organised around the resources of the domain, under `/api`. All requests and responses are JSON. Except for registration and login, every request carries a bearer token. Errors use the Problem Details format (RFC 9457). Collections are returned whole: the fleet of a campus and the history of one user are small, so there is no pagination.
 
 | Resource collection | Main operations | Roles |
 |---|---|---|
-| `/api/auth` | Register, log in | Anonymous |
+| `/api/auth` | Register, log in, log out (the client discards its token) | Anonymous |
 | `/api/me` | Own profile, priority claims, activity (reservations, rides, plan, fines, payments), the payment card registered with the gateway (SCRUM-61) and problem reports with the status of their tickets (SCRUM-75) | End user |
-| `/api/terminals` | List terminals with availability and free docks; terminal details with its bikes; the nearest terminals with a bike or a free dock (`GET /api/terminals/nearest`, at most 50); create and update terminals | Everyone reads; operator writes |
+| `/api/terminals` | List terminals with availability and free docks; terminal details with its bikes; the nearest terminals with a bike or a free dock (`GET /api/terminals/nearest`, at most 50); register and deactivate terminals | Every signed-in user reads; operator writes |
 | `/api/bikes` | Register bikes; change state (activate, deactivate, retire); relocate; inspect a returned bike, fining its damage from the price list and refunding what is left of a plan's deposit (`POST /api/bikes/{id}/inspection`, with the price list at `GET /api/bikes/damage-prices`, SCRUM-60) | Operator |
 | `/api/reservations` | Create, list own, cancel | End user |
 | `/api/rides` | Start (`POST`), end at a terminal (`PATCH`), list own | End user |
-| `/api/plans` | Subscribe, pay the price and the deposit, list own, close an ended plan, end or renew | End user |
+| `/api/plans` | Subscribe, pay the price and the deposit (`POST /api/plans/{id}/payment`), list own, end or close, renew | End user |
 | `/api/operator/late-returns` | Plan bikes still out after their last day, with their late-return fine and the deposit left | Operator |
 | `/api/bikes/in-transit` | The bikes being relocated, whose arrival is still to be confirmed (SCRUM-74) | Operator |
+| `/api/operator/not-charging-docks`, `/api/operator/telemetry` | The docks flagged as not charging; the counters of telemetry accepted and discarded | Operator, technician |
 | `/api/operator/fleet-dashboard` | Fleet status: bikes per state and terminal, occupancy, docks not charging, low batteries, stale telemetry, open tickets by SLA deadline, plans not returned (SCRUM-73) | Operator, technician |
-| `/api/waiting-list-requests` | Join, see position, withdraw | End user |
+| `/api/waiting-list-requests` | List own requests with their position, withdraw; a subscription without a free bike joins the list (`POST /api/plans`) | End user |
 | `/api/offers` | Accept or decline an offer | End user |
 | `/api/fines` | List own fines, pay, contest (`POST /api/fines/{id}/contest`); list the contests and decide on them (`GET /api/fines/contests`, `POST /api/fines/{id}/contest/decision`, SCRUM-63); no-shows in the window and the warning after the second | End user; client manager decides |
-| `/api/payments` | Payment status after checkout; refunds | End user; system |
 | `/api/tickets` | Open, assign, close maintenance tickets; work list; the technicians a ticket can be assigned to (`GET /api/tickets/technicians`, SCRUM-77, operator and admin) | Operator, technician |
+| `/api/client/priority-claims` | List the priority claims and decide on them (BR-03) | Client manager |
 | `/api/rules` | Read and change the rules of use; change history | Client manager |
 | `/api/kpis` | Business KPIs and technology metrics | Client manager |
 | `/api/users` | List accounts, change roles, enable or disable | Admin |
 
-The methods are documented with OpenAPI and served by Swagger UI at `/swagger-ui.html` on the deployed application. *Add the link here and in the README when the deployment is in place.*
+The methods are documented with OpenAPI and served by [Swagger UI](http://deti-tqs-07.ua.pt/swagger-ui/index.html) on the deployed application. An admin can also use the operator and client areas, except the priority claims, the rules of use and the decisions on contests, which belong to the client manager, and the work list and the closing of tickets, which belong to the technician.
