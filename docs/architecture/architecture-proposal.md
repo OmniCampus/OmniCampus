@@ -46,7 +46,7 @@ flowchart TB
         DB[("db container<br/>PostgreSQL 16")]
         MQ{{"mqtt container<br/>Eclipse Mosquitto"}}
         SIM["simulator container<br/>fleet simulator, Java"]
-        OBS["prometheus and grafana containers<br/>(practice D6)"]
+        OBS["nginx proxy, prometheus,<br/>blackbox exporter, grafana"]
     end
 
     STRIPE["Stripe API<br/>test mode, external"]
@@ -67,7 +67,7 @@ flowchart TB
     MQA -->|TelemetryPort| SVC
     SVC -->|PaymentPort| PAYA
     PAYA -->|HTTPS| STRIPE
-    OBS -->|"scrape /actuator/prometheus"| ACT
+    OBS -->|"scrape /actuator/prometheus, probe /actuator/health"| ACT
 ```
 
 | Container | Technology | Responsibility |
@@ -77,7 +77,7 @@ flowchart TB
 | mqtt | Eclipse Mosquitto 2 | The one integration interface between simulator and platform |
 | simulator | Small Java service in `simulator/`, own Dockerfile | Emits telemetry and fault events for each bike |
 | Payment sandbox (external) | Stripe in test mode | Plan payments, deposits and fines with test cards; no real money. Replaced by a WireMock stub in integration tests and CI |
-| prometheus, grafana | Prometheus, Grafana (optional, practice D6) | Dashboards and alerts on the SLOs |
+| proxy, prometheus, blackbox exporter, grafana | nginx, Prometheus, blackbox exporter, Grafana (practice D6) | Reverse proxy on port 80; dashboards and alerts on the SLOs |
 
 **Inside the OmniCampus platform.** Each component below is a Spring layer or bean family; the business modules of section 2.2 cut across the controller, service, domain and repository layers.
 
@@ -173,8 +173,8 @@ The adapter validates the payload, converts it to a `TelemetryReading` or `Fault
 
 `PaymentPort` offers `charge(amount, reference, idempotencyKey)` and `refund(paymentId, amount, idempotencyKey)`. The Stripe adapter implements it with the Stripe API in test mode (PaymentIntents and Refunds). Every call carries an idempotency key, which Stripe supports natively, so a retry after a timeout cannot charge twice.
 
-- **Confirmation:** the platform checks the PaymentIntent status when the user comes back from the payment page, and also accepts Stripe webhooks where the deployment is reachable from the internet (see open point 7).
-- **Fines charged automatically** (SCRUM-61) need the user's card saved in Stripe (SetupIntent) and charged later off-session; until that is built, the user pays each fine through the same payment page.
+- **Confirmation:** the backend creates and confirms the PaymentIntent synchronously with the saved PaymentMethod and reconciles its status through the idempotency key, so it does not need Stripe webhooks (see open point 7).
+- **Fines charged automatically** (SCRUM-61) use the user's card saved in Stripe as a PaymentMethod attached to a Customer, charged later off-session; the user registers the card with Stripe Elements and can replace it before paying.
 - **Tests:** integration tests and CI point the adapter at a WireMock stub of the Stripe endpoints, which can authorise, decline or time out on demand. A small number of manual or nightly checks run against real test mode.
 - **Secrets:** the Stripe test keys live in GitHub secrets and environment variables only, never in the repository and never in prompts to AI tools.
 
@@ -222,20 +222,23 @@ flowchart TB
 
     subgraph VM["Deployment VM (Docker Compose, production profile)"]
         direction LR
-        RUN --> APP["app :8080<br/>API and SPA"]
+        PROXY["nginx proxy :80"] --> APP["app :8080, internal<br/>API and SPA"]
+        PROXY -->|"/grafana/"| GRAF
         APP --> DB[("db<br/>PostgreSQL, volume")]
         SIM["simulator"] --> MQ{{"mqtt<br/>Mosquitto"}}
         MQ --> APP
         PROM["prometheus"] --> APP
+        PROM --> BB["blackbox-exporter"]
+        BB -->|"probe /actuator/health"| APP
         GRAF["grafana"] --> PROM
     end
 
-    STAFF["Teaching staff and users"] -->|HTTP| APP
+    STAFF["Teaching staff and users"] -->|HTTP| PROXY
     APP -->|"HTTPS, test keys"| STRIPE["Stripe API<br/>test mode"]
     REG --> RUN
 ```
 
-- **Infrastructure as code:** the existing `docker-compose.yml` (app and db) grows to include `mqtt` and `simulator`; a production override file adds the published image tags, secrets from the environment (database password, JWT secret, Stripe test keys) and the observability services.
+- **Infrastructure as code:** the existing `docker-compose.yml` (app and db) grows to include `mqtt` and `simulator`; the production override file adds the published image tags, secrets from the environment (database password, JWT secret, Stripe test keys) and the observability services, with only the nginx proxy's port 80 published.
 - **Continuous delivery:** on a merge to `main`, the pipeline publishes the images and a runner installed on the VM pulls them and runs `docker compose up -d`. A self-hosted runner is proposed because department VMs are normally reachable only from inside the university network.
 - **Data:** Flyway migrates the schema on start-up; representative demo data is loaded by a seed profile, never by the versioned migrations used in tests.
 

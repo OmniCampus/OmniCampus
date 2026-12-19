@@ -62,6 +62,19 @@ describe('NearestSearch (US-04)', () => {
     expect(screen.getByRole('link', { name: 'Library' })).toHaveAttribute('href', '/terminals/lib')
   })
 
+  it('uses singular words for one bike and one free dock', async () => {
+    mocks.api.mockResolvedValue([
+      { id: 'lib', name: 'Library', distanceMeters: 10, availableBikes: 1, freeDocks: 1 },
+    ])
+    renderSearch()
+
+    fireEvent.change(screen.getByLabelText('Starting from'), { target: { value: 'lib' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Find the nearest' }))
+
+    const item = await screen.findByRole('listitem')
+    expect(item).toHaveTextContent('Library — 10 m — 1 bike, 1 free dock')
+  })
+
   it('looks from my location for a free dock when I share it', async () => {
     mocks.api.mockResolvedValue(NEAREST)
     locate({ coords: { latitude: 40.63, longitude: -8.65 } })

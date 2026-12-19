@@ -83,13 +83,14 @@ public class RideService {
         if (rideRepository.existsByUserIdAndStatus(user.getId(), RideStatus.IN_PROGRESS)) {
             throw new BusinessRuleViolationException(ReservationService.ACTIVE_RESERVATION);
         }
+        // A no-show expires first, committed on its own, so its fine is seen by the check below (BR-09, BR-23).
+        Optional<Reservation> reservation = reservations.confirmedOf(user.getId());
         reservations.requireNoUnpaidFines(user.getId());
         Bike bike = bikeRepository.findById(request.bikeId())
             .orElseThrow(() -> new ResourceNotFoundException("bike not found"));
         reservations.requireBikeTypeAllowed(user, bike);
         Terminal from = bike.getTerminal();
         Instant now = clock.instant();
-        Optional<Reservation> reservation = reservations.confirmedOf(user.getId());
         Ride ride;
         Optional<ActivePlan> plan = plans.activePlanOf(user.getId(), bike.getId());
         if (reservation.isPresent()) {

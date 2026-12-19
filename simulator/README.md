@@ -28,12 +28,15 @@ mvn -f simulator/pom.xml verify -Pquality
 ## Behaviour
 
 - Docked bikes are locked and charge (0.5 % per simulated minute) until 100 %; `charging` is true while docked below 100 %.
-- A terminal with `"faultyCharger": true` in the fleet file reports its bikes as charging but their battery does not rise, to exercise BR-10.
+- A terminal with `"faultyCharger": true` in the fleet file reports its bikes as charging but their battery does not rise, to exercise BR-10. Bikes still leave that terminal, which restarts the 60 minutes of the rule, so use `DEPARTURES_PER_HOUR=0` to see the dock flagged every time.
 - Docked bikes with at least 20 % battery leave for another terminal (about once per hour each), ride in a straight line at 15 km/h losing 0.5 % per minute, and dock at the destination, or ride on to another terminal if it is full.
+- A bike whose battery runs out stops where it is, locked and without a terminal, until a dock is free and it is taken there. With more bikes than docks (the bundled fleet has 30), the extra ones end up like this.
 - Each bike reports a fault about once every 50 hours.
 - Timestamps are real time; `TIME_SCALE` only speeds up the simulated dynamics.
 
 ## Settings (environment variables)
+
+A blank variable counts as missing. A fleet file without a required number (a position, the docks, the bikes) is refused at the start; only `faultyCharger` can be left out.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -41,7 +44,7 @@ mvn -f simulator/pom.xml verify -Pquality
 | `MQTT_CLIENT_ID` | `omnicampus-simulator` | MQTT client id |
 | `TOPIC_PREFIX` | `fleet` | First level of the topics |
 | `PUBLISH_PERIOD_MS` | `5000` | How often every bike sends its telemetry |
-| `TIME_SCALE` | `1` | Simulated seconds per real second (60 for demos: a real minute is a simulated hour) |
+| `TIME_SCALE` | `1` | Simulated seconds per real second (60 for demos: a real minute is a simulated hour), at most 3600 |
 | `FLEET_FILE` | bundled `fleet.json` | Fleet file: terminals (id, name, position, docks, `faultyCharger`), bike prefix and count |
 | `FLEET_SIZE` | `20` | Number of bikes (100 for the SLO5 load run) |
 | `DEPARTURES_PER_HOUR` | `1` | Departures per docked bike per simulated hour |

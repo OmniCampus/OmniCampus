@@ -1,10 +1,15 @@
 package pt.ua.tqs.omnicampus.maintenance.infrastructure;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import jakarta.persistence.LockModeType;
 import pt.ua.tqs.omnicampus.maintenance.domain.MaintenanceTicket;
 import pt.ua.tqs.omnicampus.maintenance.domain.ProblemCategory;
 import pt.ua.tqs.omnicampus.maintenance.domain.TicketSeverity;
@@ -12,6 +17,11 @@ import pt.ua.tqs.omnicampus.maintenance.domain.TicketStatus;
 
 @Repository
 public interface TicketRepository extends JpaRepository<MaintenanceTicket, String> {
+
+    /** The ticket locked until the transaction ends, so a close and a reassignment cannot overwrite each other. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from MaintenanceTicket t where t.id = :id")
+    Optional<MaintenanceTicket> findByIdForUpdate(@Param("id") String id);
 
     /** A technician's tickets in this status, the nearest deadline first and by id when the deadlines are equal. */
     List<MaintenanceTicket> findByAssignedTechnicianIdAndStatusOrderByDeadlineAscIdAsc(String technicianId,

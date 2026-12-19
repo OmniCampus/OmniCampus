@@ -26,12 +26,19 @@ const RIDE = {
 
 const PLAN = {
   id: 'p-1', planType: 'SEMESTER', bikeId: 'b-9', frameNumber: 'UVS-0009',
-  startDate: '2026-12-01', endDate: '2027-02-05', price: 60.0, status: 'ACTIVE',
+  startDate: '2026-12-01', endDate: '2027-02-05', price: 60.0, depositAmount: 50.0,
+  depositStatus: 'HELD', status: 'ACTIVE',
 }
 
 const WAITING = {
   id: 'w-1', planType: 'MONTH', bikeType: 'CARGO_BIKE', status: 'WAITING',
-  requestedAt: '2026-12-07T13:00:00Z', position: 3,
+  requestedAt: '2026-12-07T13:00:00Z', position: 3, offeredBikeId: null, offerExpiresAt: null,
+}
+
+const OFFERED = {
+  id: 'w-2', planType: 'YEAR', bikeType: 'E_BIKE', status: 'OFFERED',
+  requestedAt: '2026-12-07T13:00:00Z', position: null, offeredBikeId: 'b-9',
+  offerExpiresAt: '2026-12-09T13:00:00Z',
 }
 
 const PAST_RIDE = {
@@ -123,13 +130,34 @@ describe('ActivityPage', () => {
     expect(shown.join(' ')).not.toMatch(/no terminal is open/i)
   })
 
-  it('shows the plan with its end date and price', async () => {
+  it('shows the plan with its end date, price and deposit', async () => {
     mocks.api.mockResolvedValue(activity({ pastRides: [], money: [] }))
 
     renderPage()
 
     expect(await screen.findByText(/2027-02-05/)).toBeInTheDocument()
     expect(screen.getByText('60.00 EUR')).toBeInTheDocument()
+    expect(screen.getByText('50.00 EUR held')).toBeInTheDocument()
+  })
+
+  it('starts a ride on the plan bike without a reservation (BR-13)', async () => {
+    mocks.api.mockImplementation((path: string) => {
+      if (path === '/api/fines/no-shows') {
+        return Promise.resolve({ noShowsInWindow: 0, warned: false })
+      }
+      if (path === '/api/rides') {
+        return Promise.resolve({ id: 'r-2', status: 'IN_PROGRESS' })
+      }
+      return Promise.resolve(activity({ current: null, pastRides: [], money: [] }))
+    })
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /start ride on uvs-0009/i }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/rides', {
+      method: 'POST',
+      body: JSON.stringify({ bikeId: 'b-9' }),
+    }))
   })
 
   it('shows the waiting-list position', async () => {
@@ -138,6 +166,16 @@ describe('ActivityPage', () => {
     renderPage()
 
     expect(await screen.findByText(/position 3/i)).toBeInTheDocument()
+  })
+
+  it('shows the deadline of an offered waiting-list request', async () => {
+    mocks.api.mockResolvedValue(activity({ plan: null, waitingRequest: OFFERED }))
+
+    renderPage()
+
+    expect(await screen.findByText(/offer expires/i)).toBeInTheDocument()
+    expect(screen.getByText(/9 Dec 2026/i)).toBeInTheDocument()
+    expect(screen.queryByText(/position/i)).not.toBeInTheDocument()
   })
 
   it('lists past rides with their terminals, duration and fine', async () => {
@@ -162,6 +200,27 @@ describe('ActivityPage', () => {
     expect(money).toHaveTextContent('0.50 EUR')
     expect(money).toHaveTextContent('overtime of 10 minutes')
     expect(money).toHaveTextContent('UNPAID')
+  })
+
+  it('lists payments and refunds beside the fines, with nothing to pay or contest (US-28)', async () => {
+    mocks.api.mockResolvedValue(activity({
+      money: [
+        { ...PAID, kind: 'REFUND', id: 'pay-2', amount: 50, reason: 'deposit of the month plan', status: 'AUTHORISED' },
+        { ...PAID, kind: 'PAYMENT', id: 'pay-1', amount: 65, reason: 'price and deposit of the month plan',
+          status: 'NO_ANSWER' },
+        MONEY[0],
+      ],
+    }))
+
+    renderPage()
+
+    const table = await screen.findByRole('table', { name: 'Payments, fines and refunds' })
+    const [, refund, payment, fine] = within(table).getAllByRole('row')
+    expect(refund).toHaveTextContent(/Refund50\.00 EURdeposit of the month planAUTHORISED/)
+    expect(payment).toHaveTextContent(/Payment65\.00 EURprice and deposit of the month planNO ANSWER/)
+    expect(payment).not.toHaveTextContent(/nothing to pay|no longer possible/)
+    expect(within(payment).queryByRole('button')).not.toBeInTheDocument()
+    expect(fine).toHaveTextContent(/Fine0\.50 EUR/)
   })
 
   it('offers to pay only the fines the card can pay, by name', async () => {
@@ -230,6 +289,39 @@ describe('ActivityPage', () => {
       method: 'PATCH',
       body: JSON.stringify({ terminalId: 'lib' }),
     }))
+  })
+
+  it('suggests the nearest terminals with a free dock when the chosen terminal is full', async () => {
+    const full = Object.assign(new Error('terminal is full'), {
+      nearestTerminals: [
+        { id: 'lib', name: 'Library', freeDocks: 4, distanceMeters: 120 },
+        { id: 'rec', name: 'Rectory', freeDocks: 1, distanceMeters: 300 },
+      ],
+    })
+    mocks.api.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === '/api/terminals') {
+        return Promise.resolve([{ id: 'eng', name: 'Engineering', active: true }])
+      }
+      if (path === '/api/fines/no-shows') {
+        return Promise.resolve({ noShowsInWindow: 0, warned: false })
+      }
+      if (path === '/api/rides/r-1' && init?.method === 'PATCH') {
+        return Promise.reject(full)
+      }
+      return Promise.resolve(activity())
+    })
+
+    renderPage()
+    await screen.findByRole('option', { name: 'Engineering' })
+    fireEvent.change(screen.getByLabelText(/dock at/i), { target: { value: 'eng' } })
+    fireEvent.click(screen.getByRole('button', { name: /end ride/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('terminal is full')
+    const nearest = await screen.findByRole('list', { name: /nearest terminals with a free dock/i })
+    expect(nearest).toHaveTextContent('Library')
+    expect(nearest).toHaveTextContent('4 free docks')
+    expect(nearest).toHaveTextContent('1 free dock')
+    expect(within(nearest).getByRole('link', { name: 'Library' })).toHaveAttribute('href', '/terminals/lib')
   })
 
   it('cancels the current reservation and reloads the dashboard', async () => {

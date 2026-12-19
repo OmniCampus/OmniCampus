@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import pt.ua.tqs.omnicampus.analytics.application.TelemetryLag;
 import pt.ua.tqs.omnicampus.domain.Bike;
+import pt.ua.tqs.omnicampus.domain.BikeState;
 import pt.ua.tqs.omnicampus.domain.DockCharging;
 import pt.ua.tqs.omnicampus.domain.FaultEvent;
 import pt.ua.tqs.omnicampus.domain.TelemetryOutcome;
@@ -88,13 +89,29 @@ public class TelemetryService implements TelemetryPort {
         Instant batteryRoseAt = DockCharging.batteryRoseAt(before.terminalId(), before.batteryPct(),
             before.batteryRoseAt(), reading.terminalId(), reading.batteryPct(), at);
         int updated = bikeRepository.applyTelemetry(before.id(), reading.batteryPct(), reading.charging(),
-            reading.latitude(), reading.longitude(), reading.locked(), terminal, at, batteryRoseAt);
+            reading.latitude(), reading.longitude(), reading.locked(), storedTerminal(before, terminal), at, batteryRoseAt);
         if (updated != 1) {
             return TelemetryOutcome.OUT_OF_ORDER;
         }
         // SLO5: how long after the reading was taken the bike's state was updated (SCRUM-85).
         lag.record(reading.timestamp());
         return TelemetryOutcome.APPLIED;
+    }
+
+    /**
+     * The terminal at which the bike stays docked after this reading. An in-use bike is never docked (its dock is
+     * free), and a reserved bike that reports no terminal keeps the reserved terminal where its holder picks it up:
+     * the simulator does not know when a ride started or a bike was reserved.
+     */
+    private Terminal storedTerminal(BikeTelemetryState before, Terminal readingTerminal) {
+        if (before.state() == BikeState.IN_USE) {
+            return null;
+        }
+        if (before.state() == BikeState.RESERVED && readingTerminal == null) {
+            return before.terminalId() == null ? null
+                : terminalRepository.findById(before.terminalId()).orElse(null);
+        }
+        return readingTerminal;
     }
 
     /**

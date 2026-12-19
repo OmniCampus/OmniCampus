@@ -153,6 +153,33 @@ class PaymentIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("After no answer, changing the card reconciles the attempt with the card it was sent with (BR-25)")
+    void testReconcileUsesStoredPaymentMethod() throws Exception {
+        registerCard(rider, "tok_timeout_once").andExpect(status().isNoContent());
+        String fine = lateFine(rider);
+        registerCard(rider, "tok_visa").andExpect(status().isNoContent());
+
+        pay(api.bearer(rider), fine).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAID"));
+
+        String key = PaymentAttempts.fineKey(fine, 0);
+        assertThat(gateway.charges(key)).hasSize(1);
+        assertThat(gateway.statuses(key)).singleElement()
+            .satisfies(call -> assertThat(call.cardToken()).isEqualTo("tok_timeout_once"));
+        assertThat(jdbc.queryForObject("SELECT payment_method FROM payments WHERE idempotency_key = ?", String.class,
+            key)).isEqualTo("tok_timeout_once");
+    }
+
+    @Test
+    @DisplayName("A card the gateway refuses is a 400 Problem Details and is never stored")
+    void testGatewayRefusesCard() throws Exception {
+        registerCard(rider, "tok_invalid").andExpect(status().isBadRequest())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.detail").value("invalid payment method"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM payment_cards WHERE user_id = ?", Long.class,
+            rider.getId())).isZero();
+    }
+
+    @Test
     @DisplayName("A gateway failure is 503, the attempt is kept, and the fine can be paid later")
     void testGatewayFailure() throws Exception {
         registerCard(rider, "tok_unavailable").andExpect(status().isNoContent());

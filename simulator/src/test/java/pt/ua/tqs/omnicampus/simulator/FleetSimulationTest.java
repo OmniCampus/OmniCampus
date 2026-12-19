@@ -11,6 +11,8 @@ import java.util.SplittableRandom;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class FleetSimulationTest {
 
@@ -202,5 +204,67 @@ class FleetSimulationTest {
 
         assertThat(riding.battery()).isZero();
         assertThat(over.battery()).isEqualTo(100.0);
+    }
+
+    @Test
+    @DisplayName("A bike that runs out of battery while every dock is taken stops where it is, locked")
+    void testFlatBikeStops() {
+        TerminalSpec north = new TerminalSpec("north", "North", 40.6390, -8.6600, 1, false);
+        TerminalSpec south = new TerminalSpec("south", "South", 40.6300, -8.6600, 1, false);
+        SimulatedBike flat = SimulatedBike.ridingFrom("UVS-0003", 0.5, south, north);
+        FleetSimulation sim = new FleetSimulation(List.of(north, south),
+            List.of(SimulatedBike.dockedAt("UVS-0001", 90, north), SimulatedBike.dockedAt("UVS-0002", 90, south), flat),
+            QUIET, new SplittableRandom(7));
+
+        sim.advance(Duration.ofMinutes(2), NOW);
+        TelemetryMessage stopped = flat.telemetry(NOW.toString());
+        sim.advance(Duration.ofHours(1), NOW);
+
+        assertThat(stopped.batteryPct()).isZero();
+        assertThat(stopped.locked()).isTrue();
+        assertThat(stopped.charging()).isFalse();
+        assertThat(stopped.terminalId()).isNull();
+        assertThat(flat.telemetry(NOW.toString())).isEqualTo(stopped);
+    }
+
+    @Test
+    @DisplayName("A bike that stopped without battery is taken to a free dock, where it charges")
+    void testFlatBikeIsCollected() {
+        SimulatedBike flat = SimulatedBike.ridingFrom("UVS-0001", 0, LIBRARY, ENGINEERING);
+        FleetSimulation sim = simulation(QUIET, flat);
+
+        sim.advance(Duration.ofMinutes(1), NOW);
+
+        assertThat(flat.isDocked()).isTrue();
+        assertThat(flat.battery()).isPositive();
+    }
+
+    @Test
+    @DisplayName("With more bikes than docks, the extra ones stop instead of riding forever")
+    void testMoreBikesThanDocks() {
+        FleetConfig fleet = FleetConfig.defaultFleet().withBikes(100);
+        int docks = fleet.terminals().stream().mapToInt(TerminalSpec::docks).sum();
+        FleetSimulation sim = FleetSimulation.create(fleet, QUIET, new SplittableRandom(11));
+
+        // From 100 %, a battery lasts 200 minutes of riding.
+        sim.advance(Duration.ofMinutes(201), NOW);
+
+        assertThat(sim.telemetry(NOW)).filteredOn(t -> t.terminalId() != null).hasSize(docks);
+        assertThat(sim.telemetry(NOW)).filteredOn(t -> t.terminalId() == null).hasSize(100 - docks)
+            .allSatisfy(t -> assertThat(t.locked()).isTrue());
+    }
+
+    @ParameterizedTest(name = "seed {0}")
+    @ValueSource(longs = {1, 2, 3, 4, 5, 6, 7, 8})
+    @DisplayName("A bike that starts riding heads for another terminal, not the one it starts at")
+    void testFirstDestination(long seed) {
+        FleetConfig fleet = new FleetConfig("UVS-", 4, List.of(LIBRARY, ENGINEERING));
+
+        FleetSimulation sim = FleetSimulation.create(fleet, QUIET, new SplittableRandom(seed));
+
+        assertThat(sim.bikes()).filteredOn(b -> !b.isDocked()).singleElement().satisfies(b -> {
+            assertThat(b.latitude()).isEqualTo(ENGINEERING.latitude());
+            assertThat(b.destination()).isEqualTo(LIBRARY);
+        });
     }
 }

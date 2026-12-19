@@ -22,6 +22,7 @@ import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.Payment;
 import pt.ua.tqs.omnicampus.plans.domain.DepositStatus;
 import pt.ua.tqs.omnicampus.plans.domain.PlanAccessDeniedException;
+import pt.ua.tqs.omnicampus.plans.domain.PlanPaymentExpiredException;
 import pt.ua.tqs.omnicampus.plans.domain.PlanStatus;
 import pt.ua.tqs.omnicampus.plans.domain.RentalPlan;
 import pt.ua.tqs.omnicampus.plans.infrastructure.RentalPlanRepository;
@@ -75,11 +76,17 @@ public class PlanCheckout {
     }
 
     /** Locks the caller's plan awaiting payment and returns the attempt that charges its total (BR-14). */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, noRollbackFor = PlanPaymentExpiredException.class)
     public ChargeStep beginCharge(String email, String planId) {
         RentalPlan plan = lock(email, planId);
         if (plan.getStatus() != PlanStatus.PENDING_PAYMENT) {
             throw new BusinessRuleViolationException(RentalPlan.NOT_PENDING_PAYMENT);
+        }
+        if (plan.paymentOverdue(clock.instant())) {
+            plan.expire();
+            plans.save(plan);
+            bikes.releaseFromPlan(plan.getBikeId());
+            throw new PlanPaymentExpiredException();
         }
         return attempts.beginPlanCharge(plan.getId(), plan.getUserId(), plan.total());
     }

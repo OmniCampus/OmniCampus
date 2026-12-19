@@ -123,11 +123,17 @@ app:
     # BR-24: for how many days after a fine its user can contest it
     contest-window-days: ${POLICY_CONTEST_WINDOW_DAYS:7}
   # SCRUM-61, BR-25: the deadline of a call to the payment gateway, the calls made for one charge, and how often the
-  # fines that were never sent to the gateway are swept.
+  # fines that were never sent to the gateway are swept. The deployed app uses Stripe test mode; local tests use the
+  # in-memory simulated gateway unless STRIPE_SECRET_KEY is configured.
   payments:
+    provider: ${PAYMENTS_PROVIDER:simulated}
     timeout: ${PAYMENTS_TIMEOUT:10s}
     attempts: ${PAYMENTS_ATTEMPTS:2}
     sweep-interval: ${PAYMENTS_SWEEP_INTERVAL:60s}
+    stripe:
+      secret-key: ${STRIPE_SECRET_KEY:}
+      publishable-key: ${STRIPE_PUBLISHABLE_KEY:}
+      api-base: ${STRIPE_API_BASE:https://api.stripe.com}
   # BR-29: the time to repair a maintenance ticket, by severity, and the fault codes whose ticket is HIGH (SCRUM-82);
   # every other code the fleet reports opens a NORMAL ticket.
   maintenance:

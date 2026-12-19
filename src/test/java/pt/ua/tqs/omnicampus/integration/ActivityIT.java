@@ -125,6 +125,45 @@ class ActivityIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("The payment of a plan and the refund of its deposit are listed, the latest first (US-28)")
+    void testPlanPaymentAndRefund() throws Exception {
+        AppUser rider = api.endUser();
+        api.freePlanBike("E_BIKE");
+        activePlan(rider);
+        String plans = mvc.perform(get("/api/plans").header("Authorization", api.bearer(rider)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        mvc.perform(post("/api/plans/" + JsonPath.read(plans, "$[0].id") + "/close")
+            .header("Authorization", api.bearer(rider))).andExpect(status().isOk());
+        // The deposit goes back once the operator inspected the returned bike (SCRUM-60).
+        mvc.perform(post("/api/bikes/" + JsonPath.read(plans, "$[0].bikeId") + "/inspection")
+                .header("Authorization", api.operator()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"damage\":[]}"))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(rider)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.money.length()").value(2))
+            .andExpect(jsonPath("$.money[0].kind").value("REFUND"))
+            .andExpect(jsonPath("$.money[0].amount").value(50.00))
+            .andExpect(jsonPath("$.money[0].reason").value("deposit of the month plan"))
+            .andExpect(jsonPath("$.money[0].status").value("AUTHORISED"))
+            .andExpect(jsonPath("$.money[1].kind").value("PAYMENT"))
+            .andExpect(jsonPath("$.money[1].amount").value(65.00))
+            .andExpect(jsonPath("$.money[1].payable").value(false));
+    }
+
+    @Test
+    @DisplayName("Another user's payments never show on my dashboard (BR-02)")
+    void testOtherUsersPaymentsExcluded() throws Exception {
+        api.freePlanBike("E_BIKE");
+        activePlan(api.endUser());
+
+        mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(api.endUser())))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.money.length()").value(0));
+    }
+
+    @Test
     @DisplayName("A waiting request shows its position in the list")
     void testWaitingRequestWithoutOffer() throws Exception {
         AppUser rider = api.endUser();
@@ -134,6 +173,27 @@ class ActivityIT extends AbstractOmniCampusIT {
         mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(rider)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.waitingRequest.position").value(1));
+    }
+
+    @Test
+    @DisplayName("I see the offer of an offered waiting request, with its bike and deadline")
+    void testOfferedWaitingRequest() throws Exception {
+        AppUser rider = api.endUser();
+        api.noFreePlanBike("E_BIKE");
+        api.subscribe(rider, "MONTH", "E_BIKE").andExpect(status().isCreated());
+        String request = JsonPath.read(mvc.perform(get("/api/waiting-list-requests")
+                .header("Authorization", api.bearer(rider)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$[0].id");
+        String bike = api.bike(api.terminal(10), "PLAN", "E_BIKE");
+        jdbc.update("UPDATE waiting_list_requests SET status = 'OFFERED', offered_bike_id = ?, "
+            + "offer_expires_at = now() + interval '48 hours' WHERE id = ?", bike, request);
+
+        mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(rider)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.waitingRequest.id").value(request))
+            .andExpect(jsonPath("$.waitingRequest.status").value("OFFERED"))
+            .andExpect(jsonPath("$.waitingRequest.offeredBikeId").value(bike))
+            .andExpect(jsonPath("$.waitingRequest.offerExpiresAt").isNotEmpty());
     }
 
     @Test
