@@ -8,8 +8,6 @@ import java.util.UUID;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
-import pt.ua.tqs.omnicampus.domain.AppUser;
-import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 
 public class LoginSteps {
 
@@ -17,11 +15,12 @@ public class LoginSteps {
     private static final String PASSWORD = "securepassword123";
 
     private final ApiSession api;
-    private final AppUserRepository users;
+    private final FleetFixture fleet;
+    private String accountId;
 
-    public LoginSteps(ApiSession api, AppUserRepository users) {
+    public LoginSteps(ApiSession api, FleetFixture fleet) {
         this.api = api;
-        this.users = users;
+        this.fleet = fleet;
     }
 
     @Given("I am registered with {string}")
@@ -33,14 +32,12 @@ public class LoginSteps {
         api.send("POST", "/api/auth/register",
             Map.of("email", uniqueEmail, "fullName", FULL_NAME, "password", PASSWORD));
         assertThat(api.status()).isEqualTo(201);
+        accountId = api.json().get("id").asString();
     }
 
     @Given("my account was disabled by an admin")
     public void myAccountWasDisabledByAnAdmin() {
-        // No admin API exists yet, so disable through the repository.
-        AppUser u = users.findByEmail(api.email()).orElseThrow();
-        u.setEnabled(false);
-        users.save(u);
+        fleet.disableAccount(accountId);
     }
 
     @When("I log in with the correct password")
