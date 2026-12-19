@@ -62,8 +62,7 @@ export default function Layout({ title, children }: { title: string; children: R
       <a className="skip-link" href="#main">Skip to content</a>
       <header className="app-header">
         <Link className="brand" to={homePath(session.role)}>
-          <span className="brand-mark" aria-hidden="true"><i /><i /><i /><i /></span>
-          <span className="brand-name">OmniCampus<span>Universidade de Aveiro</span></span>
+          <img className="brand-logo" src="/logo.png" alt="OmniCampus" />
         </Link>
 
         <nav className="app-nav" aria-label="Main">

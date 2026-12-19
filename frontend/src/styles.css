@@ -155,43 +155,20 @@ button {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
   flex: none;
   color: var(--header-ink);
   text-decoration: none;
 }
 
-.brand-mark {
-  display: grid;
-  grid-template-columns: repeat(2, 11px);
-  grid-template-rows: repeat(2, 11px);
-  gap: 2px;
-}
-
-.brand-mark i {
-  background: var(--green);
-}
-
-.brand-mark i:nth-child(2),
-.brand-mark i:nth-child(3) {
-  background: var(--header-ink);
-}
-
-.brand-name {
-  font-weight: 700;
-  font-size: 18px;
-  line-height: 1;
-  letter-spacing: -.02em;
-}
-
-.brand-name span {
+.brand-logo {
   display: block;
-  margin-top: 4px;
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: .13em;
-  text-transform: uppercase;
-  color: var(--muted);
+  height: 48px;
+  width: auto;
+  border-radius: 2px;
+}
+
+.auth-top .brand-logo {
+  height: 36px;
 }
 
 .app-nav {
@@ -707,6 +684,10 @@ fieldset.field {
 .nearest .result ol {
   margin: 6px 0 0;
   padding-left: 18px;
+}
+
+.nearest .alert {
+  margin: 10px 0 0;
 }
 
 /* Leaflet chrome in the Salt Line palette */
@@ -1417,12 +1398,8 @@ dl.kv dd {
     padding: 10px 14px;
   }
 
-  .brand-name {
-    font-size: 16px;
-  }
-
-  .brand-name span {
-    font-size: 8px;
+  .brand-logo {
+    height: 40px;
   }
 
   .app-nav {
