@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { api, getSession } from './api'
 import Layout from './Layout'
+import PaymentCardForm from './PaymentCardForm'
 
 interface CurrentUse {
   kind: 'RESERVATION' | 'RIDE'
@@ -22,6 +23,8 @@ interface Plan {
   startDate: string
   endDate: string
   price: number
+  depositAmount: number
+  depositStatus: string | null
   status: string
 }
 
@@ -32,6 +35,8 @@ interface WaitingRequest {
   status: string
   requestedAt: string
   position: number | null
+  offeredBikeId?: string | null
+  offerExpiresAt?: string | null
 }
 
 interface PastRide {
@@ -56,8 +61,15 @@ interface RideTerminal {
   active?: boolean
 }
 
+interface NearbyDock {
+  id: string
+  name: string
+  freeDocks: number
+  distanceMeters: number
+}
+
 interface MoneyMovement {
-  kind: 'FINE'
+  kind: 'FINE' | 'PAYMENT' | 'REFUND'
   id: string
   amount: number
   reason: string
@@ -84,7 +96,9 @@ interface PaidFine {
   payable: boolean
 }
 
-const KIND: Record<MoneyMovement['kind'], string> = { FINE: 'Fine' }
+const KIND: Record<MoneyMovement['kind'], string> = { FINE: 'Fine', PAYMENT: 'Payment', REFUND: 'Refund' }
+/** Only a fine can be paid or contested from the list. */
+const NOT_A_FINE = 'not a fine'
 /** Times are shown on the campus clock, whatever the browser's zone (display only: the server sends instants). */
 const CAMPUS = 'Europe/Lisbon'
 /** The server counts the minutes left (BR-19); reading it again this often keeps the countdown within a minute. */
@@ -132,13 +146,13 @@ export default function ActivityPage() {
   const [error, setError] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState(false)
   const [starting, setStarting] = useState(false)
+  const [startingPlan, setStartingPlan] = useState(false)
   const [ending, setEnding] = useState(false)
+  const [nearby, setNearby] = useState<NearbyDock[]>([])
   /** Null until they are loaded: only a loaded, empty list means that no terminal is open. */
   const [terminals, setTerminals] = useState<RideTerminal[] | null>(null)
   const [dockAt, setDockAt] = useState('')
   const [payingFine, setPayingFine] = useState<string | null>(null)
-  const [cardToken, setCardToken] = useState('')
-  const [paying, setPaying] = useState(false)
   const [payingId, setPayingId] = useState<string | null>(null)
   const [paid, setPaid] = useState<string | null>(null)
   const [payError, setPayError] = useState<string | null>(null)
@@ -229,7 +243,6 @@ export default function ActivityPage() {
       const message = (e as Error).message
       if (message === 'no payment card registered') {
         setPayingFine(movement.id)
-        setCardToken('')
       } else {
         setPayError(message)
       }
@@ -238,22 +251,9 @@ export default function ActivityPage() {
     }
   }
 
-  async function payWithCard(event: FormEvent) {
-    event.preventDefault()
-    if (!payingFine) {
-      return
-    }
-    setPaying(true)
-    setPayError(null)
-    try {
-      await api('/api/me/payment-card', { method: 'PUT', body: JSON.stringify({ cardToken }) })
-    } catch (e) {
-      setPayError((e as Error).message)
-      return
-    } finally {
-      setPaying(false)
-    }
+  async function payWithCard(cardToken: string) {
     const fine = activity?.money.find((movement) => movement.id === payingFine)
+    await api('/api/me/payment-card', { method: 'PUT', body: JSON.stringify({ cardToken }) })
     if (fine) {
       await pay(fine)
     }
@@ -310,19 +310,24 @@ export default function ActivityPage() {
       })
   }, [signedIn, current?.kind])
 
-  async function startRide() {
-    if (!current) {
+  async function startRide(bikeId = current?.bikeId) {
+    if (!bikeId) {
       return
     }
-    setStarting(true)
+    if (current) {
+      setStarting(true)
+    } else {
+      setStartingPlan(true)
+    }
     setError(null)
     try {
-      await api('/api/rides', { method: 'POST', body: JSON.stringify({ bikeId: current.bikeId }) })
+      await api('/api/rides', { method: 'POST', body: JSON.stringify({ bikeId }) })
       await load()
     } catch (e) {
       setError((e as Error).message)
     } finally {
       setStarting(false)
+      setStartingPlan(false)
     }
   }
 
@@ -332,11 +337,14 @@ export default function ActivityPage() {
     }
     setEnding(true)
     setError(null)
+    setNearby([])
     try {
       await api(`/api/rides/${current.id}`, { method: 'PATCH', body: JSON.stringify({ terminalId: dockAt }) })
       await load()
     } catch (e) {
-      setError((e as Error).message)
+      const failure = e as Error & { nearestTerminals?: NearbyDock[] }
+      setError(failure.message)
+      setNearby(failure.nearestTerminals ?? [])
     } finally {
       setEnding(false)
     }
@@ -374,6 +382,22 @@ export default function ActivityPage() {
 
       {activity && (
         <div className="stack">
+          {nearby.length > 0 && (
+            <section className="panel" aria-labelledby="nearby-heading">
+              <div className="panel-head">
+                <h2 id="nearby-heading">Nearest terminals with a free dock</h2>
+                <span>{nearby.length}</span>
+              </div>
+              <ul className="section-body" aria-label="Nearest terminals with a free dock">
+                {nearby.map((terminal) => (
+                  <li key={terminal.id}>
+                    <Link to={`/terminals/${terminal.id}`}>{terminal.name}</Link>
+                    {` — ${terminal.distanceMeters} m — ${terminal.freeDocks} ${terminal.freeDocks === 1 ? 'free dock' : 'free docks'}`}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <section className="panel" aria-labelledby="now-heading">
             <div className="panel-head"><h2 id="now-heading">Now</h2><span>Live from the dock</span></div>
             <div className="activity-now">
@@ -389,7 +413,8 @@ export default function ActivityPage() {
                     <b>{countdown(current.minutesLeft)}</b>
                     {current.kind === 'RESERVATION' && (
                       <div className="actions">
-                        <button className="btn btn-primary" type="button" disabled={starting} onClick={startRide}>
+                        <button className="btn btn-primary" type="button" disabled={starting}
+                          onClick={() => { void startRide() }}>
                           {starting ? 'Starting…' : 'Start ride'}
                         </button>
                         <button className="btn btn-ghost" type="button" disabled={cancelling}
@@ -430,19 +455,44 @@ export default function ActivityPage() {
             <div className="panel-head"><h2 id="plan-heading">My plan or waiting list</h2><span>One place</span></div>
             <div className="section-body">
               {activity.plan && (
-                <dl className="kv">
-                  <dt>Plan</dt>
-                  <dd>{activity.plan.planType} until {activity.plan.endDate}</dd>
-                  <dt>Price</dt>
-                  <dd>{money(activity.plan.price)}</dd>
-                </dl>
+                <>
+                  <dl className="kv">
+                    <dt>Plan</dt>
+                    <dd>{activity.plan.planType} until {activity.plan.endDate}</dd>
+                    <dt>Price</dt>
+                    <dd>{money(activity.plan.price)}</dd>
+                    <dt>Deposit</dt>
+                    <dd>
+                      {money(activity.plan.depositAmount)}
+                      {activity.plan.depositStatus ? ` ${activity.plan.depositStatus.toLowerCase()}` : ' no deposit'}
+                    </dd>
+                  </dl>
+                  {!activity.current && (
+                    <div className="actions">
+                      <button className="btn btn-primary" type="button" disabled={startingPlan}
+                        onClick={() => { void startRide(activity.plan?.bikeId) }}>
+                        {startingPlan ? 'Starting…' : `Start ride on ${activity.plan.frameNumber}`}
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
               {activity.waitingRequest && (
                 <dl className="kv">
-                  <dt>Waiting for</dt>
+                  <dt>{activity.waitingRequest.status === 'OFFERED' ? 'Offer' : 'Waiting for'}</dt>
                   <dd>a {activity.waitingRequest.bikeType} {activity.waitingRequest.planType} plan</dd>
-                  <dt>Position</dt>
-                  <dd>position {activity.waitingRequest.position}</dd>
+                  {activity.waitingRequest.position !== null && (
+                    <>
+                      <dt>Position</dt>
+                      <dd>position {activity.waitingRequest.position}</dd>
+                    </>
+                  )}
+                  {activity.waitingRequest.status === 'OFFERED' && activity.waitingRequest.offerExpiresAt && (
+                    <>
+                      <dt>Deadline</dt>
+                      <dd>Offer expires {when(activity.waitingRequest.offerExpiresAt)}</dd>
+                    </>
+                  )}
                 </dl>
               )}
               {!activity.plan && !activity.waitingRequest && (
@@ -484,7 +534,7 @@ export default function ActivityPage() {
           </section>
 
           <section className="panel" aria-labelledby="money-heading">
-            <div className="panel-head"><h2 id="money-heading">Fines</h2><span>{activity.money.length}</span></div>
+            <div className="panel-head"><h2 id="money-heading">Payments, fines and refunds</h2><span>{activity.money.length}</span></div>
             {noShows?.warned && (
               <p className="notice" role="status">
                 {noShows.noShowsInWindow} no-shows in the fine window — you have been warned.
@@ -493,7 +543,7 @@ export default function ActivityPage() {
             {paid && <p className="notice" role="status">{paid}</p>}
             {payError && <p className="alert" role="alert">The fine was not paid: {payError}</p>}
             {activity.money.length === 0 ? (
-              <p className="empty">You have no fines.</p>
+              <p className="empty">You have no payments, fines or refunds.</p>
             ) : (
               <div className="table-wrap">
                 <table aria-labelledby="money-heading">
@@ -515,7 +565,7 @@ export default function ActivityPage() {
                         <td>{KIND[movement.kind]}</td>
                         <td>{money(movement.amount)}</td>
                         <td>{movement.reason}</td>
-                        <td><span className={movement.status === 'UNPAID' ? 'state state-danger' : 'state'}>{movement.status}</span></td>
+                        <td><span className={movement.status === 'UNPAID' ? 'state state-danger' : 'state'}>{movement.status.replace('_', ' ')}</span></td>
                         <td>
                           {movement.payable ? (
                             <button className="btn btn-ghost" type="button"
@@ -525,7 +575,7 @@ export default function ActivityPage() {
                               Pay fine
                             </button>
                           ) : (
-                            payNote(movement)
+                            movement.kind === 'FINE' ? payNote(movement) : NOT_A_FINE
                           )}
                         </td>
                         <td>
@@ -541,7 +591,8 @@ export default function ActivityPage() {
                               Contest
                             </button>
                           )}
-                          {!movement.contest && !movement.contestable && 'no longer possible'}
+                          {!movement.contest && !movement.contestable
+                            && (movement.kind === 'FINE' ? 'no longer possible' : NOT_A_FINE)}
                         </td>
                       </tr>
                     ))}
@@ -570,24 +621,11 @@ export default function ActivityPage() {
               </form>
             )}
             {payingFine && (
-              <form className="fine-payment form-grid" onSubmit={payWithCard}>
-                <p className="notice">No payment card is registered yet. Save a card token to pay this fine.</p>
-                <div className="field">
-                  <label htmlFor="card-token">Payment card token</label>
-                  <input id="card-token" autoComplete="off" required value={cardToken}
-                    onChange={(e) => setCardToken(e.target.value)} />
-                </div>
-                <p className="fine">Use the gateway token, never a card number. It is stored for the next payment.</p>
-                <div className="actions">
-                  <button className="btn btn-primary" type="submit" disabled={paying}>
-                    {paying ? 'Paying…' : 'Confirm payment'}
-                  </button>
-                  <button className="btn btn-ghost" type="button" onClick={() => {
-                    setPayingFine(null)
-                    setCardToken('')
-                  }}>Cancel</button>
-                </div>
-              </form>
+              <div className="fine-payment form-grid">
+                <p className="notice">No payment card is registered yet. Save your card to pay this fine.</p>
+                <PaymentCardForm submitLabel="Confirm payment" busyLabel="Paying…"
+                  onCard={payWithCard} onCancel={() => setPayingFine(null)} />
+              </div>
             )}
           </section>
         </div>

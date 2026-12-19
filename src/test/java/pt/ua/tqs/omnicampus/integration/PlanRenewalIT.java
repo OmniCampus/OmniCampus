@@ -108,8 +108,11 @@ class PlanRenewalIT extends AbstractOmniCampusIT {
         String plan = paidPlan(holder, 3);
         LocalDate end = endOf(plan);
 
+        mvc.perform(get("/api/plans").header("Authorization", api.bearer(holder)))
+            .andExpect(jsonPath("$[0].canRenew").value(true));
         renew(holder, plan).andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("ACTIVE"))
+            .andExpect(jsonPath("$.canRenew").value(false))
             .andExpect(jsonPath("$.price").value(15.00))
             .andExpect(jsonPath("$.depositStatus").value("HELD"));
 
@@ -146,6 +149,8 @@ class PlanRenewalIT extends AbstractOmniCampusIT {
         LocalDate end = endOf(plan);
         try {
             jdbc.update("INSERT INTO rule_overrides (rule_key, value) VALUES ('renewal-window', '10')");
+            mvc.perform(get("/api/plans").header("Authorization", api.bearer(holder)))
+                .andExpect(jsonPath("$[0].canRenew").value(true));
             renew(holder, plan).andExpect(status().isOk());
             assertThat(endOf(plan)).isAfter(end);
         } finally {

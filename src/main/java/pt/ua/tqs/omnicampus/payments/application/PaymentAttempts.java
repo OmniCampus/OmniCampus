@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import pt.ua.tqs.omnicampus.domain.BusinessRuleViolationException;
 import pt.ua.tqs.omnicampus.domain.ResourceNotFoundException;
+import pt.ua.tqs.omnicampus.payments.api.PaymentResponse;
 import pt.ua.tqs.omnicampus.payments.domain.Fine;
 import pt.ua.tqs.omnicampus.payments.domain.FineAccessDeniedException;
 import pt.ua.tqs.omnicampus.payments.domain.FineStatus;
@@ -39,9 +40,15 @@ public class PaymentAttempts {
 
     private static final Logger LOG = LoggerFactory.getLogger(PaymentAttempts.class);
 
-    /** What the caller has to send to the gateway: a new charge, or the status of the attempt already sent. */
-    public record ChargeStep(String paymentId, String cardToken, BigDecimal amount, String idempotencyKey,
+    /** What the caller has to send to the gateway: a new charge/refund, or the status of the attempt already sent. */
+    public record ChargeStep(String paymentId, String customerId, String cardToken, String chargeReference,
+                             String gatewayReference, BigDecimal amount, String idempotencyKey, PaymentKind kind,
                              boolean send) {
+
+        /** Convenience constructor for a plain charge/renewal step in tests. */
+        public ChargeStep(String paymentId, String cardToken, BigDecimal amount, String idempotencyKey, boolean send) {
+            this(paymentId, null, cardToken, null, null, amount, idempotencyKey, PaymentKind.CHARGE, send);
+        }
     }
 
     private final FineRepository fines;
@@ -99,12 +106,15 @@ public class PaymentAttempts {
     private ChargeStep next(Fine fine, PaymentCard card) {
         Optional<Payment> last = payments.findFirstByFineIdOrderByCreatedAtDesc(fine.getId());
         if (last.isPresent() && last.get().isOpen()) {
-            return new ChargeStep(last.get().getId(), card.getCardToken(), fine.getAmount(),
-                last.get().getIdempotencyKey(), false);
+            Payment open = last.get();
+            return new ChargeStep(open.getId(), card.getCustomerId(), paymentMethodOf(open, card), null,
+                open.getGatewayReference(), fine.getAmount(), open.getIdempotencyKey(), open.getKind(), false);
         }
         String key = fineKey(fine.getId(), payments.countByFineId(fine.getId()));
-        Payment payment = payments.save(new Payment(UUID.randomUUID().toString(), fine, key, clock.instant()));
-        return new ChargeStep(payment.getId(), card.getCardToken(), fine.getAmount(), key, true);
+        Payment payment = payments.save(new Payment(UUID.randomUUID().toString(), fine, card.getCardToken(), key,
+            clock.instant()));
+        return new ChargeStep(payment.getId(), card.getCustomerId(), card.getCardToken(), null, null, fine.getAmount(),
+            key, PaymentKind.CHARGE, true);
     }
 
     /** Records the answer of the gateway and pays the fine when it was authorised; returns the fine. */
@@ -121,6 +131,18 @@ public class PaymentAttempts {
             fines.save(fine);
         }
         return fine;
+    }
+
+    /** Keeps the gateway reference of an attempt that reached the gateway (a Stripe PaymentIntent/Refund id). */
+    @Transactional
+    public void recordReference(String paymentId, String reference) {
+        if (reference == null) {
+            return;
+        }
+        payments.findById(paymentId).ifPresent(payment -> {
+            payment.recordReference(reference);
+            payments.save(payment);
+        });
     }
 
     /** Whether a charge of the fine was sent and not answered yet, so the money may have been taken (BR-25). */
@@ -142,15 +164,19 @@ public class PaymentAttempts {
     public ChargeStep beginFineRefund(Fine fine) {
         PaymentCard card = cards.findById(fine.getUserId())
             .orElseThrow(() -> new BusinessRuleViolationException(NO_CARD));
+        String chargeReference = chargeReferenceOfFine(fine.getId());
         Optional<Payment> last = payments.findFirstByFineIdAndKindOrderByCreatedAtDesc(fine.getId(),
             PaymentKind.REFUND);
         if (last.isPresent() && last.get().isOpen()) {
-            return new ChargeStep(last.get().getId(), card.getCardToken(), fine.getAmount(),
-                last.get().getIdempotencyKey(), false);
+            Payment open = last.get();
+            return new ChargeStep(open.getId(), card.getCustomerId(), paymentMethodOf(open, card), chargeReference,
+                open.getGatewayReference(), fine.getAmount(), open.getIdempotencyKey(), PaymentKind.REFUND, false);
         }
         String key = fineRefundKey(fine.getId(), payments.countByFineIdAndKind(fine.getId(), PaymentKind.REFUND));
-        Payment payment = payments.save(Payment.refundOf(UUID.randomUUID().toString(), fine, key, clock.instant()));
-        return new ChargeStep(payment.getId(), card.getCardToken(), fine.getAmount(), key, true);
+        Payment payment = payments.save(Payment.refundOf(UUID.randomUUID().toString(), fine, card.getCardToken(), key,
+            clock.instant()));
+        return new ChargeStep(payment.getId(), card.getCustomerId(), card.getCardToken(), chargeReference, null,
+            fine.getAmount(), key, PaymentKind.REFUND, true);
     }
 
     /** Records the answer of the gateway to a fine's refund; the caller applies it to the fine. */
@@ -203,6 +229,12 @@ public class PaymentAttempts {
         return payments.save(payment);
     }
 
+    /** The caller's charges and refunds, the latest first (SCRUM-68, BR-02). */
+    @Transactional(readOnly = true)
+    public List<PaymentResponse> listOwn(String email) {
+        return payments.findByUserIdOrderByCreatedAtDesc(users.idOf(email)).stream().map(PaymentResponse::of).toList();
+    }
+
     /** Whether the user registered a card, without which a plan cannot be charged (BR-14). */
     @Transactional(readOnly = true)
     public boolean hasCard(String userId) {
@@ -212,10 +244,12 @@ public class PaymentAttempts {
     private ChargeStep nextPlan(String planId, String userId, BigDecimal amount, PaymentKind kind) {
         PaymentCard card = cards.findById(userId)
             .orElseThrow(() -> new BusinessRuleViolationException(NO_CARD));
+        String chargeReference = kind == PaymentKind.REFUND ? chargeReferenceOfPlan(planId) : null;
         Optional<Payment> last = payments.findFirstByPlanIdAndKindOrderByCreatedAtDesc(planId, kind);
         if (last.isPresent() && last.get().isOpen()) {
-            return new ChargeStep(last.get().getId(), card.getCardToken(), last.get().getAmount(),
-                last.get().getIdempotencyKey(), false);
+            Payment open = last.get();
+            return new ChargeStep(open.getId(), card.getCustomerId(), paymentMethodOf(open, card), chargeReference,
+                open.getGatewayReference(), open.getAmount(), open.getIdempotencyKey(), kind, false);
         }
         String prefix = switch (kind) {
             case CHARGE -> "plan";
@@ -224,8 +258,25 @@ public class PaymentAttempts {
         };
         String key = "%s-%s-%d".formatted(prefix, planId, payments.countByPlanIdAndKind(planId, kind));
         Payment payment = payments.save(Payment.forPlan(UUID.randomUUID().toString(), userId, planId, amount, kind,
-            key, clock.instant()));
-        return new ChargeStep(payment.getId(), card.getCardToken(), amount, key, true);
+            card.getCardToken(), key, clock.instant()));
+        return new ChargeStep(payment.getId(), card.getCustomerId(), card.getCardToken(), chargeReference, null,
+            amount, key, kind, true);
+    }
+
+    private static String paymentMethodOf(Payment payment, PaymentCard card) {
+        return payment.getPaymentMethod() == null ? card.getCardToken() : payment.getPaymentMethod();
+    }
+
+    private String chargeReferenceOfFine(String fineId) {
+        return payments.findFirstByFineIdAndKindAndStatusOrderByCreatedAtDesc(fineId, PaymentKind.CHARGE,
+                PaymentStatus.AUTHORISED)
+            .map(Payment::getGatewayReference).orElse(null);
+    }
+
+    private String chargeReferenceOfPlan(String planId) {
+        return payments.findFirstByPlanIdAndKindAndStatusOrderByCreatedAtDesc(planId, PaymentKind.CHARGE,
+                PaymentStatus.AUTHORISED)
+            .map(Payment::getGatewayReference).orElse(null);
     }
 
     private static PaymentStatus statusOf(ChargeOutcome outcome) {
@@ -237,10 +288,19 @@ public class PaymentAttempts {
         };
     }
 
+    @Transactional(readOnly = true)
+    public String userIdOf(String email) {
+        return users.idOf(email);
+    }
+
+    @Transactional(readOnly = true)
+    public String customerIdOf(String userId) {
+        return cards.findById(userId).map(PaymentCard::getCustomerId).orElse(null);
+    }
+
     @Transactional
-    public void registerCard(String email, String cardToken) {
-        String userId = users.idOf(email);
-        cards.save(new PaymentCard(userId, cardToken, clock.instant()));
+    public void saveCard(String userId, RegisteredCard card) {
+        cards.save(new PaymentCard(userId, card.customerId(), card.paymentMethodId(), clock.instant()));
         LOG.info("payment card registered by user {}", userId);
     }
 }

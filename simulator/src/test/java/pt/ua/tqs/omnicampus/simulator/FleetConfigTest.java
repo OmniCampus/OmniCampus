@@ -14,6 +14,8 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class FleetConfigTest {
 
@@ -91,5 +93,35 @@ class FleetConfigTest {
         assertThatThrownBy(() -> new TerminalSpec("", "A", 0, 0, 1, false)).hasMessageContaining("id");
         assertThatThrownBy(() -> new TerminalSpec(null, "A", 0, 0, 1, false)).hasMessageContaining("id");
         assertThatThrownBy(() -> new TerminalSpec("a", "A", 0, 0, 0, false)).hasMessageContaining("dock");
+    }
+
+    @ParameterizedTest(name = "without {0}")
+    @CsvSource({"bikes", "latitude", "longitude", "docks"})
+    @DisplayName("A fleet file without a required number is rejected with its name, not loaded as zero")
+    void testMissingNumber(String field) {
+        String complete = """
+            {"bikePrefix": "T-", "bikes": 2, "terminals": [
+              {"id": "a", "name": "A", "latitude": 40.0, "longitude": -8.0, "docks": 2}]}
+            """;
+        String incomplete = complete.replaceFirst("\"" + field + "\": [-0-9.]+,? ?", "").replace(", }", "}");
+        var in = new ByteArrayInputStream(incomplete.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(incomplete).isNotEqualTo(complete);
+        assertThatThrownBy(() -> FleetConfig.parse(in))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("invalid fleet file")
+            .hasMessageContaining(field);
+    }
+
+    @Test
+    @DisplayName("A terminal of the fleet file that does not mention its charger has a working one")
+    void testChargerWorksByDefault() {
+        var in = new ByteArrayInputStream("""
+            {"bikePrefix": "T-", "bikes": 2, "terminals": [
+              {"id": "a", "name": "A", "latitude": 40.0, "longitude": -8.0, "docks": 2}]}
+            """.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(FleetConfig.parse(in).terminals()).singleElement()
+            .extracting(TerminalSpec::faultyCharger).isEqualTo(false);
     }
 }

@@ -65,7 +65,7 @@ class PaymentAttemptsTest {
     }
 
     private Payment attempt(PaymentStatus status) {
-        Payment payment = new Payment("p-1", fine, KEY, NOW);
+        Payment payment = new Payment("p-1", fine, "tok_visa", KEY, NOW);
         payment.settle(status);
         return payment;
     }
@@ -83,6 +83,7 @@ class PaymentAttemptsTest {
         verify(payments).save(saved.capture());
         assertThat(saved.getValue().getStatus()).isEqualTo(PaymentStatus.PENDING);
         assertThat(saved.getValue().getIdempotencyKey()).isEqualTo(KEY);
+        assertThat(saved.getValue().getPaymentMethod()).isEqualTo("tok_visa");
     }
 
     @Test
@@ -96,6 +97,22 @@ class PaymentAttemptsTest {
         assertThat(step.send()).isFalse();
         assertThat(step.idempotencyKey()).isEqualTo(KEY);
         verify(payments, never()).save(any(Payment.class));
+    }
+
+    @Test
+    @DisplayName("An open attempt reconciles with the payment method and reference it was sent with, not the current card")
+    void testOpenAttemptUsesStoredPaymentMethod() {
+        Payment open = new Payment("p-1", fine, "pm_old", KEY, NOW);
+        open.settle(PaymentStatus.NO_ANSWER);
+        open.recordReference("pi_1");
+        when(payments.findFirstByFineIdOrderByCreatedAtDesc("f-1")).thenReturn(Optional.of(open));
+
+        ChargeStep step = attempts.begin("f-1", EMAIL);
+
+        assertThat(step.send()).isFalse();
+        assertThat(step.cardToken()).isEqualTo("pm_old");
+        assertThat(step.gatewayReference()).isEqualTo("pi_1");
+        assertThat(step.idempotencyKey()).isEqualTo(KEY);
     }
 
     @Test
@@ -209,18 +226,19 @@ class PaymentAttemptsTest {
     }
 
     @Test
-    @DisplayName("Registering a card replaces the previous one, storing only the gateway token")
+    @DisplayName("Registering a card replaces the previous one, storing only the gateway references")
     void testRegisterCard() {
-        attempts.registerCard(EMAIL, "tok_mastercard");
+        attempts.saveCard("u-1", new pt.ua.tqs.omnicampus.payments.application.RegisteredCard("cus_1", "pm_1"));
 
         ArgumentCaptor<PaymentCard> saved = ArgumentCaptor.forClass(PaymentCard.class);
         verify(cards).save(saved.capture());
         assertThat(saved.getValue().getUserId()).isEqualTo("u-1");
-        assertThat(saved.getValue().getCardToken()).isEqualTo("tok_mastercard");
+        assertThat(saved.getValue().getCardToken()).isEqualTo("pm_1");
+        assertThat(saved.getValue().getCustomerId()).isEqualTo("cus_1");
     }
 
     private static Payment planAttempt(String planId, String key, PaymentKind kind, BigDecimal amount) {
-        return Payment.forPlan("pay-1", "u-1", planId, amount, kind, key, NOW);
+        return Payment.forPlan("pay-1", "u-1", planId, amount, kind, "tok_visa", key, NOW);
     }
 
     @Test
@@ -242,10 +260,12 @@ class PaymentAttemptsTest {
     }
 
     @Test
-    @DisplayName("A plan charge that got no answer is asked for its status under the same key (BR-25)")
+    @DisplayName("A plan charge that got no answer is asked for its status with its own card and reference (BR-25)")
     void testPlanReconcile() {
-        Payment payment = planAttempt("p-1", "plan-p-1-0", PaymentKind.CHARGE, new BigDecimal("110.00"));
+        Payment payment = Payment.forPlan("pay-1", "u-1", "p-1", new BigDecimal("110.00"), PaymentKind.CHARGE,
+            "pm_old", "plan-p-1-0", NOW);
         payment.settle(PaymentStatus.NO_ANSWER);
+        payment.recordReference("pi_1");
         when(payments.findFirstByPlanIdAndKindOrderByCreatedAtDesc("p-1", PaymentKind.CHARGE))
             .thenReturn(Optional.of(payment));
 
@@ -253,6 +273,8 @@ class PaymentAttemptsTest {
 
         assertThat(step.send()).isFalse();
         assertThat(step.idempotencyKey()).isEqualTo("plan-p-1-0");
+        assertThat(step.cardToken()).isEqualTo("pm_old");
+        assertThat(step.gatewayReference()).isEqualTo("pi_1");
         verify(payments, never()).save(any(Payment.class));
     }
 
@@ -282,6 +304,7 @@ class PaymentAttemptsTest {
         verify(payments).save(saved.capture());
         assertThat(saved.getValue().getKind()).isEqualTo(PaymentKind.REFUND);
         assertThat(saved.getValue().getAmount()).isEqualByComparingTo("50.00");
+        assertThat(saved.getValue().getPaymentMethod()).isEqualTo("tok_visa");
     }
 
     @Test
@@ -317,5 +340,64 @@ class PaymentAttemptsTest {
 
         assertThat(attempts.hasCard("u-1")).isTrue();
         assertThat(attempts.hasCard("u-2")).isFalse();
+    }
+
+    @Test
+    @DisplayName("A payment keeps its gateway reference and ignores a missing one")
+    void testGatewayReference() {
+        Payment payment = new Payment("p-1", fine, "tok_visa", KEY, NOW);
+
+        payment.recordReference("pi_1");
+        assertThat(payment.getGatewayReference()).isEqualTo("pi_1");
+
+        payment.recordReference(null);
+        assertThat(payment.getGatewayReference()).isEqualTo("pi_1");
+    }
+
+    @Test
+    @DisplayName("Recording a reference ignores a null reference and saves a present one")
+    void testRecordReference() {
+        Payment payment = new Payment("p-1", fine, "tok_visa", KEY, NOW);
+        when(payments.findById("p-1")).thenReturn(Optional.of(payment));
+
+        attempts.recordReference("p-1", null);
+        verify(payments, never()).save(payment);
+
+        attempts.recordReference("p-1", "pi_1");
+        assertThat(payment.getGatewayReference()).isEqualTo("pi_1");
+        verify(payments).save(payment);
+    }
+
+    @Test
+    @DisplayName("A fine already paid or absent has nothing to charge automatically")
+    void testQuietlyEmpty() {
+        fine.markPaid();
+        when(fines.findByIdForUpdate("f-1")).thenReturn(Optional.of(fine));
+        when(fines.findByIdForUpdate("missing")).thenReturn(Optional.empty());
+
+        assertThat(attempts.beginQuietly("f-1")).isEmpty();
+        assertThat(attempts.beginQuietly("missing")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A fine refund reuses an open attempt and carries its charge's gateway reference")
+    void testOpenFineRefund() {
+        Payment charge = attempt(PaymentStatus.AUTHORISED);
+        charge.recordReference("pi_1");
+        Payment refund = Payment.refundOf("r-1", fine, "pm_old", "refund-fine-f-1-0", NOW);
+        refund.settle(PaymentStatus.NO_ANSWER);
+        refund.recordReference("re_1");
+        when(payments.findFirstByFineIdAndKindAndStatusOrderByCreatedAtDesc("f-1", PaymentKind.CHARGE,
+            PaymentStatus.AUTHORISED)).thenReturn(Optional.of(charge));
+        when(payments.findFirstByFineIdAndKindOrderByCreatedAtDesc("f-1", PaymentKind.REFUND))
+            .thenReturn(Optional.of(refund));
+
+        ChargeStep step = attempts.beginFineRefund(fine);
+
+        assertThat(step.send()).isFalse();
+        assertThat(step.chargeReference()).isEqualTo("pi_1");
+        assertThat(step.cardToken()).isEqualTo("pm_old");
+        assertThat(step.gatewayReference()).isEqualTo("re_1");
+        assertThat(step.idempotencyKey()).isEqualTo("refund-fine-f-1-0");
     }
 }

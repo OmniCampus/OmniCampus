@@ -25,13 +25,25 @@ public class PaymentCard {
     @Column(name = "registered_at", nullable = false)
     private Instant registeredAt;
 
+    @Column(name = "customer_id")
+    private String customerId;
+
     protected PaymentCard() {
     }
 
     public PaymentCard(String userId, String cardToken, Instant registeredAt) {
+        this(userId, null, cardToken, registeredAt);
+    }
+
+    public PaymentCard(String userId, String customerId, String cardToken, Instant registeredAt) {
         this.userId = userId;
+        this.customerId = customerId;
         this.cardToken = cardToken;
         this.registeredAt = registeredAt;
+    }
+
+    public String getCustomerId() {
+        return customerId;
     }
 
     public String getUserId() {

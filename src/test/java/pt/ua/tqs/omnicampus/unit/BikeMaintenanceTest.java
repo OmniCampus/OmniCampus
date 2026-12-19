@@ -77,6 +77,32 @@ class BikeMaintenanceTest {
     }
 
     @Test
+    @DisplayName("A plan bike released from an offer with an open ticket goes to MAINTENANCE, not back to service (BR-26)")
+    void testPlanHoldReleasedWithTicket() {
+        Bike bike = bike(BikeState.RESERVED);
+        ReflectionTestUtils.setField(bike, "usage", BikeUsage.PLAN);
+        bike.ticketOpened();
+
+        bike.releasePlanHold();
+
+        assertThat(bike.getState()).isEqualTo(BikeState.MAINTENANCE);
+        assertThat(bike.getOpenTickets()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("An unpaid plan that expires while its bike has an open ticket returns the bike to MAINTENANCE (BR-26)")
+    void testExpiredPlanWithTicket() {
+        Bike bike = bike(BikeState.RESERVED);
+        ReflectionTestUtils.setField(bike, "usage", BikeUsage.PLAN);
+        bike.ticketOpened();
+
+        bike.releaseFromPlan();
+
+        assertThat(bike.getState()).isEqualTo(BikeState.MAINTENANCE);
+        assertThat(bike.getOpenTickets()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("A plan bike held for its holder cannot be ridden while it has an open ticket (BR-26)")
     void testPlanBikeWithTicket() {
         Bike bike = bike(BikeState.RESERVED);

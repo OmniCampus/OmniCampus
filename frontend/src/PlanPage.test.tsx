@@ -1,10 +1,8 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PlanPage from './PlanPage'
-
-declare const process: { env: Record<string, string | undefined> }
 
 const mocks = vi.hoisted(() => ({
   api: vi.fn(),
@@ -24,6 +22,7 @@ vi.mock('./api', () => ({
 const PENDING_PLAN = {
   id: 'p-1', planType: 'SEMESTER', bikeId: 'b-1', frameNumber: 'UVS-0001', startDate: '2026-12-09',
   endDate: '2027-02-05', price: 60.0, depositAmount: 50.0, depositStatus: 'HELD', status: 'PENDING_PAYMENT',
+  canRenew: false,
 }
 
 const WAITING = {
@@ -40,7 +39,7 @@ const ENDED_PLAN = {
 }
 
 const RENEWABLE_PLAN = {
-  ...PENDING_PLAN, id: 'r-1', endDate: '2026-12-14', status: 'ACTIVE',
+  ...PENDING_PLAN, id: 'r-1', endDate: '2026-12-14', status: 'ACTIVE', canRenew: true,
 }
 
 const LATER_PLAN = {
@@ -90,7 +89,25 @@ describe('PlanPage', () => {
     expect(await screen.findByText(/position 3/i)).toBeInTheDocument()
   })
 
-  it('pays a pending plan and shows it active', async () => {
+  it('saves a card in the Payment card panel', async () => {
+    mocks.api.mockImplementation((path: string, init?: RequestInit) =>
+      path === '/api/me/payment-card' && init?.method === 'PUT'
+        ? Promise.resolve(undefined)
+        : path === '/api/plans' ? Promise.resolve([]) : Promise.resolve([]))
+
+    renderPage()
+    const panel = screen.getByRole('region', { name: /payment card/i })
+    fireEvent.change(within(panel).getByLabelText(/payment card token/i), { target: { value: 'tok_visa' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save card' }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/me/payment-card', {
+      method: 'PUT',
+      body: JSON.stringify({ cardToken: 'tok_visa' }),
+    }))
+    expect(await screen.findByText('Payment card saved.')).toBeInTheDocument()
+  })
+
+  it('pays a pending plan through the payment dialog and shows it active', async () => {
     mocks.api.mockImplementation((path: string) => path === '/api/plans/p-1/payment'
       ? Promise.resolve({ ...PENDING_PLAN, status: 'ACTIVE' })
       : path === '/api/plans' ? Promise.resolve([PENDING_PLAN]) : Promise.resolve([]))
@@ -98,23 +115,66 @@ describe('PlanPage', () => {
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: /pay .*60\.00/i }))
 
+    const dialog = screen.getByRole('dialog', { name: /pay for your plan/i })
+    expect(within(dialog).getByText(/Pay 60\.00 EUR and a 50\.00 EUR refundable deposit/i)).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText(/payment card token/i), { target: { value: 'tok_visa' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: /pay 60\.00 EUR and 50\.00 EUR deposit/i }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/me/payment-card', {
+      method: 'PUT',
+      body: JSON.stringify({ cardToken: 'tok_visa' }),
+    }))
     await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/plans/p-1/payment', { method: 'POST' }))
     expect(await screen.findByText('active')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('keeps the pay button disabled while the charge is in flight', async () => {
+  it('keeps the payment dialog button disabled while the charge is in flight', async () => {
     let resolvePayment: (plan: unknown) => void = () => undefined
     mocks.api.mockImplementation((path: string) => path === '/api/plans/p-1/payment'
       ? new Promise((resolve) => { resolvePayment = resolve })
       : path === '/api/plans' ? Promise.resolve([PENDING_PLAN]) : Promise.resolve([]))
 
     renderPage()
-    const pay = await screen.findByRole('button', { name: /pay .*60\.00/i })
-    fireEvent.click(pay)
+    fireEvent.click(await screen.findByRole('button', { name: /pay .*60\.00/i }))
 
-    expect(pay).toBeDisabled()
+    const dialog = screen.getByRole('dialog', { name: /pay for your plan/i })
+    fireEvent.change(within(dialog).getByLabelText(/payment card token/i), { target: { value: 'tok_visa' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: /pay 60\.00 EUR and 50\.00 EUR deposit/i }))
+
+    expect(await within(dialog).findByRole('button', { name: 'Paying…' })).toBeDisabled()
     resolvePayment({ ...PENDING_PLAN, status: 'ACTIVE' })
     await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/plans/p-1/payment', { method: 'POST' }))
+  })
+
+  it('asks for a card before accepting an offer when none is registered', async () => {
+    let cardSaved = false
+    mocks.api.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === '/api/me/payment-card' && init?.method === 'PUT') {
+        cardSaved = true
+        return Promise.resolve(undefined)
+      }
+      if (path === '/api/offers/w-1/accept') {
+        return cardSaved
+          ? Promise.resolve({ ...PENDING_PLAN, status: 'PENDING_PAYMENT' })
+          : Promise.reject(new Error('no payment card registered'))
+      }
+      return path === '/api/waiting-list-requests' ? Promise.resolve([OFFERED]) : Promise.resolve([])
+    })
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /accept/i }))
+
+    const dialog = await screen.findByRole('dialog', { name: /payment card needed/i })
+    fireEvent.change(within(dialog).getByLabelText(/payment card token/i), { target: { value: 'tok_visa' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: /save card and accept/i }))
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/me/payment-card', {
+      method: 'PUT',
+      body: JSON.stringify({ cardToken: 'tok_visa' }),
+    }))
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/offers/w-1/accept', { method: 'POST' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
   it('accepts an offered bike', async () => {
@@ -149,52 +209,67 @@ describe('PlanPage', () => {
     expect(screen.getByText(/goes back after the operator inspects the returned bike/i)).toBeInTheDocument()
     fireEvent.click(close)
 
+    const dialog = screen.getByRole('dialog', { name: /close this plan/i })
+    expect(within(dialog).getByText(/cannot be undone/i)).toBeInTheDocument()
+    expect(within(dialog).getByText(/starts the deposit return/i)).toBeInTheDocument()
+    expect(within(dialog).getByText(/operator inspects the returned bike/i)).toBeInTheDocument()
+    expect(within(dialog).getByText(/returned to you/i)).toBeInTheDocument()
+    expect(mocks.api).not.toHaveBeenCalledWith('/api/plans/e-1/close', { method: 'POST' })
+    fireEvent.click(within(dialog).getByRole('button', { name: /close the plan now/i }))
+
     await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/plans/e-1/close', { method: 'POST' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
-  it('does not offer to close a plan on the campus end date just because another timezone is already past it', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-12-10T16:30:00Z'))
-    const originalTz = process.env.TZ
-    process.env.TZ = 'Asia/Tokyo'
-    try {
-      mocks.api.mockImplementation((path: string) => path === '/api/plans'
-        ? Promise.resolve([{ ...ENDED_PLAN, endDate: '2026-12-10' }])
-        : Promise.resolve([]))
+  it('lets an active plan be closed early after confirming (US-13)', async () => {
+    mocks.api.mockImplementation((path: string) => path === '/api/plans/l-1/close'
+      ? Promise.resolve({ ...LATER_PLAN, status: 'CLOSED' })
+      : path === '/api/plans' ? Promise.resolve([LATER_PLAN]) : Promise.resolve([]))
 
-      renderPage()
-      await act(async () => undefined)
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /close the plan/i }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: /close this plan/i }))
+      .getByRole('button', { name: /close the plan now/i }))
 
-      expect(screen.getByText('UVS-0001')).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: /close the plan/i })).not.toBeInTheDocument()
-    } finally {
-      process.env.TZ = originalTz
-      vi.useRealTimers()
-    }
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/plans/l-1/close', { method: 'POST' }))
+    expect(await screen.findByText('closed')).toBeInTheDocument()
   })
 
-  it('offers to renew only a plan in its last seven days and renews it', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-12-10T10:00:00Z'))
-    try {
-      mocks.api.mockImplementation((path: string) => path === '/api/plans/r-1/renewal'
-        ? Promise.resolve({ ...RENEWABLE_PLAN, endDate: '2027-01-14' })
-        : path === '/api/plans' ? Promise.resolve([RENEWABLE_PLAN, LATER_PLAN]) : Promise.resolve([]))
+  it('keeps the plan when the close confirmation is cancelled', async () => {
+    mocks.api.mockImplementation((path: string) => path === '/api/plans'
+      ? Promise.resolve([LATER_PLAN]) : Promise.resolve([]))
 
-      renderPage()
-      await act(async () => undefined)
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /close the plan/i }))
+    const dialog = screen.getByRole('dialog', { name: /close this plan/i })
+    fireEvent.click(within(dialog).getByRole('button', { name: /keep the plan/i }))
 
-      const renew = screen.getByRole('button', { name: /renew/i })
-      expect(screen.getAllByRole('button', { name: /renew/i })).toHaveLength(1)
-      await act(async () => {
-        fireEvent.click(renew)
-      })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(mocks.api).not.toHaveBeenCalledWith('/api/plans/l-1/close', { method: 'POST' })
+    expect(screen.getByRole('button', { name: /close the plan/i })).toBeInTheDocument()
+  })
 
-      expect(mocks.api).toHaveBeenCalledWith('/api/plans/r-1/renewal', { method: 'POST' })
-      expect(screen.getByText(/2027-01-14/)).toBeInTheDocument()
-    } finally {
-      vi.useRealTimers()
-    }
+  it('offers to renew only when the server says the plan is renewable, and renews it', async () => {
+    mocks.api.mockImplementation((path: string) => path === '/api/plans/r-1/renewal'
+      ? Promise.resolve({ ...RENEWABLE_PLAN, endDate: '2027-01-14', canRenew: false })
+      : path === '/api/plans' ? Promise.resolve([RENEWABLE_PLAN, LATER_PLAN]) : Promise.resolve([]))
+
+    renderPage()
+    const renew = await screen.findByRole('button', { name: /renew/i })
+    expect(screen.getAllByRole('button', { name: /renew/i })).toHaveLength(1)
+    fireEvent.click(renew)
+
+    await waitFor(() => expect(mocks.api).toHaveBeenCalledWith('/api/plans/r-1/renewal', { method: 'POST' }))
+    expect(await screen.findByText(/2027-01-14/)).toBeInTheDocument()
+  })
+
+  it('trusts the server renewal flag even when the local date is far from the end date', async () => {
+    const renewableLater = { ...LATER_PLAN, canRenew: true }
+    mocks.api.mockImplementation((path: string) => path === '/api/plans' ? Promise.resolve([renewableLater]) : Promise.resolve([]))
+
+    renderPage()
+
+    expect(await screen.findByRole('button', { name: /renew/i })).toBeInTheDocument()
   })
 
   it('shows the error without claiming there is no plan or waiting list', async () => {

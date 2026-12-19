@@ -29,6 +29,7 @@ import pt.ua.tqs.omnicampus.domain.TerminalNotEmptyException;
 import pt.ua.tqs.omnicampus.domain.TerminalNotFoundException;
 import pt.ua.tqs.omnicampus.policy.domain.InvalidRuleValueException;
 import pt.ua.tqs.omnicampus.domain.TicketAccessDeniedException;
+import pt.ua.tqs.omnicampus.payments.application.PaymentCardRefusedException;
 import pt.ua.tqs.omnicampus.payments.domain.FineAccessDeniedException;
 import pt.ua.tqs.omnicampus.payments.domain.PaymentGatewayUnavailableException;
 import pt.ua.tqs.omnicampus.plans.domain.PlanAccessDeniedException;
@@ -99,6 +100,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(PaymentGatewayUnavailableException.class)
     public ResponseEntity<ProblemDetail> handlePaymentGatewayUnavailable(PaymentGatewayUnavailableException exception) {
         return problem(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+    }
+
+    /** A card the gateway refuses (invalid or declined) is a bad request; an outage of the gateway is a 503. */
+    @ExceptionHandler(PaymentCardRefusedException.class)
+    public ResponseEntity<ProblemDetail> handlePaymentCardRefused(PaymentCardRefusedException exception) {
+        return problem(HttpStatus.BAD_REQUEST, exception.getMessage());
     }
 
     @ExceptionHandler(TicketAccessDeniedException.class)

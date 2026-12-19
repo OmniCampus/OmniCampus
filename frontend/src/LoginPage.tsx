@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react'
+import { FormEvent, useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { api, getSession, homePath, saveSession, Session } from './api'
 import ThemeToggle from './ThemeToggle'
@@ -25,6 +25,10 @@ export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    document.title = 'OmniCampus'
+  }, [])
 
   const session = getSession()
   if (session) {

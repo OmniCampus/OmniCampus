@@ -50,9 +50,27 @@ public class PaymentService {
         };
     }
 
-    /** The caller registers the card the gateway gave them a token for, replacing any previous one. */
+    /**
+     * The caller registers the card the gateway gave them a token for, replacing any previous one. A card the gateway
+     * refuses is the caller's to correct; when the gateway itself fails, they are told to try again later.
+     */
     public void registerCard(String email, String cardToken) {
-        attempts.registerCard(email, cardToken);
+        String userId = attempts.userIdOf(email);
+        attempts.saveCard(userId, registered(userId, cardToken));
+    }
+
+    private RegisteredCard registered(String userId, String cardToken) {
+        try {
+            return gateway.registerCard(userId, attempts.customerIdOf(userId), cardToken);
+        } catch (PaymentCardRefusedException e) {
+            throw e;
+        } catch (PaymentGatewayTimeoutException e) {
+            LOG.warn("the card of user {} was not registered: no answer from the gateway", userId);
+            throw new PaymentGatewayUnavailableException(NO_ANSWER);
+        } catch (PaymentGatewayException e) {
+            LOG.warn("the card of user {} was not registered", userId, e);
+            throw new PaymentGatewayUnavailableException(UNAVAILABLE);
+        }
     }
 
     /**
@@ -86,21 +104,31 @@ public class PaymentService {
      * FAILED attempt, and no answer is a PENDING one. The plan checkout reuses this path for its own charge (SCRUM-52).
      */
     public ChargeOutcome send(ChargeStep step) {
-        return attempt(step, () -> gateway.charge(step.cardToken(), step.amount(), step.idempotencyKey()));
+        return attempt(step,
+            () -> gateway.charge(step.customerId(), step.cardToken(), step.amount(), step.idempotencyKey()),
+            () -> gateway.status(step.customerId(), step.cardToken(), step.amount(), step.idempotencyKey(),
+                step.gatewayReference()));
     }
 
     /** Sends a refund of a plan's deposit with the same policy as a charge (SCRUM-52, BR-25). */
     public ChargeOutcome refund(ChargeStep step) {
-        return attempt(step, () -> gateway.refund(step.cardToken(), step.amount(), step.idempotencyKey()));
+        return attempt(step,
+            () -> gateway.refund(step.chargeReference(), step.cardToken(), step.amount(), step.idempotencyKey()),
+            () -> gateway.statusRefund(step.chargeReference(), step.cardToken(), step.amount(),
+                step.idempotencyKey(), step.gatewayReference()));
     }
 
-    private ChargeOutcome attempt(ChargeStep step, Supplier<ChargeOutcome> take) {
+    private ChargeOutcome attempt(ChargeStep step, Supplier<GatewayResult> take, Supplier<GatewayResult> status) {
         try {
-            ChargeOutcome outcome = step.send() ? take.get() : reconcile(step, take);
-            LOG.info("payment attempt {} of {} EUR: {}", step.idempotencyKey(), step.amount(), outcome);
-            return outcome;
+            GatewayResult result = step.send() ? take.get() : reconcile(step, take, status);
+            attempts.recordReference(step.paymentId(), result.reference());
+            LOG.info("payment attempt {} of {} EUR: {}", step.idempotencyKey(), step.amount(), result.outcome());
+            return result.outcome();
         } catch (PaymentGatewayTimeoutException e) {
             LOG.warn("payment attempt {} got no answer", step.idempotencyKey());
+            return ChargeOutcome.PENDING;
+        } catch (PaymentGatewayIdempotencyException e) {
+            LOG.warn("payment attempt {} conflicted with an earlier request", step.idempotencyKey());
             return ChargeOutcome.PENDING;
         } catch (PaymentGatewayException e) {
             LOG.warn("payment attempt {} failed: {}", step.idempotencyKey(), e.getMessage());
@@ -112,8 +140,8 @@ public class PaymentService {
      * The status of an attempt already sent. A key the gateway does not know was never charged (a crash before the
      * call), so the same key is sent now; the gateway answers the first charge if it did take it, so never twice.
      */
-    private ChargeOutcome reconcile(ChargeStep step, Supplier<ChargeOutcome> take) {
-        ChargeOutcome status = gateway.status(step.idempotencyKey());
-        return status == ChargeOutcome.PENDING ? take.get() : status;
+    private GatewayResult reconcile(ChargeStep step, Supplier<GatewayResult> take, Supplier<GatewayResult> status) {
+        GatewayResult answer = status.get();
+        return answer.outcome() == ChargeOutcome.PENDING ? take.get() : answer;
     }
 }

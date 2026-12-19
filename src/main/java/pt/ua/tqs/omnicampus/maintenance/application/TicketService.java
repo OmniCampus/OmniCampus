@@ -100,7 +100,7 @@ public class TicketService {
     /** Assigns a ticket to a technician; any other user is refused (SCRUM-77, BR-31). */
     @Transactional
     public TicketResponse assign(String ticketId, AssignTicketRequest request) {
-        MaintenanceTicket ticket = find(ticketId);
+        MaintenanceTicket ticket = findForUpdate(ticketId);
         if (!users.isTechnician(request.technicianId())) {
             throw new BusinessRuleViolationException(NOT_A_TECHNICIAN);
         }
@@ -115,7 +115,7 @@ public class TicketService {
      */
     @Transactional
     public TicketResponse close(String ticketId, String technicianEmail, CloseTicketRequest request) {
-        MaintenanceTicket ticket = find(ticketId);
+        MaintenanceTicket ticket = findForUpdate(ticketId);
         ticket.close(users.idOf(technicianEmail), request.resolution().trim(), clock.instant());
         // A report that left the bike in service did not take it out, so closing it does not put it back (SCRUM-75).
         if (ticket.holdsBike()) {
@@ -174,5 +174,11 @@ public class TicketService {
 
     private MaintenanceTicket find(String ticketId) {
         return ticketRepository.findById(ticketId).orElseThrow(() -> new ResourceNotFoundException("ticket not found"));
+    }
+
+    /** Locks the ticket row, so an assign and a close of the same ticket are serialised. */
+    private MaintenanceTicket findForUpdate(String ticketId) {
+        return ticketRepository.findByIdForUpdate(ticketId)
+            .orElseThrow(() -> new ResourceNotFoundException("ticket not found"));
     }
 }

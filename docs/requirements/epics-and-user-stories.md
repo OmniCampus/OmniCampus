@@ -73,7 +73,8 @@ Every story implements or enforces at least one business rule; the rules are the
 | EP-6 | SCRUM-38 | Maintenance and SLA | MVP core, to confirm | 5 | 14 |
 | EP-7 | SCRUM-39 | Fleet telemetry integration | MVP core, to confirm | 3 | 13 |
 | EP-8 | SCRUM-40 | Client backoffice: rules and KPIs | MVP core, to confirm | 3 | 13 |
-| | | **Total** | | **46** | **164** |
+| EP-9 | SCRUM-686 | Web UI and design system (Salt Line) | Team, added in December | 4 | 34 |
+| | | **Total** | | **50** | **198** |
 
 ## Indicative plan per iteration
 
@@ -83,6 +84,8 @@ Every story implements or enforces at least one business rule; the rules are the
 | I3 | US-02 (SCRUM-42), US-06 (SCRUM-46), US-07 (SCRUM-47), US-09 (SCRUM-49), US-10 (SCRUM-50), US-11 (SCRUM-51), US-14 (SCRUM-54), US-15 (SCRUM-55), US-27 (SCRUM-67), US-32 (SCRUM-72), US-36 (SCRUM-76), US-37 (SCRUM-77) | 44 |
 | I4 | US-03 (SCRUM-43), US-04 (SCRUM-44), US-08 (SCRUM-48), US-12 (SCRUM-52), US-16 (SCRUM-56), US-17 (SCRUM-57), US-18 (SCRUM-58), US-19 (SCRUM-59), US-21 (SCRUM-61), US-22 (SCRUM-62), US-28 (SCRUM-68), US-38 (SCRUM-78), US-42 (SCRUM-82), US-44 (SCRUM-84) | 52 |
 | I5 | US-13 (SCRUM-53), US-20 (SCRUM-60), US-23 (SCRUM-63), US-29 (SCRUM-69), US-33 (SCRUM-73), US-34 (SCRUM-74), US-35 (SCRUM-75), US-39 (SCRUM-79), US-43 (SCRUM-83), US-45 (SCRUM-85), US-46 (SCRUM-86) | 36 |
+
+The 4 stories of EP-9 (SCRUM-687 to SCRUM-690, 34 points) were added to Sprint 5 and are not in this plan. They change no business rule, so they have no US number; their acceptance criteria are in Jira.
 
 *Should* and *Could* stories are the first to move to a later iteration if the measured velocity is lower than planned.
 

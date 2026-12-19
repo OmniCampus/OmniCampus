@@ -86,7 +86,7 @@ class PlanCheckoutTest {
     }
 
     private static Payment planPayment(String planId, PaymentKind kind) {
-        return Payment.forPlan("pay-1", "u-1", planId, new BigDecimal("50.00"), kind, "refund-plan-p-1-0", NOW);
+        return Payment.forPlan("pay-1", "u-1", planId, new BigDecimal("50.00"), kind, "tok_visa", "refund-plan-p-1-0", NOW);
     }
 
     @Test
@@ -123,6 +123,23 @@ class PlanCheckoutTest {
 
         assertThatThrownBy(() -> checkout.beginCharge(EMAIL, "p-1"))
             .isInstanceOf(BusinessRuleViolationException.class).hasMessage("plan is not awaiting payment");
+    }
+
+    @Test
+    @DisplayName("A plan past its payment deadline is not charged: it expires and frees its bike (BR-14)")
+    void testBeginChargeOverdue() {
+        RentalPlan overdue = RentalPlan.subscribe("p-2", "u-1", "b-2", PlanType.MONTH,
+            LocalDate.parse("2026-11-06"), CALENDAR, new BigDecimal("15.00"), new BigDecimal("50.00"),
+            Duration.ZERO, NOW);
+        when(plans.findByIdForUpdate("p-2")).thenReturn(Optional.of(overdue));
+
+        assertThatThrownBy(() -> checkout.beginCharge(EMAIL, "p-2"))
+            .isInstanceOf(BusinessRuleViolationException.class)
+            .hasMessage("plan is not awaiting payment");
+
+        assertThat(overdue.getStatus()).isEqualTo(PlanStatus.EXPIRED);
+        verify(bikes).releaseFromPlan("b-2");
+        verify(attempts, never()).beginPlanCharge(any(), any(), any());
     }
 
     @Test
@@ -333,7 +350,7 @@ class PlanCheckoutTest {
         LocalDate renewedEnd = end.plusDays(30);
         when(plans.findByIdForUpdate("p-1")).thenReturn(Optional.of(plan));
         Payment renewal = Payment.forPlan("pay-3", "u-1", "p-1", new BigDecimal("15.00"), PaymentKind.RENEWAL,
-            "renewal-plan-p-1-0", NOW);
+            "tok_visa", "renewal-plan-p-1-0", NOW);
         when(attempts.settlePlan("pay-3", ChargeOutcome.DECLINED)).thenReturn(renewal);
         when(attempts.settlePlan("pay-3", ChargeOutcome.AUTHORISED)).thenReturn(renewal);
 

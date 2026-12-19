@@ -2,7 +2,7 @@
 #   docker compose -p omnicampus -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
 # It runs the images published by the Delivery workflow instead of building them, takes the secrets from the
 # environment (the deploy job passes the repository secrets), keeps the database and the broker off the network,
-# and restarts the services with the VM. Needs Docker Compose 2.24 or later (!reset).
+# and restarts the services with the VM. Needs Docker Compose 2.24.4 or later (!reset).
 services:
   db:
     environment:
@@ -12,11 +12,17 @@ services:
 
   app:
     image: ghcr.io/omnicampus/omnicampus-app:${IMAGE_TAG:?set IMAGE_TAG}
+    # The only published port of the VM is 80, on the reverse proxy; the app is reached on the Docker network.
+    ports: !reset []
     environment:
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
       APP_JWT_SECRET: ${APP_JWT_SECRET:?set APP_JWT_SECRET}
       # Demo accounts of every role (personas), with this password; required, so the demo can be shown in every role.
       DEMO_PASSWORD: ${DEMO_PASSWORD:?set DEMO_PASSWORD}
+      # Stripe test mode (architecture D2) by default; PAYMENTS_PROVIDER=simulated falls back without a release.
+      PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-stripe}
+      # Required by the Stripe adapter; the deploy script requires it when PAYMENTS_PROVIDER is stripe.
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       # Representative data: the demo fleet of the simulator (SCRUM-81) and the demo accounts.
       SPRING_PROFILES_ACTIVE: demo
     restart: unless-stopped
@@ -27,3 +33,63 @@ services:
 
   simulator:
     image: ghcr.io/omnicampus/omnicampus-simulator:${IMAGE_TAG:?set IMAGE_TAG}
+
+  # Reverse proxy on port 80 (D6): the platform and Swagger UI at /, Grafana at /grafana/.
+  proxy:
+    image: nginx:1.30-alpine
+    container_name: omnicampus-proxy
+    depends_on:
+      - app
+      - grafana
+    ports:
+      - "80:80"
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped
+
+  # Observability (D6): Prometheus stays on the Docker network; Grafana is shown through the proxy.
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    container_name: omnicampus-prometheus
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - omnicampus-prometheus-data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=45d
+    restart: unless-stopped
+
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.30.0
+    container_name: omnicampus-blackbox
+    volumes:
+      - ./observability/blackbox.yml:/config/blackbox.yml:ro
+    command:
+      - --config.file=/config/blackbox.yml
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.3.3
+    container_name: omnicampus-grafana
+    depends_on:
+      - prometheus
+    environment:
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://deti-tqs-07.ua.pt/grafana/}
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_NAME: "Main Org."
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - omnicampus-grafana-data:/var/lib/grafana
+    restart: unless-stopped
+
+volumes:
+  omnicampus-prometheus-data:
+  omnicampus-grafana-data:

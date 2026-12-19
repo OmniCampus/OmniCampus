@@ -142,6 +142,20 @@ class ReservationCancelIT extends AbstractOmniCampusIT {
     }
 
     @Test
+    @DisplayName("After a no-show, the user can reserve the same bike again (BR-07, BR-09)")
+    void testReserveSameBikeAfterNoShow() throws Exception {
+        AppUser rider = user(Role.END_USER);
+        String bike = availableBike();
+        String overdue = reservation(rider, bike);
+        startedMinutesAgo(overdue, 16);
+
+        assertThat(reservation(rider, bike)).isNotBlank();
+        assertThat(bikeState(bike)).isEqualTo("RESERVED");
+        assertThat(jdbc.queryForObject("SELECT status FROM reservations WHERE id = ?", String.class, overdue))
+            .isEqualTo("NO_SHOW");
+    }
+
+    @Test
     @DisplayName("Cancelling without a token is 401")
     void testAnonymous() throws Exception {
         String reservation = reservation(user(Role.END_USER), availableBike());

@@ -1,0 +1,319 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: OmniCampus SLOs
+    folder: OmniCampus
+    interval: 1m
+    rules:
+      - uid: omnicampus-slo1
+        title: SLO1 reserve p95 above 500 ms
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{method="POST",uri="/api/reservations"}[5m]))) * 1000
+              instant: true
+              intervalMs: 1000
+              legendFormat: p95
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [500]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: B
+              type: threshold
+        dashboardUid: omnicampus-slo
+        panelId: 1
+        noDataState: OK
+        executionErrorState: Alerting
+        for: 5m
+        annotations:
+          summary: Reserve p95 is above the SLO1 target of 500 ms
+        labels:
+          slo: SLO1
+        isPaused: false
+
+      - uid: omnicampus-slo2
+        title: SLO2 terminals p95 above 300 ms
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{method="GET",uri="/api/terminals"}[5m]))) * 1000
+              instant: true
+              intervalMs: 1000
+              legendFormat: p95
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [300]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: B
+              type: threshold
+        dashboardUid: omnicampus-slo
+        panelId: 2
+        noDataState: OK
+        executionErrorState: Alerting
+        for: 5m
+        annotations:
+          summary: Terminals p95 is above the SLO2 target of 300 ms
+        labels:
+          slo: SLO2
+        isPaused: false
+
+      - uid: omnicampus-slo3
+        title: SLO3 server error rate above 1 percent
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: 100 * sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m])) / sum(rate(http_server_requests_seconds_count[5m]))
+              instant: true
+              intervalMs: 1000
+              legendFormat: 5xx %
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [1]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: B
+              type: threshold
+        dashboardUid: omnicampus-slo
+        panelId: 3
+        noDataState: OK
+        executionErrorState: Alerting
+        for: 5m
+        annotations:
+          summary: Share of 5xx responses is above the SLO3 target of 1 percent
+        labels:
+          slo: SLO3
+        isPaused: false
+
+      - uid: omnicampus-slo5
+        title: SLO5 telemetry lag p95 above 5 s
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: histogram_quantile(0.95, sum by (le) (rate(omnicampus_telemetry_lag_seconds_bucket[5m])))
+              instant: true
+              intervalMs: 1000
+              legendFormat: p95
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [5]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: B
+              type: threshold
+        dashboardUid: omnicampus-slo
+        panelId: 4
+        noDataState: OK
+        executionErrorState: Alerting
+        for: 5m
+        annotations:
+          summary: Telemetry lag p95 is above the SLO5 target of 5 s
+        labels:
+          slo: SLO5
+        isPaused: false
+
+      - uid: omnicampus-slo7-probe
+        title: SLO7 health probe failing for 2 minutes
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: probe_success{job="blackbox"} < bool 1
+              instant: true
+              intervalMs: 1000
+              legendFormat: failing
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [0.5]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: B
+              type: threshold
+        dashboardUid: omnicampus-slo
+        panelId: 7
+        noDataState: OK
+        executionErrorState: Alerting
+        for: 2m
+        annotations:
+          summary: The health probe has been failing for 2 minutes
+        labels:
+          slo: SLO7
+        isPaused: false
+
+      - uid: omnicampus-slo7-availability
+        title: SLO7 availability below 99 percent
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: 100 * avg_over_time(probe_success{job="blackbox"}[45d]) < bool 99
+              instant: true
+              intervalMs: 1000
+              legendFormat: below target
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [0.5]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: B
+              type: threshold
+        dashboardUid: omnicampus-slo
+        panelId: 6
+        noDataState: OK
+        executionErrorState: Alerting
+        for: 5m
+        annotations:
+          summary: Availability is below the SLO7 target of 99 percent
+        labels:
+          slo: SLO7
+        isPaused: false

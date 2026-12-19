@@ -120,7 +120,8 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
 
         assertThat(gateway.charges(chargeKey(plan))).singleElement()
             .satisfies(charge -> assertThat(charge.amount()).isEqualByComparingTo("110.00"));
-        assertThat(payment(plan)).containsEntry("kind", "CHARGE").containsEntry("status", "AUTHORISED");
+        assertThat(payment(plan)).containsEntry("kind", "CHARGE").containsEntry("status", "AUTHORISED")
+            .containsEntry("payment_method", "tok_visa");
         assertThat(paymentAmount(plan)).isEqualByComparingTo("110.00");
     }
 
@@ -135,6 +136,23 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
             .andExpect(jsonPath("$.detail").value("plan is not awaiting payment"));
 
         assertThat(gateway.charges(chargeKey(plan))).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Paying a plan past its deadline expires it and frees its bike (BR-14)")
+    void testPayAfterPaymentDeadlineExpiresPlan() throws Exception {
+        AppUser holder = api.endUser();
+        String plan = subscribe(holder, "tok_visa");
+        String bike = jdbc.queryForObject("SELECT bike_id FROM rental_plans WHERE id = ?", String.class, plan);
+        jdbc.update("UPDATE rental_plans SET payment_expires_at = now() - interval '1 minute' WHERE id = ?", plan);
+
+        pay(holder, plan)
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value("plan is not awaiting payment"));
+
+        assertThat(jdbc.queryForObject("SELECT status FROM rental_plans WHERE id = ?", String.class, plan))
+            .isEqualTo("EXPIRED");
+        assertThat(api.bikeState(bike)).isEqualTo("AVAILABLE");
     }
 
     @Test
@@ -370,7 +388,8 @@ class PlanPaymentIT extends AbstractOmniCampusIT {
     }
 
     private Map<String, Object> payment(String plan, String kind) {
-        return jdbc.queryForMap("SELECT kind, status FROM payments WHERE plan_id = ? AND kind = ?", plan, kind);
+        return jdbc.queryForMap("SELECT kind, status, payment_method FROM payments WHERE plan_id = ? AND kind = ?",
+            plan, kind);
     }
 
     private BigDecimal paymentAmount(String plan) {
