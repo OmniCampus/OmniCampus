@@ -175,6 +175,17 @@ public class DashboardSteps {
         assertThat(movement.get("status").asString()).isEqualTo(status);
     }
 
+    @Then("my money shows a {string} of {bigdecimal} EUR for {string} with the status {string}")
+    public void myMoneyShows(String kind, BigDecimal amount, String reason, String status) {
+        List<JsonNode> movements = new ArrayList<>();
+        dashboard.get("money").forEach(movements::add);
+        assertThat(movements).filteredOn(m -> kind.equals(m.get("kind").asString())).singleElement().satisfies(m -> {
+            assertThat(m.get("amount").decimalValue()).isEqualByComparingTo(amount);
+            assertThat(m.get("reason").asString()).isEqualTo(reason);
+            assertThat(m.get("status").asString()).isEqualTo(status);
+        });
+    }
+
     @Then("I see only my own ride, plan and reservation")
     public void iSeeOnlyMyOwnRidePlanAndReservation() {
         List<String> rides = new ArrayList<>();
