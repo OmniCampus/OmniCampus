@@ -606,7 +606,7 @@ flowchart TB
 - **Infrastructure as code:** `docker-compose.yml` describes the services. The production override adds the image tags, the secrets taken from the environment, the nginx reverse proxy and the observability services (Prometheus, blackbox exporter and Grafana); only the proxy's port 80 is published, while the database, the MQTT broker, Prometheus and the blackbox exporter have no published ports.
 - **Continuous delivery:** a merge to `main` builds and publishes the images, and a deploy job running on the self-hosted runner pulls them, restarts the services and checks `/actuator/health` through the proxy, the web page, a demo login and the terminals; if a check fails it goes back to the last version that passed. Flyway migrates the schema on start-up. A seed profile loads representative demo data: terminals, bikes, users of every role, plans and a waiting list.
 - **Observability:** Grafana is served at `http://deti-tqs-07.ua.pt/grafana/` with anonymous Viewer access to the *OmniCampus SLOs* dashboard; the aggregate metrics hold no personal data and anonymous viewers can also query them through Grafana. Its admin account is protected by `GRAFANA_ADMIN_PASSWORD`. Alert rules are evaluated in Grafana and shown in its alert list, with no external notification channel.
-- **Environments:** one production environment for the MVP. A separate staging environment with a promotion step is a valued practice that is not adopted yet (D5).
+- **Environments:** one production environment for the MVP. A separate staging environment with a promotion step is a valued practice that the team did not adopt, because it has one VM (D5).
 
 ---
 
