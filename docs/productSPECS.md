@@ -433,7 +433,7 @@ flowchart TB
     MQ -->|"MQTT subscribe"| TP
     TP --> FLT
     PAY --> PP
-    PP -->|simulated| PSB
+    PP -->|"charge, refund, status"| PSB
 ```
 
 | Module | Responsibility |
@@ -612,7 +612,7 @@ flowchart TB
 
 ## 5 API for developers
 
-The REST API is organised around the resources of the domain, under `/api`. All requests and responses are JSON. Except for registration and login, every request carries a bearer token. Errors use the Problem Details format (RFC 9457). Collections are returned whole: the fleet of a campus and the history of one user are small, so there is no pagination.
+The REST API is organised around the resources of the domain, under `/api`. All requests and responses are JSON. Registration, login and logout need no token; every other request carries a bearer token. Errors use the Problem Details format (RFC 9457). Collections are returned whole: the fleet of a campus and the history of one user are small, so there is no pagination.
 
 | Resource collection | Main operations | Roles |
 |---|---|---|
