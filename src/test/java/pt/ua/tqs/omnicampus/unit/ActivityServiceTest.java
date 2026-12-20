@@ -89,6 +89,7 @@ class ActivityServiceTest {
 
         assertThat(activity.current().kind()).isEqualTo(ActivityResponse.CurrentKind.RIDE);
         assertThat(activity.current().minutesLeft()).isEqualTo(minutesLeft);
+        assertThat(activity.current().started()).isTrue();
     }
 
     @Test
@@ -106,6 +107,19 @@ class ActivityServiceTest {
         assertThat(current.start()).isEqualTo(start);
         assertThat(current.end()).isEqualTo(start.plus(Duration.ofMinutes(90)));
         assertThat(current.minutesLeft()).isEqualTo(150);
+        assertThat(current.started()).isFalse();
+    }
+
+    @ParameterizedTest(name = "start {0} s from now -> started: {1}")
+    @DisplayName("A reservation is marked as started once the server clock reaches its start time")
+    @CsvSource({"60, false", "1, false", "0, true", "-1, true", "-60, true"})
+    void testReservationStarted(long startAfterSeconds, boolean started) {
+        Instant start = NOW.plusSeconds(startAfterSeconds);
+        when(reservations.list(EMAIL, null)).thenReturn(List.of(
+            new ReservationResponse("res-1", "b-1", "UVS-0001", "t-lib", start, start.plus(Duration.ofMinutes(90)),
+                ReservationStatus.CONFIRMED)));
+
+        assertThat(service.of(EMAIL).current().started()).isEqualTo(started);
     }
 
     @ParameterizedTest(name = "end {0} s after now -> current: {1}")

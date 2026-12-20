@@ -13,6 +13,8 @@ interface CurrentUse {
   end: string
   /** Whole minutes before overtime; negative once the use is overdue. */
   minutesLeft: number
+  /** Whether the server clock has reached the reservation's start time; a ride is already started. */
+  started: boolean
 }
 
 interface Plan {
@@ -372,8 +374,7 @@ export default function ActivityPage() {
     }
   }
 
-  const reservationStartsLater = current?.kind === 'RESERVATION'
-    && Date.now() < new Date(current.start).getTime()
+  const reservationStartsLater = current?.kind === 'RESERVATION' && !current.started
 
   if (!session) {
     return <Navigate to="/login" replace />

@@ -33,9 +33,11 @@ public record ActivityResponse(CurrentUse current, PlanResponse plan, WaitingReq
     /**
      * The active reservation or ride, with its bike and period, and the whole minutes left before its overtime starts
      * (BR-19): zero at the due second and negative once overdue, so a late use never looks like one due now.
+     * {@code started} says whether the server clock has reached the reservation's start time (a ride always has),
+     * so the dashboard does not depend on the browser's clock.
      */
     public record CurrentUse(CurrentKind kind, String id, String bikeId, String frameNumber, Instant start, Instant end,
-                             long minutesLeft) {
+                             long minutesLeft, boolean started) {
     }
 
     /** A ride that ended, with its terminals by name and the fines given for it, if any. */
