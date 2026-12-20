@@ -28,6 +28,7 @@ export default function ClientRulesPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<string | null>(null)
+  const [done, setDone] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -53,9 +54,11 @@ export default function ClientRulesPage() {
   async function save(key: string) {
     setBusy(key)
     setError(null)
+    setDone(null)
     try {
       await api(`/api/rules/${key}`, { method: 'PATCH', body: JSON.stringify({ value: values[key] }) })
       await load()
+      setDone(`Rule ${key} saved.`)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -73,6 +76,7 @@ export default function ClientRulesPage() {
       </header>
 
       {error && <p className="alert" role="alert">Error: {error}</p>}
+      {done && <p className="notice" role="status">{done}</p>}
       {loading && <p className="status" role="status">Loading the rules…</p>}
 
       {!loading && !error && (

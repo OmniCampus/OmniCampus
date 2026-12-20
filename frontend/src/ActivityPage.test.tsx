@@ -264,7 +264,11 @@ describe('ActivityPage', () => {
   })
 
   it('starts the ride of the current reservation', async () => {
-    mocks.api.mockResolvedValue(activity({ current: { ...RIDE, kind: 'RESERVATION' } }))
+    const started = {
+      ...RIDE, kind: 'RESERVATION',
+      start: new Date(Date.now() - 60_000).toISOString(), end: new Date(Date.now() + 3_600_000).toISOString(),
+    }
+    mocks.api.mockResolvedValue(activity({ current: started }))
 
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: /start ride/i }))
@@ -273,6 +277,36 @@ describe('ActivityPage', () => {
       method: 'POST',
       body: JSON.stringify({ bikeId: 'b-1' }),
     }))
+  })
+
+  it('does not start a reservation before its start time', async () => {
+    mocks.api.mockResolvedValue(activity({
+      current: { ...RIDE, kind: 'RESERVATION', start: '2099-01-01T10:00:00Z', end: '2099-01-01T11:00:00Z' },
+    }))
+
+    renderPage()
+
+    expect(await screen.findByRole('button', { name: /start ride/i })).toBeDisabled()
+    expect(screen.getByText(/starts at 10:00/i)).toBeInTheDocument()
+    expect(mocks.api).not.toHaveBeenCalledWith('/api/rides', expect.anything())
+  })
+
+  it('explains when the plan bike is waiting for maintenance', async () => {
+    mocks.api.mockImplementation((path: string) => {
+      if (path === '/api/fines/no-shows') {
+        return Promise.resolve({ noShowsInWindow: 0, warned: false })
+      }
+      if (path === '/api/rides') {
+        return Promise.reject(new Error('bike has an open ticket'))
+      }
+      return Promise.resolve(activity({ current: null, pastRides: [], money: [] }))
+    })
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /start ride on uvs-0009/i }))
+
+    expect(await screen.findByRole('alert'))
+      .toHaveTextContent('This bike is waiting for maintenance, so it cannot be ridden yet.')
   })
 
   it('ends the ride at the chosen terminal', async () => {

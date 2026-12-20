@@ -175,6 +175,32 @@ describe('TerminalDetails', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(/reservation confirmed/i)
   })
 
+  it('refreshes the dock after reserving so the reserved bike no longer looks available', async () => {
+    let loads = 0
+    mocks.api.mockImplementation((path: string) => {
+      if (path === '/api/terminals/lib') {
+        loads += 1
+        return Promise.resolve(loads === 1 ? LIBRARY : {
+          ...LIBRARY,
+          freeDocks: 3,
+          bikes: [{ ...LIBRARY.bikes[0], offer: 'RESERVED' }, ...LIBRARY.bikes.slice(1)],
+        })
+      }
+      return Promise.resolve({ id: 'r1', status: 'CONFIRMED' })
+    })
+
+    renderDetails()
+    fireEvent.click(await screen.findByRole('button', { name: /reserve uvs-0001/i }))
+    fireEvent.change(screen.getByLabelText(/start/i), { target: { value: '2026-12-09T14:00' } })
+    fireEvent.change(screen.getByLabelText(/end/i), { target: { value: '2026-12-09T15:30' } })
+    fireEvent.click(screen.getByRole('button', { name: /confirm/i }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(/reservation confirmed/i)
+    await waitFor(() => expect(screen.getByText('3 of 12 docks free')).toBeInTheDocument())
+    expect(within(screen.getByRole('table')).getAllByRole('row')[1]).toHaveTextContent('reserved')
+    expect(mocks.api.mock.calls.filter(([path]) => path === '/api/terminals/lib')).toHaveLength(2)
+  })
+
   it('starts an immediate ride on an available bike', async () => {
     mocks.api.mockImplementation((path: string) =>
       path === '/api/terminals/lib' ? Promise.resolve(LIBRARY) : Promise.resolve({ id: 'r1', status: 'IN_PROGRESS' }))

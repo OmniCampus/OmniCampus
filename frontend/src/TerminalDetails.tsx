@@ -173,6 +173,11 @@ export default function TerminalDetails() {
       setReservationEnd(end)
       setReservation({ ...created, frameNumber: created.frameNumber ?? reserving.frameNumber })
       setReserving(null)
+      try {
+        setDetails(await api<Details>(`/api/terminals/${id}`))
+      } catch {
+        // The reservation is confirmed; a failed refresh must not hide that confirmation.
+      }
     } catch (e) {
       setReserveError((e as Error).message)
     } finally {

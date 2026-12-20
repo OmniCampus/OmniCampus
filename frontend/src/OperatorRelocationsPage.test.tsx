@@ -97,6 +97,18 @@ describe('OperatorRelocationsPage', () => {
     expect(targets).toEqual(['', 'eng'])
   })
 
+  it('does not offer an inactive terminal as the source of a move', async () => {
+    answers([])
+
+    renderPage()
+    await waitFor(() =>
+      expect((screen.getByLabelText('From') as HTMLSelectElement).options).toHaveLength(4))
+
+    const sources = Array.from((screen.getByLabelText('From') as HTMLSelectElement).options)
+      .map((option) => option.value)
+    expect(sources).toEqual(['', 'lib', 'eng', 'full'])
+  })
+
   it('confirms the arrival of a bike in transit', async () => {
     answers([MOVING])
 
