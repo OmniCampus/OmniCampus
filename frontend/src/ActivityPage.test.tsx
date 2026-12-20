@@ -21,7 +21,7 @@ vi.mock('./api', () => ({
 
 const RIDE = {
   kind: 'RIDE', id: 'r-1', bikeId: 'b-1', frameNumber: 'UVS-0001',
-  start: '2026-12-07T13:00:00Z', end: '2026-12-07T14:00:00Z', minutesLeft: 25,
+  start: '2026-12-07T13:00:00Z', end: '2026-12-07T14:00:00Z', minutesLeft: 25, started: true,
 }
 
 const PLAN = {
@@ -265,8 +265,8 @@ describe('ActivityPage', () => {
 
   it('starts the ride of the current reservation', async () => {
     const started = {
-      ...RIDE, kind: 'RESERVATION',
-      start: new Date(Date.now() - 60_000).toISOString(), end: new Date(Date.now() + 3_600_000).toISOString(),
+      ...RIDE, kind: 'RESERVATION', started: true,
+      start: '2099-01-01T10:00:00Z', end: '2099-01-01T11:00:00Z',
     }
     mocks.api.mockResolvedValue(activity({ current: started }))
 
@@ -281,7 +281,10 @@ describe('ActivityPage', () => {
 
   it('does not start a reservation before its start time', async () => {
     mocks.api.mockResolvedValue(activity({
-      current: { ...RIDE, kind: 'RESERVATION', start: '2099-01-01T10:00:00Z', end: '2099-01-01T11:00:00Z' },
+      current: {
+        ...RIDE, kind: 'RESERVATION', started: false,
+        start: '2020-01-01T10:00:00Z', end: '2099-01-01T11:00:00Z',
+      },
     }))
 
     renderPage()

@@ -82,7 +82,8 @@ class ActivityIT extends AbstractOmniCampusIT {
             .andExpect(jsonPath("$.current.kind").value("RIDE"))
             .andExpect(jsonPath("$.current.bikeId").value(bike))
             .andExpect(jsonPath("$.current.frameNumber").value(api.frameOf(bike)))
-            .andExpect(jsonPath("$.current.minutesLeft").isNumber());
+            .andExpect(jsonPath("$.current.minutesLeft").isNumber())
+            .andExpect(jsonPath("$.current.started").value(true));
     }
 
     @Test
@@ -213,6 +214,7 @@ class ActivityIT extends AbstractOmniCampusIT {
         mvc.perform(get("/api/me/activity").header("Authorization", api.bearer(reserver)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.current.kind").value("RESERVATION"))
+            .andExpect(jsonPath("$.current.started").value(false))
             .andExpect(jsonPath("$.plan").isEmpty());
     }
 
