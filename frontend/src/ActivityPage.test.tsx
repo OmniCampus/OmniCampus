@@ -21,7 +21,7 @@ vi.mock('./api', () => ({
 
 const RIDE = {
   kind: 'RIDE', id: 'r-1', bikeId: 'b-1', frameNumber: 'UVS-0001',
-  start: '2026-12-07T13:00:00Z', end: '2026-12-07T14:00:00Z', minutesLeft: 25, started: true,
+  start: '2026-12-07T13:00:00Z', end: '2026-12-07T14:00:00Z', minutesLeft: 25, started: true, startsInMillis: 0,
 }
 
 const PLAN = {
@@ -263,6 +263,45 @@ describe('ActivityPage', () => {
     }
   })
 
+  it('refreshes right when a reservation starts, without waiting for the 30 second poll', async () => {
+    vi.useFakeTimers()
+    try {
+      let activityCalls = 0
+      mocks.api.mockImplementation((path: string) => {
+        if (path === '/api/terminals') {
+          return Promise.resolve([])
+        }
+        if (path === '/api/fines/no-shows') {
+          return Promise.resolve({ noShowsInWindow: 0, warned: false })
+        }
+        activityCalls += 1
+        return Promise.resolve(activityCalls === 1
+          ? activity({ current: {
+            ...RIDE, kind: 'RESERVATION', started: false, startsInMillis: 5_000,
+            start: '2020-01-01T10:00:00Z', end: '2099-01-01T11:00:00Z',
+          } })
+          : activity({ current: {
+            ...RIDE, kind: 'RESERVATION', started: true, startsInMillis: 0,
+            start: '2020-01-01T10:00:00Z', end: '2099-01-01T11:00:00Z',
+          } }))
+      })
+
+      renderPage()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(screen.getByRole('button', { name: /start ride/i })).toBeDisabled()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000)
+      })
+      expect(mocks.api.mock.calls.filter(([p]) => p === '/api/me/activity')).toHaveLength(2)
+      expect(screen.getByRole('button', { name: /start ride/i })).toBeEnabled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('starts the ride of the current reservation', async () => {
     const started = {
       ...RIDE, kind: 'RESERVATION', started: true,
@@ -282,7 +321,7 @@ describe('ActivityPage', () => {
   it('does not start a reservation before its start time', async () => {
     mocks.api.mockResolvedValue(activity({
       current: {
-        ...RIDE, kind: 'RESERVATION', started: false,
+        ...RIDE, kind: 'RESERVATION', started: false, startsInMillis: 60_000,
         start: '2020-01-01T10:00:00Z', end: '2099-01-01T11:00:00Z',
       },
     }))

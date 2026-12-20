@@ -1,5 +1,6 @@
 package pt.ua.tqs.omnicampus.integration;
 
+import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.lessThan;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -83,7 +84,8 @@ class ActivityIT extends AbstractOmniCampusIT {
             .andExpect(jsonPath("$.current.bikeId").value(bike))
             .andExpect(jsonPath("$.current.frameNumber").value(api.frameOf(bike)))
             .andExpect(jsonPath("$.current.minutesLeft").isNumber())
-            .andExpect(jsonPath("$.current.started").value(true));
+            .andExpect(jsonPath("$.current.started").value(true))
+            .andExpect(jsonPath("$.current.startsInMillis").value(0));
     }
 
     @Test
@@ -215,6 +217,7 @@ class ActivityIT extends AbstractOmniCampusIT {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.current.kind").value("RESERVATION"))
             .andExpect(jsonPath("$.current.started").value(false))
+            .andExpect(jsonPath("$.current.startsInMillis").value(greaterThan(0)))
             .andExpect(jsonPath("$.plan").isEmpty());
     }
 
