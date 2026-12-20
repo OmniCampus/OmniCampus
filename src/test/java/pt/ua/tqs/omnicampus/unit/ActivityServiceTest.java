@@ -90,6 +90,7 @@ class ActivityServiceTest {
         assertThat(activity.current().kind()).isEqualTo(ActivityResponse.CurrentKind.RIDE);
         assertThat(activity.current().minutesLeft()).isEqualTo(minutesLeft);
         assertThat(activity.current().started()).isTrue();
+        assertThat(activity.current().startsInMillis()).isZero();
     }
 
     @Test
@@ -108,6 +109,7 @@ class ActivityServiceTest {
         assertThat(current.end()).isEqualTo(start.plus(Duration.ofMinutes(90)));
         assertThat(current.minutesLeft()).isEqualTo(150);
         assertThat(current.started()).isFalse();
+        assertThat(current.startsInMillis()).isEqualTo(Duration.ofHours(1).toMillis());
     }
 
     @ParameterizedTest(name = "start {0} s from now -> started: {1}")
@@ -119,7 +121,9 @@ class ActivityServiceTest {
             new ReservationResponse("res-1", "b-1", "UVS-0001", "t-lib", start, start.plus(Duration.ofMinutes(90)),
                 ReservationStatus.CONFIRMED)));
 
-        assertThat(service.of(EMAIL).current().started()).isEqualTo(started);
+        ActivityResponse.CurrentUse current = service.of(EMAIL).current();
+        assertThat(current.started()).isEqualTo(started);
+        assertThat(current.startsInMillis()).isEqualTo(started ? 0 : startAfterSeconds * 1000);
     }
 
     @ParameterizedTest(name = "end {0} s after now -> current: {1}")

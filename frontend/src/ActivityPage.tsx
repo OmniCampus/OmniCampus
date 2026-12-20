@@ -15,6 +15,8 @@ interface CurrentUse {
   minutesLeft: number
   /** Whether the server clock has reached the reservation's start time; a ride is already started. */
   started: boolean
+  /** Server-computed milliseconds until the reservation starts; zero once started. */
+  startsInMillis: number
 }
 
 interface Plan {
@@ -207,6 +209,16 @@ export default function ActivityPage() {
       window.clearInterval(timer)
     }
   }, [load, signedIn])
+
+  useEffect(() => {
+    if (!current || current.kind !== 'RESERVATION' || current.started) {
+      return
+    }
+    const timer = window.setTimeout(load, current.startsInMillis)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [current, load])
 
   useEffect(() => {
     if (!signedIn) {

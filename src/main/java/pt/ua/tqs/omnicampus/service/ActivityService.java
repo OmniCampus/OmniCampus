@@ -111,6 +111,11 @@ public class ActivityService {
         return Math.floorDiv(Duration.between(now, due).getSeconds(), 60);
     }
 
+    /** The milliseconds from {@code now} until {@code start}, or zero once the start time has been reached. */
+    static long startsInMillis(Instant start, Instant now) {
+        return Math.max(0, Duration.between(now, start).toMillis());
+    }
+
     /**
      * A ride in progress, or else the confirmed reservation whose period is not over yet; a user has at most one of them
      * (BR-07). A reservation past its end is not in use, so it never shows as an overdue ride.
@@ -120,12 +125,13 @@ public class ActivityService {
             .filter(r -> r.status() == RideStatus.IN_PROGRESS)
             .findFirst()
             .map(r -> new CurrentUse(ActivityResponse.CurrentKind.RIDE, r.id(), r.bikeId(), r.frameNumber(),
-                r.startedAt(), r.dueAt(), minutesLeft(r.dueAt(), now), true))
+                r.startedAt(), r.dueAt(), minutesLeft(r.dueAt(), now), true, 0))
             .orElseGet(() -> reservations.list(email, null).stream()
                 .filter(r -> r.status() == ReservationStatus.CONFIRMED && r.end().isAfter(now))
                 .findFirst()
                 .map(r -> new CurrentUse(ActivityResponse.CurrentKind.RESERVATION, r.id(), r.bikeId(),
-                    r.frameNumber(), r.start(), r.end(), minutesLeft(r.end(), now), !now.isBefore(r.start())))
+                    r.frameNumber(), r.start(), r.end(), minutesLeft(r.end(), now), !now.isBefore(r.start()),
+                    startsInMillis(r.start(), now)))
                 .orElse(null));
     }
 
