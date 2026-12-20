@@ -35,6 +35,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import com.jayway.jsonpath.JsonPath;
 import pt.ua.tqs.omnicampus.domain.AppUser;
 import pt.ua.tqs.omnicampus.domain.Role;
+import pt.ua.tqs.omnicampus.payments.application.PaymentAttempts;
 import pt.ua.tqs.omnicampus.repository.AppUserRepository;
 import pt.ua.tqs.omnicampus.security.JwtTokenProvider;
 
@@ -110,6 +111,34 @@ class InspectionIT extends AbstractOmniCampusIT {
 
         assertThat(gateway.refunds("refund-plan-" + plan + "-0")).singleElement()
             .satisfies(refund -> assertThat(refund.amount()).isEqualByComparingTo("25.00"));
+    }
+
+    @Test
+    @DisplayName("Accepting the contest of a deposit damage fine refunds it from the plan's charge (BR-22, BR-24)")
+    void testContestOfDepositDamageRefundsFromPlanCharge() throws Exception {
+        AppUser holder = api.endUser();
+        AppUser manager = api.user(Role.CLIENT_MANAGER);
+        String plan = closedPlan(holder);
+        String planCharge = jdbc.queryForObject("SELECT id FROM payments WHERE plan_id = ? AND kind = 'CHARGE' "
+            + "ORDER BY created_at DESC LIMIT 1", String.class, plan);
+        jdbc.update("UPDATE payments SET gateway_reference = 'pi_plan' WHERE id = ?", planCharge);
+        inspect(bikeOf(plan), "\"BRAKES\"").andExpect(status().isOk())
+            .andExpect(jsonPath("$.fines[0].amount").value(25.00)).andExpect(jsonPath("$.fines[0].status").value("PAID"));
+        String fine = jdbc.queryForObject("SELECT id FROM fines WHERE plan_id = ? AND type = 'DAMAGE' "
+            + "AND status = 'PAID'", String.class, plan);
+
+        mvc.perform(post("/api/fines/" + fine + "/contest").header("Authorization", api.bearer(holder))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"it was already damaged\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAID"));
+        mvc.perform(post("/api/fines/" + fine + "/contest/decision").header("Authorization", api.bearer(manager))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"accepted\":true,\"reply\":\"approved\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REFUNDED"));
+
+        assertThat(gateway.refunds(PaymentAttempts.fineRefundKey(fine, 0))).singleElement().satisfies(refund -> {
+            assertThat(refund.amount()).isEqualByComparingTo("25.00");
+            assertThat(refund.chargeReference()).isEqualTo("pi_plan");
+        });
     }
 
     @Test

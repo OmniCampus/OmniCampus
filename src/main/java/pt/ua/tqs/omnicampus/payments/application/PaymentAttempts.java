@@ -164,7 +164,7 @@ public class PaymentAttempts {
     public ChargeStep beginFineRefund(Fine fine) {
         PaymentCard card = cards.findById(fine.getUserId())
             .orElseThrow(() -> new BusinessRuleViolationException(NO_CARD));
-        String chargeReference = chargeReferenceOfFine(fine.getId());
+        String chargeReference = chargeReferenceOfFine(fine);
         Optional<Payment> last = payments.findFirstByFineIdAndKindOrderByCreatedAtDesc(fine.getId(),
             PaymentKind.REFUND);
         if (last.isPresent() && last.get().isOpen()) {
@@ -267,10 +267,21 @@ public class PaymentAttempts {
         return payment.getPaymentMethod() == null ? card.getCardToken() : payment.getPaymentMethod();
     }
 
-    private String chargeReferenceOfFine(String fineId) {
-        return payments.findFirstByFineIdAndKindAndStatusOrderByCreatedAtDesc(fineId, PaymentKind.CHARGE,
+    /**
+     * The charge a paid fine came from: its own card charge, or for a damage fine already taken from a plan's deposit,
+     * the plan's charge (BR-22, BR-24). Without a reference the gateway cannot return the money.
+     */
+    private String chargeReferenceOfFine(Fine fine) {
+        Optional<String> ownCharge = payments.findFirstByFineIdAndKindAndStatusOrderByCreatedAtDesc(fine.getId(),
+                PaymentKind.CHARGE, PaymentStatus.AUTHORISED)
+            .map(Payment::getGatewayReference);
+        if (ownCharge.isPresent() || fine.getPlanId() == null) {
+            return ownCharge.orElse(null);
+        }
+        return payments.findFirstByPlanIdAndKindAndStatusOrderByCreatedAtDesc(fine.getPlanId(), PaymentKind.CHARGE,
                 PaymentStatus.AUTHORISED)
-            .map(Payment::getGatewayReference).orElse(null);
+            .map(Payment::getGatewayReference)
+            .orElse(null);
     }
 
     private String chargeReferenceOfPlan(String planId) {

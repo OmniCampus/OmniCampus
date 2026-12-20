@@ -24,6 +24,7 @@ export default function ClientClaimsPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<string | null>(null)
+  const [done, setDone] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -43,6 +44,7 @@ export default function ClientClaimsPage() {
   async function decide(claim: Claim, decision: 'VERIFIED' | 'REJECTED') {
     setBusy(claim.id)
     setError(null)
+    setDone(null)
     try {
       const reason = reasons[claim.id]?.trim()
       await api(`/api/client/priority-claims/${claim.id}/decision`, {
@@ -55,6 +57,7 @@ export default function ClientClaimsPage() {
         return next
       })
       await load()
+      setDone(`Claim of ${claim.claimantName} ${decision === 'VERIFIED' ? 'verified' : 'rejected'}.`)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -72,6 +75,7 @@ export default function ClientClaimsPage() {
       </header>
 
       {error && <p className="alert" role="alert">Error: {error}</p>}
+      {done && <p className="notice" role="status">{done}</p>}
       {loading && <p className="status" role="status">Loading the pending claims…</p>}
 
       <section className="panel" aria-labelledby="claims-heading">

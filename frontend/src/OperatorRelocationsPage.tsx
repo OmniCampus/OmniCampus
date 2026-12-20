@@ -71,6 +71,7 @@ export default function OperatorRelocationsPage() {
   }, [from])
 
   const nameOf = (id: string) => terminals.find((terminal) => terminal.id === id)?.name ?? id
+  const sources = terminals.filter((terminal) => terminal.active)
   const targets = terminals.filter((terminal) => terminal.active && terminal.freeDocks > 0 && terminal.id !== from)
 
   async function run(action: () => Promise<string>) {
@@ -129,7 +130,7 @@ export default function OperatorRelocationsPage() {
                   setTo('')
                 }}>
                   <option value="">Choose a terminal</option>
-                  {terminals.map((terminal) => <option key={terminal.id} value={terminal.id}>{terminal.name}</option>)}
+                  {sources.map((terminal) => <option key={terminal.id} value={terminal.id}>{terminal.name}</option>)}
                 </select>
               </div>
               <div className="field">

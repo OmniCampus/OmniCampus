@@ -54,6 +54,15 @@ describe('ClientClaimsPage', () => {
     }))
   })
 
+  it('confirms a verified claim', async () => {
+    mocks.api.mockResolvedValue([PENDING_CLAIM])
+
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /verify/i }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Claim of Rita Rider verified.')
+  })
+
   it('rejects a claim with its reason', async () => {
     mocks.api.mockResolvedValue([PENDING_CLAIM])
 
@@ -65,6 +74,7 @@ describe('ClientClaimsPage', () => {
       method: 'POST',
       body: JSON.stringify({ decision: 'REJECTED', reason: 'no document attached' }),
     }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Claim of Rita Rider rejected.')
   })
 
   it('keeps Reject disabled until a reason is written', async () => {

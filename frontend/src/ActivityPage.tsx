@@ -13,6 +13,10 @@ interface CurrentUse {
   end: string
   /** Whole minutes before overtime; negative once the use is overdue. */
   minutesLeft: number
+  /** Whether the server clock has reached the reservation's start time; a ride is already started. */
+  started: boolean
+  /** Server-computed milliseconds until the reservation starts; zero once started. */
+  startsInMillis: number
 }
 
 interface Plan {
@@ -103,6 +107,8 @@ const NOT_A_FINE = 'not a fine'
 const CAMPUS = 'Europe/Lisbon'
 /** The server counts the minutes left (BR-19); reading it again this often keeps the countdown within a minute. */
 const REFRESH_MS = 30_000
+const OPEN_TICKET = 'bike has an open ticket'
+const OPEN_TICKET_TEXT = 'This bike is waiting for maintenance, so it cannot be ridden yet.'
 
 /** What the user can do about one fine, in words when there is no action (a late return, BR-20). */
 function payNote(movement: MoneyMovement): string {
@@ -123,6 +129,12 @@ function contestNote(contest: NonNullable<MoneyMovement['contest']>): string {
 function when(instant: string): string {
   return new Date(instant).toLocaleString('en-GB', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: CAMPUS,
+  })
+}
+
+function clockTime(instant: string): string {
+  return new Date(instant).toLocaleTimeString('en-GB', {
+    hour: '2-digit', minute: '2-digit', timeZone: CAMPUS,
   })
 }
 
@@ -197,6 +209,16 @@ export default function ActivityPage() {
       window.clearInterval(timer)
     }
   }, [load, signedIn])
+
+  useEffect(() => {
+    if (!current || current.kind !== 'RESERVATION' || current.started) {
+      return
+    }
+    const timer = window.setTimeout(load, current.startsInMillis)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [current, load])
 
   useEffect(() => {
     if (!signedIn) {
@@ -324,7 +346,8 @@ export default function ActivityPage() {
       await api('/api/rides', { method: 'POST', body: JSON.stringify({ bikeId }) })
       await load()
     } catch (e) {
-      setError((e as Error).message)
+      const message = (e as Error).message
+      setError(message === OPEN_TICKET ? OPEN_TICKET_TEXT : message)
     } finally {
       setStarting(false)
       setStartingPlan(false)
@@ -362,6 +385,8 @@ export default function ActivityPage() {
       setCancelling(false)
     }
   }
+
+  const reservationStartsLater = current?.kind === 'RESERVATION' && !current.started
 
   if (!session) {
     return <Navigate to="/login" replace />
@@ -413,7 +438,8 @@ export default function ActivityPage() {
                     <b>{countdown(current.minutesLeft)}</b>
                     {current.kind === 'RESERVATION' && (
                       <div className="actions">
-                        <button className="btn btn-primary" type="button" disabled={starting}
+                        <button className="btn btn-primary" type="button"
+                          disabled={starting || reservationStartsLater}
                           onClick={() => { void startRide() }}>
                           {starting ? 'Starting…' : 'Start ride'}
                         </button>
@@ -421,6 +447,9 @@ export default function ActivityPage() {
                           onClick={() => cancelReservation(current.id)}>
                           {cancelling ? 'Cancelling…' : 'Cancel reservation'}
                         </button>
+                        {reservationStartsLater && (
+                          <p className="fine">Starts at {clockTime(current.start)}</p>
+                        )}
                       </div>
                     )}
                   </div>
