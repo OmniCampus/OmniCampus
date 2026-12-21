@@ -3,7 +3,7 @@
 # ---------------------------------------------------------------------------
 # 1) Build the React SPA
 # ---------------------------------------------------------------------------
-FROM node:22-alpine AS spa
+FROM node:26-alpine AS spa
 ARG STRIPE_PUBLISHABLE_KEY=""
 ENV VITE_STRIPE_PUBLISHABLE_KEY=$STRIPE_PUBLISHABLE_KEY
 WORKDIR /build/frontend
