@@ -105,8 +105,8 @@ The corrections of SCRUM-81 and SCRUM-45 are in section 6.4 of the QA Manual.
 
 ## To correct before closing AI3
 
-1. **Undeclared AI-drafted reviews.** The reviews of #74, #94, #96 to #103 and #105 to #108 posted from Gabriel Riquito's account were drafted with an AI agent. Twelve of those descriptions say "No separate AI review was run on this pull request", which is not right. The findings of #94 are already in its table.
-2. **#12 was merged with its AI review unanswered.** None of its 14 findings has a reply, and the simulator's main code has not changed since. Three were marked important: a fleet file with missing fields loads with zeros, extra bikes ride forever when there are more bikes than docks, and an MQTT publish can block the simulator.
+1. **Undeclared AI-drafted reviews.** The reviews of #74, #94, #96 to #103 and #105 to #108 posted from Gabriel Riquito's account were drafted with an AI agent. Twelve of those descriptions say "No separate AI review was run on this pull request", which is not right. The findings of #94 are already in its table. *Corrected later:* the reviewer declared these reviews in section 6.2 of the QA Manual, together with those of #5 to #8, #16 to #25, #51, #118 and #119, also drafted with AI and not declared: 31 pull requests in all. The CSV does not count the findings of those 17 reviews.
+2. **#12 was merged with its AI review unanswered.** When the data was collected, none of its 14 findings had a reply, and the simulator's main code had not changed since. Three were marked important: a fleet file with missing fields loads with zeros, extra bikes ride forever when there are more bikes than docks, and an MQTT publish can block the simulator. *Corrected later:* [#127](https://github.com/OmniCampus/OmniCampus/pull/127) gives a decision on each finding and fixes the simulator; one is still open, the `@manual` scenario. The CSV keeps them as they were.
 3. **#54, #55, #56 and #58** were filled in after the merge, from the commits and the replies. Their author still has to confirm the decisions, above all the 7 rows marked *to confirm by the author* (4 in #54 and 3 in #56).
 
 ## Limits
