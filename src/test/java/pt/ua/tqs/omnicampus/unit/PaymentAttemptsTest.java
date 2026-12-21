@@ -400,4 +400,31 @@ class PaymentAttemptsTest {
         assertThat(step.gatewayReference()).isEqualTo("re_1");
         assertThat(step.idempotencyKey()).isEqualTo("refund-fine-f-1-0");
     }
+
+    @Test
+    @DisplayName("A deposit damage fine refunds from the plan's charge, which took the deposit (BR-22, BR-24)")
+    void testDepositFineRefundUsesPlanCharge() {
+        Fine depositFine = Fine.damage("f-d", "u-1", null, "p-1", "FRAME", new BigDecimal("50.00"), true, NOW);
+        Payment planCharge = Payment.forPlan("p-plan", "u-1", "p-1", new BigDecimal("65.00"), PaymentKind.CHARGE,
+            "tok_visa", "plan-p-1-0", NOW);
+        planCharge.settle(PaymentStatus.AUTHORISED);
+        planCharge.recordReference("pi_plan");
+        when(payments.findFirstByFineIdAndKindAndStatusOrderByCreatedAtDesc("f-d", PaymentKind.CHARGE,
+            PaymentStatus.AUTHORISED)).thenReturn(Optional.empty());
+        when(payments.findFirstByPlanIdAndKindAndStatusOrderByCreatedAtDesc("p-1", PaymentKind.CHARGE,
+            PaymentStatus.AUTHORISED)).thenReturn(Optional.of(planCharge));
+        when(payments.findFirstByFineIdAndKindOrderByCreatedAtDesc("f-d", PaymentKind.REFUND))
+            .thenReturn(Optional.empty());
+
+        ChargeStep step = attempts.beginFineRefund(depositFine);
+
+        assertThat(step.send()).isTrue();
+        assertThat(step.chargeReference()).isEqualTo("pi_plan");
+        assertThat(step.amount()).isEqualByComparingTo("50.00");
+        assertThat(step.idempotencyKey()).isEqualTo(PaymentAttempts.fineRefundKey("f-d", 0));
+        ArgumentCaptor<Payment> saved = ArgumentCaptor.forClass(Payment.class);
+        verify(payments).save(saved.capture());
+        assertThat(saved.getValue().getFineId()).isEqualTo("f-d");
+        assertThat(saved.getValue().getKind()).isEqualTo(PaymentKind.REFUND);
+    }
 }

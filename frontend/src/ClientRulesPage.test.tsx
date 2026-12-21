@@ -56,6 +56,18 @@ describe('ClientRulesPage', () => {
     }))
   })
 
+  it('confirms a saved rule', async () => {
+    mocks.api.mockImplementation((path: string) => path === '/api/rules'
+      ? Promise.resolve(RULES)
+      : path === '/api/rules/history' ? Promise.resolve(HISTORY) : Promise.resolve(RULES[0]))
+
+    renderPage()
+    fireEvent.change(await screen.findByLabelText(/max-reservation-minutes/i, { selector: 'input' }), { target: { value: '90' } })
+    fireEvent.click(screen.getByRole('button', { name: /save max-reservation-minutes/i }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Rule max-reservation-minutes saved.')
+  })
+
   it('shows the server message when the value is invalid', async () => {
     mocks.api.mockImplementation((path: string) => path === '/api/rules'
       ? Promise.resolve(RULES) : Promise.resolve(HISTORY))

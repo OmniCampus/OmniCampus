@@ -15,7 +15,8 @@ import pt.ua.tqs.omnicampus.payments.application.RegisteredCard;
 public final class RecordingPaymentGateway implements PaymentGateway {
 
     /** One call the platform made to the gateway. */
-    public record Call(String operation, String cardToken, BigDecimal amount, String idempotencyKey) {
+    public record Call(String operation, String cardToken, BigDecimal amount, String idempotencyKey,
+                       String chargeReference) {
     }
 
     private final PaymentGateway gateway;
@@ -32,27 +33,27 @@ public final class RecordingPaymentGateway implements PaymentGateway {
 
     @Override
     public GatewayResult charge(String customerId, String cardToken, BigDecimal amount, String idempotencyKey) {
-        calls.add(new Call("charge", cardToken, amount, idempotencyKey));
+        calls.add(new Call("charge", cardToken, amount, idempotencyKey, null));
         return gateway.charge(customerId, cardToken, amount, idempotencyKey);
     }
 
     @Override
     public GatewayResult status(String customerId, String cardToken, BigDecimal amount, String idempotencyKey,
                                 String paymentReference) {
-        calls.add(new Call("status", cardToken, amount, idempotencyKey));
+        calls.add(new Call("status", cardToken, amount, idempotencyKey, null));
         return gateway.status(customerId, cardToken, amount, idempotencyKey, paymentReference);
     }
 
     @Override
     public GatewayResult refund(String chargeReference, String cardToken, BigDecimal amount, String idempotencyKey) {
-        calls.add(new Call("refund", cardToken, amount, idempotencyKey));
+        calls.add(new Call("refund", cardToken, amount, idempotencyKey, chargeReference));
         return gateway.refund(chargeReference, cardToken, amount, idempotencyKey);
     }
 
     @Override
     public GatewayResult statusRefund(String chargeReference, String cardToken, BigDecimal amount,
                                       String idempotencyKey, String paymentReference) {
-        calls.add(new Call("statusRefund", cardToken, amount, idempotencyKey));
+        calls.add(new Call("statusRefund", cardToken, amount, idempotencyKey, chargeReference));
         return gateway.statusRefund(chargeReference, cardToken, amount, idempotencyKey, paymentReference);
     }
 

@@ -179,8 +179,10 @@ class RideJourneyIT {
         reserveTheBike();
         assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Reservation"))).isVisible();
 
-        // The form proposes a start in 5 minutes, and a reserved ride cannot start before it.
+        // The form proposes a start in 5 minutes, and a reserved ride cannot start before it. The server decides:
+        // moving its clock and reloading the dashboard makes the reservation start.
         clock.set(Instant.now().plus(Duration.ofMinutes(6)));
+        page.reload();
         button("Start ride").click();
         assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Ride in progress"))).isVisible();
         page.getByLabel("Dock at").selectOption(new SelectOption().setLabel(toName));
