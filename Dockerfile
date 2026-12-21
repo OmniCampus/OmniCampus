@@ -16,7 +16,7 @@ RUN npm run build -- --outDir dist --emptyOutDir
 # ---------------------------------------------------------------------------
 # 2) Build the backend with the SPA baked into the jar
 # ---------------------------------------------------------------------------
-FROM maven:3.9-eclipse-temurin-21 AS backend
+FROM maven:3.10.2-eclipse-temurin-27 AS backend
 WORKDIR /build
 COPY pom.xml ./
 RUN mvn -B -DskipTests dependency:go-offline
