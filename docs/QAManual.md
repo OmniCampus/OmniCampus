@@ -56,7 +56,7 @@ By the end of the project no practice may remain *Planned*.
 | AI3 | AI-assisted code review | E | Partial | Process in 3.2. The pull requests of SCRUM-64 to SCRUM-71 and SCRUM-41 were reviewed with Claude Code's code review before the human review, and their authors answered the findings with commits named after them (e.g. *SCRUM-65 address review findings on login*). Findings recorded with their decision in the pull request: [#30](https://github.com/OmniCampus/OmniCampus/pull/30), [#57](https://github.com/OmniCampus/OmniCampus/pull/57), [#59](https://github.com/OmniCampus/OmniCampus/pull/59), [#60](https://github.com/OmniCampus/OmniCampus/pull/60). All the findings found, with category, decision and evidence, are in [ai-review-findings.csv](qa/ai/ai-review-findings.csv). Missing: the author's confirmation of the tables of #54, #55, #56 and #58, filled in after the merge, the answers to the review of #12, and the declaration of the AI-drafted reviews ([what to correct](qa/ai/ai-contribution-data.md#to-correct-before-closing-ai3)) |
 | AI4 | Specification-driven generation (≥ 2 stories) | E | Done | OpenSpec 2 set up in the repository ([`openspec/config.yaml`](../openspec/config.yaml), with the project context and the rules of this manual). Two stories generated from their validated OpenSpec changes in I2, SCRUM-81 (task SCRUM-14) and SCRUM-45, archived with their specs in [`openspec/specs`](../openspec/specs/) (6.4) |
 | AI5 | Critical analysis of AI's contribution | E | Done | Analysis in 6.6, from the labels, review findings, review rounds and CI runs of the 86 merged pull requests ([data](qa/ai/ai-contribution-data.md)), with what the team would do differently |
-| AI6 | Coordination of several agents | V | Not yet adopted | |
+| AI6 | Coordination of several agents | V | Not adopted | Not a practice of the team: as a rule each member worked with one agent on their own branch, and the work came together through pull requests, CI and human review. One exception, the subagents of [#121](https://github.com/OmniCampus/OmniCampus/pull/121) (6.3) |
 | AI7 | Agents in the CI pipeline | V | Not adopted | No workflow calls an AI service: the checks that block a merge give the same answer on every run, and AI reviews are started by a member, who answers for them (6.5) |
 
 ---
@@ -549,7 +549,7 @@ The agent instructions are versioned in [AGENTS.md](../AGENTS.md), at the root o
 
 **Maintenance.** The QA Engineer maintains `AGENTS.md`. Any pull request that changes sections 3.1, 3.4, 4.1, 5 or 6.1 of this manual updates `AGENTS.md` in the same pull request, and the reviewer checks the two agree (review checklist, 3.2).
 
-**Coordination of several agents (AI6)** is not yet adopted.
+**Coordination of several agents (AI6)** is not adopted as a practice of the team. As a rule each member worked with one agent on their own branch, and what the agents produced came together through pull requests, CI and human review, not through other agents. With four members and stories of one branch each, a process to divide work among agents would have added changes to review, which was already the slow part (6.6). There was one exception: in [#121](https://github.com/OmniCampus/OmniCampus/pull/121) one member used subagents for the exploratory session of I5 ([notes](qa/exploratory/i5-all-roles.md)) and for the fixes that followed. It was a single use, and how the work was divided among them was not recorded, so the team does not present it as an adopted practice.
 
 ### 6.4 Specification-driven generation
 
