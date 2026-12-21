@@ -32,7 +32,7 @@
         <springdoc.version>3.2.1</springdoc.version>
         <jjwt.version>0.13.0</jjwt.version>
         <paho.version>1.2.5</paho.version>
-        <stripe.version>34.2.0</stripe.version>
+        <stripe.version>35.0.0</stripe.version>
         <archunit.version>1.5.1</archunit.version>
         <!-- Frontend build (profile "frontend") -->
         <frontend-maven-plugin.version>1.15.1</frontend-maven-plugin.version>
