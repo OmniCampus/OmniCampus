@@ -12,23 +12,23 @@
     "test:tear": "tear test tear --runs 50"
   },
   "dependencies": {
-    "@stripe/react-stripe-js": "^8.0.0",
-    "@stripe/stripe-js": "^10.5.0",
+    "@stripe/react-stripe-js": "^8.0.1",
+    "@stripe/stripe-js": "^10.5.1",
     "leaflet": "^1.9.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
-    "@anomaly/tear": "^0.3.1",
+    "@anomaly/tear": "^0.4.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
     "@types/leaflet": "^1.9.23",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
-    "jsdom": "^31.2.0",
-    "lighthouse": "13.8.0",
+    "jsdom": "^31.3.0",
+    "lighthouse": "13.9.0",
     "typescript": "^5.6.3",
     "vite": "^6.0.3",
     "vitest": "^5.1.2"
