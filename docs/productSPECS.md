@@ -2,7 +2,7 @@
 
 **Team:** David Cálix [125043], João Silva [120610], Gabriel Riquito [126427], Afonso Santos [125834]
 
-**Version:** iteration I4, 2026-12-15
+**Version:** final (v1.0), 2026-12-21
 
 ---
 
@@ -30,17 +30,14 @@ Out of scope by decision, as set by the assignment guidelines:
 - native mobile apps: the web UI is responsive;
 - real payments: no money moves.
 
-Limitations of the current version:
+Limitations of the delivered version:
 
 - **Payments run in a sandbox.** The deployed application uses Stripe in test mode, so only test cards work and no money moves. Local runs and most tests use a gateway simulated inside the platform, where the card token decides the answer (authorised, declined, no answer or unavailable); it keeps its answers in memory, so after a restart it no longer knows the charges it answered before;
 - **SLO5 has no load run yet.** The telemetry lag is measured by the platform, but not with 100 bikes sending a reading every 5 seconds;
-- **The deployed application answers over HTTP only,** on port 80 through the nginx reverse proxy, with demo data and one instance.
-
-Limitations of the current deployment (D6):
-
+- **Business KPIs omit contested fines.** `GET /api/kpis/business` reports fines issued, total amount and paid count (`SCRUM-83`), but does not yet count contested fines (`SCRUM-63`); pending and decided contests remain available in the client manager's contests queue (`GET /api/fines/contests`);
 - **Availability is measured from the first deployment of the observability stack.** Prometheus and the blackbox exporter probe `/actuator/health` every 30 s from that deployment onwards (2026-12-18), so the part of SLO7's evaluation period from 1 December to that date has no samples;
 - **The alert rules have no external notification channel.** Grafana evaluates and displays them and the team follows them in Grafana;
-- **The deployed application answers over HTTP only**, on port 80 through the nginx reverse proxy, with Grafana at `/grafana/`.
+- **The deployed application answers over HTTP only,** on port 80 through the nginx reverse proxy (with Grafana at `/grafana/`), with demo data and one instance.
 
 ### 1.3 References and resources
 
@@ -53,6 +50,8 @@ Limitations of the current deployment (D6):
 | React, Vite, Leaflet with OpenStreetMap tiles | Web UI and the terminal map |
 | springdoc-openapi | API documentation (Swagger UI) |
 | Testcontainers, Cucumber, Playwright, axe-core, k6 | Integration, BDD, end-to-end, accessibility and load tests |
+| nginx, Prometheus, blackbox exporter and Grafana | Reverse proxy, SLO metrics scraping, availability probe and dashboards |
+| SonarQube Cloud, CodeQL, Trivy, Lighthouse and Xray | Static analysis, code and dependency scanning, accessibility audit and requirements traceability |
 | J. Grudin and J. Pruitt, "Personas, participatory design and product development", PDC 2002 | Personas and scenarios |
 
 ---
