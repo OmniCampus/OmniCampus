@@ -15,7 +15,7 @@
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <!-- Same library versions as the platform: they come from the Spring Boot BOM imported below. -->
-        <spring-boot.version>4.2.0</spring-boot.version>
+        <spring-boot.version>4.2.1</spring-boot.version>
         <paho.version>1.2.5</paho.version>
         <cucumber.version>8.1.0</cucumber.version>
         <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
